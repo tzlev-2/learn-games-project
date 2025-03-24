@@ -1,13 +1,15 @@
 
-/**
- * mode: production 
- */
 
 // ==UserScript==
 // @name        gingim-booster-inject.js
 // @description Code injection of gingim-booster
 // @match       https://gingim.net/games*
+// @version     0.0.1
 // ==/UserScript==
+
+/**
+ * mode: development 
+ */
 
 (() =>{
     if (window.location.hostname === 'gingim.net'){
