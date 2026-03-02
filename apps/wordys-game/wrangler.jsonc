@@ -1,5 +1,5 @@
 {
-	"$schema": "./temp/config-schema.json",
+	"$schema": "https://unpkg.com/wrangler@latest/config-schema.json",
 	"name": "wordys-game",
 	"pages_build_output_dir": ".svelte-kit/cloudflare",
 	"compatibility_flags": ["nodejs_compat"],
