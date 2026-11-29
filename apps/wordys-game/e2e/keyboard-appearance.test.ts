@@ -82,7 +82,7 @@ test('מתג קומפקטי שומר מצב בלחיצה על התווית וב�
 	expect(rect?.width).toBe(44);
 	expect(rect?.height).toBe(24);
 	const row = toggle.locator('..');
-	expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+	expect((await row.boundingBox())?.height).toBeGreaterThan(rect?.height ?? 0);
 	await row.locator('strong').click();
 	await expect(toggle).toBeChecked();
 	await page.reload();

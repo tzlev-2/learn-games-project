@@ -64,11 +64,11 @@
 	}
 </script>
 
-<div class="min-w-0 space-y-6" dir="rtl">
+<div class="min-w-0 space-y-4" dir="rtl">
 	<div class="flex min-w-0 flex-wrap items-center gap-4">
 		<a
 			href={href(`/admin/shelves/${encodeURIComponent(shelfId)}`)}
-			class="min-h-12 rounded-lg bg-white p-3 text-slate-600">{text.back}</a
+			class="rounded-lg bg-white px-3 py-2 text-sm text-slate-600">{text.back}</a
 		>
 		<h2 class="min-w-0 wrap-anywhere text-2xl font-bold text-slate-700">
 			{box ? `${text.boxCards}: ${box.name}` : text.boxMissing}
@@ -88,43 +88,43 @@
 				ondone={reset}
 			/>
 		{/key}
-		<div class="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6">
-			<h3 class="mb-6 text-lg font-semibold text-slate-700">
+		<div class="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+			<h3 class="mb-4 text-lg font-semibold text-slate-700">
 				{text.cardList} ({box.cards.length})
 			</h3>
 			{#if box.cards.length === 0}<p class="py-8 text-center text-slate-500">{text.noCards}</p>{/if}
-			<div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+			<div class="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4">
 				{#each box.cards as card (card.id)}
 					<article
 						class={[
-							'min-w-0 space-y-3 rounded-xl border border-slate-100 bg-slate-50 p-3',
+							'min-w-0 space-y-2 rounded-xl border border-slate-100 bg-slate-50 p-2',
 							{ 'ring-2': editingId === card.id || box.coverCardId === card.id }
 						]}
 					>
-						<div class="h-32 overflow-hidden rounded-lg"><CardImage {card} /></div>
+						<div class="h-24 overflow-hidden rounded-lg"><CardImage {card} /></div>
 						<h4 class="wrap-anywhere text-center text-lg font-bold text-slate-800">{card.word}</h4>
-						<div class="flex flex-wrap justify-center gap-2">
+						<div class="flex flex-wrap justify-center gap-1">
 							<button
 								onclick={() => toggleCover(card.id)}
 								disabled={blocked}
 								title={box.coverCardId === card.id ? text.unsetBoxCover : text.setBoxCover}
 								aria-label={box.coverCardId === card.id ? text.unsetBoxCover : text.setBoxCover}
 								aria-pressed={box.coverCardId === card.id}
-								class="min-h-12 min-w-12 rounded bg-white">⭐</button
+								class="rounded p-1.5 text-sm bg-white">⭐</button
 							>
 							<button
 								onclick={() => startEdit(card.id)}
 								disabled={blocked}
 								title={text.editCard}
 								aria-label={text.editCard}
-								class="min-h-12 min-w-12 rounded bg-white text-blue-700">✎</button
+								class="rounded p-1.5 text-sm bg-white text-blue-700">✎</button
 							>
 							<button
 								onclick={() => remove(card.id)}
 								disabled={blocked}
 								title={text.deleteCard}
 								aria-label={text.deleteCard}
-								class="min-h-12 min-w-12 rounded bg-white text-red-700">🗑️</button
+								class="rounded p-1.5 text-sm bg-white text-red-700">🗑️</button
 							>
 						</div>
 					</article>
