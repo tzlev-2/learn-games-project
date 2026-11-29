@@ -44,7 +44,7 @@ export const AVAILABLE_GAMES: AvailableGame[] = [
 		id: 'trainAddition',
 		category: 'math',
 		status: 'available',
-		href: 'https://train-addition-game.pages.dev',
+		href: '/games/train-addition/',
 		devHref: 'https://dev.train-addition-game.pages.dev',
 		appPath: 'apps/train-addition-game',
 		icon: '+',
