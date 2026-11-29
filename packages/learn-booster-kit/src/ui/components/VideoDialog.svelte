@@ -22,6 +22,7 @@
     timer: TimerController;
     onMediaError?: (error: MediaError) => void;
     onMediaPlaying?: () => void;
+    isCurrent?: () => boolean;
   }
 
   let {
@@ -34,7 +35,7 @@
     onVideoEnded = $bindable(),
     hideModal = $bindable(),
     modalHasHidden,
-    timer, onMediaError, onMediaPlaying,
+    timer, onMediaError, onMediaPlaying, isCurrent = () => true,
   }: VideoDialogProps = $props();
 
   let hideProgress = $derived(config.video.hideProgressBar);
@@ -47,10 +48,10 @@
   function play() {
     const element = videoElement;
     const source = videoUrl;
-    if (!element || !visible) return;
-    element.play().then(() => { if (videoElement === element && videoUrl === source && visible) paused = false; })
+    if (!element || !visible || !isCurrent()) return;
+    element.play().then(() => { if (videoElement === element && videoUrl === source && visible && isCurrent()) paused = false; })
       .catch((cause: unknown) => {
-        if (videoElement !== element || videoUrl !== source || !visible) return;
+        if (videoElement !== element || videoUrl !== source || !visible || !isCurrent()) return;
         paused = true; error = language.videoError;
         onMediaError?.({ kind: cause instanceof Error && cause.name === 'NotAllowedError' ? 'blocked' : 'playback', summary: 'Video play failed', cause });
       });
@@ -94,7 +95,11 @@
 
   $effect(() => { if (visible && videoUrl && !loading) play(); });
 
-  function handleVideoLoaded() {
+  function ownsVideoEvent(event: Event) {
+    return isCurrent() && event.currentTarget === videoElement;
+  }
+  function handleVideoLoaded(event: Event) {
+    if (!ownsVideoEvent(event)) return;
     loading = false;
     error = null;
     if (videoElement && visible) {
@@ -103,6 +108,7 @@
   }
 
   function handleVideoError(event: Event) {
+    if (!isCurrent()) return;
     if (event.currentTarget !== videoElement && event.currentTarget !== videoElement?.querySelector('source')) return;
     loading = false; error = language.videoError;
     onMediaError?.({ kind: 'playback', summary: 'Video element failed', cause: videoElement?.error ?? event });
@@ -116,7 +122,8 @@
     }
   }
 
-  function handleVideoEnded() {
+  function handleVideoEnded(event: Event) {
+    if (!visible || !ownsVideoEvent(event)) return;
     if (onVideoEnded) {
       onVideoEnded();
     }
@@ -199,8 +206,8 @@
           onloadeddata={handleVideoLoaded}
           onerror={handleVideoError}
           onended={handleVideoEnded}
-          onwaiting={() => timer.pause()}
-          onplaying={() => { timer.start(); onMediaPlaying?.(); }}
+          onwaiting={(event) => { if (visible && ownsVideoEvent(event)) timer.pause(); }}
+          onplaying={(event) => { if (visible && ownsVideoEvent(event)) { timer.start(); onMediaPlaying?.(); } }}
         >
           <source src={videoUrl} type={mimeType} onerror={handleVideoError} />
           {language.videoUnsupported}

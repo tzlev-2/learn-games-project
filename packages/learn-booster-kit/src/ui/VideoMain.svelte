@@ -26,49 +26,61 @@
   let revision = 0;
   let owned: OwnedVideoUrl | undefined;
   let nextLoad: AbortController | undefined;
+  type MediaOwner = { revision: number; source: string; requestId: string };
+  let mediaOwner = $state.raw<MediaOwner | null>(null);
   const modalHasHidden = writable(false);
   const outcomeListeners = new Set<(outcome: MediaOutcome) => void>();
   let lastOutcome: MediaOutcome | undefined;
   const timeFormatted = untrack(() => derived(timer.time, value => msToTime(Math.round(value / 1000) * 1000)));
 
-  function report(status: 'ready' | 'playing' | 'closed' | 'error', error?: MediaError) {
+  function report(status: 'ready' | 'playing' | 'closed' | 'error', error?: MediaError, ownerId = requestId) {
     const outcome: MediaOutcome = status === 'error'
-      ? { requestId, status, error: error ?? { kind: 'playback', summary: 'Video playback failed' } }
-      : { requestId, status };
+      ? { requestId: ownerId, status, error: error ?? { kind: 'playback', summary: 'Video playback failed' } }
+      : { requestId: ownerId, status };
     lastOutcome = outcome;
     for (const listener of outcomeListeners) listener(outcome);
   }
   function releaseOwned() { owned?.release(); owned = undefined; }
+  function ownsMedia(owner: MediaOwner) {
+    return owner === mediaOwner && owner.revision === revision &&
+      owner.source === sourceRevision && owner.requestId === requestId;
+  }
   async function loadItem(index: number, items: VideoItem[], token: number, source: Config['video']['source'], signal: AbortSignal) {
+    const ownerSource = sourceRevision;
+    const ownerId = requestId;
+    const current = () => token === revision && !signal.aborted && ownerSource === sourceRevision;
     const item = items[index];
     if (!item) { loadError = { kind: 'empty-source', summary: 'No video source' }; loading = false; report('error', loadError); return; }
     if (isFullyKiosk() && source === 'local') {
       const result = await getVideoBlobResult(item.url, signal);
-      if (token !== revision || signal.aborted) { if (result.isOk()) result.value.release(); return; }
+      if (!current()) { if (result.isOk()) result.value.release(); return; }
       if (result.isErr()) { loadError = result.error; loading = false; report('error', result.error); return; }
       releaseOwned(); owned = result.value; videoUrl = result.value.url;
     } else {
-      if (token !== revision || signal.aborted) return;
+      if (!current()) return;
       releaseOwned(); videoUrl = item.url;
     }
-    loading = false; report('ready');
+    mediaOwner = { revision: token, source: ownerSource, requestId: ownerId };
+    loading = false; report('ready', undefined, ownerId);
   }
   $effect(() => {
     sourceRevision;
+    const ownerSource = sourceRevision;
+    const ownerId = requestId;
     const snapshot = untrack(() => structuredClone($state.snapshot(localConfig)));
     const token = ++revision;
     const controller = new AbortController();
     nextLoad?.abort();
-    releaseOwned(); videoUrl = ''; loadError = null; loading = true; currentVideoIndex = 0; lastOutcome = undefined;
+    releaseOwned(); mediaOwner = null; videoUrl = ''; loadError = null; loading = true; currentVideoIndex = 0; lastOutcome = undefined;
     void (async () => {
       let items = snapshot.video.videos;
       if (!items.length) {
         const result = await loadVideoUrlsResult(snapshot);
-        if (token !== revision || controller.signal.aborted) return;
-        if (result.isErr()) { loading = false; loadError = result.error; report('error', result.error); return; }
+        if (token !== revision || controller.signal.aborted || ownerSource !== sourceRevision) return;
+        if (result.isErr()) { loading = false; loadError = result.error; report('error', result.error, ownerId); return; }
         items = result.value.videos;
       }
-      if (token !== revision || controller.signal.aborted) return;
+      if (token !== revision || controller.signal.aborted || ownerSource !== sourceRevision) return;
       videos = items;
       await loadItem(0, items, token, snapshot.video.source, controller.signal);
     })();
@@ -88,8 +100,9 @@
   }
   function hideModal() {
     if (!visible) return;
+    const ownerId = mediaOwner?.requestId ?? requestId;
     visible = false; videoController?.pause(); timer.stop();
-    report('closed'); modalHasHidden.set(true);
+    report('closed', undefined, ownerId); modalHasHidden.set(true);
   }
   export const modalController: PlayerControls = {
     show: showModal, hide: hideModal, toggle: () => visible ? hideModal() : showModal(),
@@ -115,11 +128,15 @@
             <button type="button" onclick={hideModal}>{language.closeReward}</button>
           {/if}
         </section>
-      {:else}
-        <VideoDialog config={localConfig} {visible} {videoUrl}
+      {:else if mediaOwner}
+        {#key mediaOwner}
+        {@const owner = mediaOwner}
+        <VideoDialog config={localConfig} {visible} {videoUrl} isCurrent={() => ownsMedia(owner)}
           mimeType={videos[currentVideoIndex]?.mimeType ?? 'video/mp4'} bind:videoController
-          onVideoEnded={nextVideo} time={$timeFormatted} hideModal={hideModal} {modalHasHidden} {timer}
-          onMediaError={error => { loadError = error; report('error', error); }} onMediaPlaying={() => report('playing')} />
+          onVideoEnded={() => { if (visible && ownsMedia(owner)) void nextVideo(); }} time={$timeFormatted} hideModal={hideModal} {modalHasHidden} {timer}
+          onMediaError={error => { if (ownsMedia(owner)) { loadError = error; report('error', error, owner.requestId); } }}
+          onMediaPlaying={() => { if (ownsMedia(owner)) report('playing', undefined, owner.requestId); }} />
+        {/key}
       {/if}
     </Modal>
   </main>
