@@ -1,73 +1,98 @@
-<!--
-  לוח ספרות בסגנון מסך נעילה של iPad
-  פריסה: 1 2 3 / 4 5 6 / 7 8 9 / _ 0 ⌫
--->
 <script lang="ts">
+  import { BackspaceIcon } from "learn-booster-kit";
   import { gameState } from "$lib/stores/game-state.svelte";
+  import { language } from "$lib/services/language";
 
-  type KeyRow = (string | null)[];
-
-  const ROWS: KeyRow[] = [
-    ["1", "2", "3"],
-    ["4", "5", "6"],
-    ["7", "8", "9"],
-    [null, "0", "backspace"],
+  const KEYS = [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    null,
+    "0",
+    "backspace",
   ];
-
-  function handleDigit(digit: string) {
-    gameState.pressDigit(digit);
-  }
-
-  function handleBackspace() {
-    gameState.backspace();
-  }
-
   const isDisabled = $derived(
     gameState.state === "ERROR" ||
-    gameState.state === "SUCCESS" ||
-    gameState.state === "REWARD"
+      gameState.state === "SUCCESS" ||
+      gameState.state === "REWARD",
   );
-
   const showBackspace = $derived(gameState.entered.length > 0);
 </script>
 
-<div dir="ltr" class="flex flex-col items-center gap-4">
-  {#each ROWS as row}
-    <div class="flex gap-4">
-      {#each row as key}
-        {#if key === null}
-          <!-- תא ריק לשמירת layout -->
-          <div class="h-20 w-20"></div>
-        {:else if key === "backspace"}
-          {#if showBackspace}
-            <button
-              onclick={handleBackspace}
-              disabled={isDisabled}
-              aria-label="מחק ספרה"
-              class="h-20 w-20 rounded-full bg-slate-600/60 text-3xl text-white shadow-md
-                     backdrop-blur-sm transition-all duration-150
-                     hover:bg-slate-500/80 active:scale-90 active:bg-slate-400/80
-                     disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              ⌫
-            </button>
-          {:else}
-            <div class="h-20 w-20"></div>
-          {/if}
-        {:else}
-          <button
-            onclick={() => handleDigit(key)}
-            disabled={isDisabled}
-            aria-label={key}
-            class="h-20 w-20 rounded-full bg-white/20 text-4xl font-light text-white shadow-md
-                   backdrop-blur-sm ring-1 ring-white/30 transition-all duration-150
-                   hover:bg-white/35 active:scale-90 active:bg-white/50
-                   disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {key}
-          </button>
-        {/if}
-      {/each}
-    </div>
+<div class="keypad" role="group" aria-label={language.keypad} dir="ltr">
+  {#each KEYS as key, index (key ?? index)}
+    {#if key === null || (key === "backspace" && !showBackspace)}
+      <span aria-hidden="true"></span>
+    {:else if key === "backspace"}
+      <button
+        type="button"
+        class="key backspace-key"
+        disabled={isDisabled}
+        aria-label={language.deleteDigit}
+        onclick={() => gameState.backspace()}
+        ><BackspaceIcon size={32} /></button
+      >
+    {:else}
+      <button
+        type="button"
+        class="key"
+        disabled={isDisabled}
+        aria-label={key}
+        onclick={() => gameState.pressDigit(key)}
+        ><bdi dir="ltr">{key}</bdi></button
+      >
+    {/if}
   {/each}
 </div>
+
+<style>
+  .keypad {
+    display: grid;
+    grid-template-columns: repeat(3, 80px);
+    grid-template-rows: repeat(4, 80px);
+    gap: 16px;
+    justify-self: center;
+    width: 272px;
+    height: 368px;
+    direction: ltr;
+  }
+  .key {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    width: 80px;
+    height: 80px;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 14%);
+    border-radius: 50%;
+    background: rgb(255 255 255 / 20%);
+    color: #fff;
+    font: inherit;
+    font-size: 36px;
+    line-height: 48px;
+    font-weight: 400;
+    cursor: pointer;
+  }
+  .key:hover:not(:disabled) {
+    opacity: 0.88;
+  }
+  .key:disabled {
+    background: rgb(255 255 255 / 10%);
+    color: #cbd5e1;
+    border-color: rgb(255 255 255 / 10%);
+    cursor: default;
+  }
+  .key:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 2px;
+  }
+  .key:not(:disabled):active {
+    transform: scale(0.98);
+  }
+</style>

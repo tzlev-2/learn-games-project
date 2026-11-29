@@ -68,6 +68,21 @@ describe("SettingRow", () => {
         expect(settings.getGeneral()).toEqual({ enabled: false });
         expect(document.querySelector(".mark")).toBeNull();
     });
+    it("names the active profile and keeps the reset beside the field heading", () => {
+        const settings = render();
+        const other = profiles.createProfile({ name: "Second" });
+        profiles.setActiveProfile(other.id);
+        settings.set({ enabled: true }, "profile");
+        flushSync();
+        const heading = document.querySelector(".heading")!;
+        expect(heading.querySelector(".mark")?.textContent).toContain(
+            language.settings.overriddenProfile("Second"),
+        );
+        expect(
+            heading.querySelector("button")?.getAttribute("aria-label"),
+        ).toBe(language.settings.clearFieldLabel);
+        expect(document.querySelector(".dot")).toBeNull();
+    });
     it("reports reset failures instead of suggesting a successful reset", () => {
         const settings = render();
         settings.set({ enabled: true }, "profile");

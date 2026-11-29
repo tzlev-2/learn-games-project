@@ -5,11 +5,7 @@
   import FeedbackOverlay from "./_components/FeedbackOverlay.svelte";
   import { gameState } from "$lib/stores/game-state.svelte";
   import { settings } from "$lib/stores/settings.svelte";
-  import {
-    boosterService,
-    ProgressWidget,
-    type Config,
-  } from "learn-booster-kit";
+  import { boosterService, type Config } from "learn-booster-kit";
   import { onDestroy, onMount } from "svelte";
   import { language } from "$lib/services/language";
   import { initializeBooster } from "$lib/services/booster-init";
@@ -82,43 +78,123 @@
   <title>{language.pageTitle}</title>
 </svelte:head>
 
-<div
-  class="relative flex flex-1 flex-col items-center justify-center gap-6 overflow-hidden px-4 py-6"
->
-  <!-- Progress Widget (פינה שמאלית עליונה) -->
-  {#if settings.boosterEnabled && config}
-    <div class="absolute top-4 left-2 z-50 pointer-events-auto">
-      <ProgressWidget
-        value={progressValue}
-        max={progressMax}
-        orientation="vertical"
-        label={language.progressLabel}
-      />
-    </div>
-  {/if}
-
-  <!-- אזור מרכזי -->
-  <div class="flex w-full max-w-xs flex-col items-center gap-6">
-    <!-- כרטיס רמז / כפתור רמז -->
-    <PasscodeHint {now} />
-
-    <!-- נקודות התקדמות -->
-    <PasscodeDots />
-
-    <!-- ספירה לאחור בשגיאה -->
-    {#if gameState.state === "ERROR" && cooldownRemaining > 0}
-      <div
-        class="flex items-center gap-2 rounded-xl bg-red-500/20 px-4 py-2 text-red-300"
+<div class="game-main">
+  {#if settings.boosterEnabled && config && gameState.state !== "SUCCESS" && gameState.state !== "ERROR"}
+    <aside class="reinforcer" aria-label={language.progressLabel}>
+      <bdi class="reinforcer-count" dir="ltr">{progressValue}/{progressMax}</bdi
       >
-        <span class="text-2xl font-bold">{cooldownRemaining}</span>
-        <span class="text-sm">{language.cooldownSecondsLabel}</span>
+      <span class="reinforcer-label">{language.progressLabel}</span>
+      <div
+        class="reinforcer-track"
+        role="progressbar"
+        aria-label={language.progressLabel}
+        aria-valuemin="0"
+        aria-valuemax={progressMax}
+        aria-valuenow={progressValue}
+      >
+        <div
+          class="reinforcer-fill"
+          style:transform={`scaleX(${Math.min(1, progressValue / Math.max(1, progressMax))})`}
+        ></div>
       </div>
-    {/if}
-
-    <!-- לוח הספרות -->
-    <NumericKeypad />
+    </aside>
+  {/if}
+  <div class="game-stage">
+    <div class="game-stack">
+      <PasscodeHint {now} />
+      <PasscodeDots />
+      <NumericKeypad />
+    </div>
   </div>
 </div>
+<FeedbackOverlay {cooldownRemaining} />
 
-<!-- Overlay משוב -->
-<FeedbackOverlay />
+<style>
+  .game-main {
+    position: relative;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    height: 100%;
+    min-height: 600px;
+    padding: 24px;
+    color: #fff;
+  }
+  .game-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px minmax(0, 1fr);
+    align-items: center;
+    gap: 24px;
+    width: 100%;
+    max-width: 944px;
+    height: 552px;
+  }
+  .game-stack {
+    display: grid;
+    grid-column: 2;
+    grid-row: 1;
+    grid-template-rows: 112px 24px 368px;
+    gap: 24px;
+    width: 320px;
+    height: 552px;
+  }
+  .reinforcer {
+    position: absolute;
+    inset-block-start: 24px;
+    inset-inline-end: 24px;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    width: 96px;
+    padding: 12px;
+    border: 1px solid rgb(255 255 255 / 10%);
+    border-radius: 12px;
+    background: rgb(255 255 255 / 10%);
+  }
+  .reinforcer-count {
+    font-size: 24px;
+    line-height: 32px;
+    color: #e2e8f0;
+  }
+  .reinforcer-label {
+    font-size: 16px;
+    line-height: 24px;
+    color: #cbd5e1;
+  }
+  .reinforcer-track {
+    width: 64px;
+    height: 8px;
+    margin-block-start: 4px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 16%);
+  }
+  .reinforcer-fill {
+    width: 100%;
+    height: 100%;
+    background: #60a5fa;
+    transform-origin: right;
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @media (max-width: 900px) {
+    .game-main {
+      height: auto;
+      min-height: calc(100svh - 72px);
+      padding: 144px 16px 32px;
+    }
+    .game-stage {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      width: 320px;
+      height: auto;
+    }
+    .game-stack {
+      flex: none;
+    }
+    .reinforcer {
+      inset-block-start: 16px;
+      inset-inline-end: 16px;
+    }
+  }
+</style>

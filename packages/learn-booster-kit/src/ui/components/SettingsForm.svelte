@@ -17,6 +17,7 @@
     import { language } from "../language";
     import ProfileBar from "./ProfileBar.svelte";
     import OverlayTimerSettings from "./OverlayTimerSettings.svelte";
+    import EmbeddedBoosterFields from "./EmbeddedBoosterFields.svelte";
 
     interface Props {
         config: Config;
@@ -37,6 +38,8 @@
         showProfiles = true,
         onSaved,
     }: Props = $props();
+
+    const text = language.booster;
 
     const msToSec = (n: number) => Math.floor(n / 1000);
 
@@ -274,6 +277,11 @@
         <h2 class="text-xl md:text-2xl font-bold text-right">הגדרות</h2>
     {/if}
 
+    {#if embedded}
+        <EmbeddedBoosterFields bind:config={newConfig} bind:displayTime={videoDisplayTime}
+            {showProfiles} {isNotFullyKiosk} {disabledAppMode} {appListPromise}
+            getConfig={getProfileConfig} onApply={applyProfileConfig} onSave={saveProfile} {showVideo} />
+    {:else}
     <div class="space-y-4 md:space-y-5">
         {#if showProfiles}
             <ProfileBar
@@ -591,6 +599,13 @@
             </p>
         </div>
     </div>
+    {/if}
+    {#if embedded}
+        <div class="version-line">
+            {text.version} <bdi dir="ltr">{config.appVersion}</bdi> ·
+            <bdi dir="ltr">MusiCode</bdi>
+        </div>
+    {:else}
     <div
         dir="ltr"
         class="version text-center settings-card text-slate-500
@@ -602,6 +617,8 @@
         <p class="mx-3">•</p>
         <p class="">2025</p>
     </div>
+
+    {/if}
 
     {#if embedded && saveStatus === "error"}
         <p class="save-message" role="alert">{language.settings.saveError}</p>
@@ -658,103 +675,22 @@
         @apply w-full rounded-lg border-gray-300 p-3 text-right shadow-sm focus:border-blue-500 focus:ring-blue-500;
     }
 
-    /* רק הטופס המשובץ מקבל את פלטת הפאנל; מסך ההגדרות הוותיק נשאר כפי שהיה. */
-    .embedded {
-        display: grid;
-        gap: 0.75rem;
-        color: var(--theme-panel-text);
-        font-size: 1rem;
-    }
-    .embedded > div {
-        margin-block: 0;
-    }
-    .embedded > div:first-of-type {
-        display: grid;
-        gap: 0.75rem;
-    }
-    .embedded .settings-card {
-        margin-block: 0;
-        padding: 1.25rem;
-        border: 1px solid var(--theme-panel-card-border);
-        border-radius: 1rem;
+    /* פריסת v3 חלה רק בטופס המשובץ. */
+    .embedded { display: grid; gap: 24px; color: var(--theme-panel-text); }
+    .embedded > * { margin-block: 0; }
+    .version-line {
+        padding: 20px;
+        border-radius: 16px;
         background: var(--theme-panel-card-bg);
-        color: var(--theme-panel-text);
-        box-shadow: none;
-    }
-    .embedded label,
-    .embedded .settings-card > div > p.font-medium {
-        font-size: 1.125rem;
-        font-weight: 700;
-    }
-    .embedded .settings-help-text {
         color: var(--theme-panel-text-muted);
-        font-size: 0.875rem;
+        text-align: center;
+        font-size: 14px;
+        line-height: 20px;
     }
-    .embedded input:not([type="checkbox"]),
-    .embedded select {
-        border: 1px solid var(--theme-panel-card-border);
-        background: var(--theme-panel-field-bg);
-        color: var(--theme-panel-field-text);
-        font-size: 1rem;
-    }
-    .embedded input::placeholder {
-        color: var(--theme-panel-text-muted);
-        opacity: 1;
-    }
-    .embedded input {
-        accent-color: var(--theme-brand-primary);
-        border-color: var(--theme-panel-card-border);
-    }
-    .embedded input[type="checkbox"] {
-        color: var(--theme-brand-primary);
-    }
-    .embedded input:focus-visible,
-    .embedded select:focus-visible,
-    .embedded button:focus-visible {
-        outline: 2px solid var(--theme-brand-primary);
-        outline-offset: 2px;
-        border-color: var(--theme-brand-primary);
-        box-shadow: none;
-    }
-    .embedded .app-preview,
-    .embedded .progress-option,
-    .embedded .app-icon,
-    .embedded .preview-button {
-        border-color: var(--theme-panel-card-border);
-        background: var(--theme-panel-field-bg);
-        color: var(--theme-panel-field-text);
-    }
-    .embedded .app-name {
-        color: var(--theme-panel-text);
-    }
-    .embedded .unknown-icon {
-        color: var(--theme-panel-text-muted);
-    }
-    .embedded .unknown-icon rect {
-        fill: var(--theme-panel-field-bg);
-    }
-    .embedded .version,
     .embedded .save-message {
-        color: var(--theme-panel-text-muted);
-        font-size: 0.875rem;
-    }
-    .embedded .save-message[role="alert"] {
+        margin: 0;
         color: var(--theme-panel-text);
-    }
-    .embedded .overlay-settings :global(.text-slate-700) {
-        color: var(--theme-panel-text);
-    }
-    .embedded .overlay-settings :global(.text-slate-500),
-    .embedded .overlay-settings :global(.text-slate-400) {
-        color: var(--theme-panel-text-muted);
-    }
-    .embedded
-        .overlay-settings
-        :global(button:not(.size-btn):not(.action-btn)) {
-        background: var(--theme-panel-field-bg);
-        color: var(--theme-panel-field-text);
-    }
-    .embedded .overlay-settings :global(input) {
-        accent-color: var(--theme-brand-primary);
+        font-size: 14px;
+        line-height: 20px;
     }
 </style>
