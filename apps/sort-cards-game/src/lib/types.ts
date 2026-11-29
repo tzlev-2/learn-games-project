@@ -70,26 +70,5 @@ export interface RoundData {
 
 // === הגדרות מורה ===
 
-export interface TeacherSettings {
-  contentPackId: string;
-  cardsPerRound: number;
-  cooldownMs: number;
-  resetCooldownOnTap: boolean;
-  shuffleCards: boolean;
-  shuffleRounds: boolean;
-  boosterEnabled: boolean;
-  gameMode: "continuous" | "manual_end";
-  voiceEnabled: boolean;
-}
-
-export const DEFAULT_SETTINGS: TeacherSettings = {
-  contentPackId: "animals-plants",
-  cardsPerRound: 8,
-  cooldownMs: 3000,
-  resetCooldownOnTap: false,
-  shuffleCards: true,
-  shuffleRounds: false,
-  boosterEnabled: true,
-  gameMode: "manual_end",
-  voiceEnabled: false,
-};
+export type { TeacherSettings } from "./stores/settings-schema";
+export { DEFAULT_SETTINGS } from "./stores/settings-schema";

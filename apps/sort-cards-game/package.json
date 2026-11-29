@@ -9,10 +9,13 @@
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "deploy": "bun run build && bunx wrangler pages deploy .svelte-kit/cloudflare --project-name sort-cards-game"
+    "deploy": "bun run build && bunx wrangler pages deploy .svelte-kit/cloudflare --project-name sort-cards-game",
+    "build:lg": "LG_BUILD=1 vite build",
+    "deploy:lg": "bun run build:lg && CLOUDFLARE_ACCOUNT_ID=a2681969546c8fbafdc45737bd367a6f bunx wrangler pages deploy .svelte-kit/cloudflare-lg --project-name lg-sort-cards --branch main --commit-dirty=true"
   },
   "dependencies": {
-    "learn-booster-kit": "*"
+    "learn-booster-kit": "*",
+    "arktype": "^2.2.0"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "^7.0.0",
