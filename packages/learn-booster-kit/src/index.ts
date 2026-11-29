@@ -43,6 +43,7 @@ export { default as EyeIcon } from "./ui/primitives/icons/EyeIcon.svelte";
 export { default as EyeOffIcon } from "./ui/primitives/icons/EyeOffIcon.svelte";
 export { default as LightbulbIcon } from "./ui/primitives/icons/LightbulbIcon.svelte";
 export { default as CheckIcon } from "./ui/primitives/icons/CheckIcon.svelte";
+export { default as BackspaceIcon } from "./ui/primitives/icons/BackspaceIcon.svelte";
 export { default as XIcon } from "./ui/primitives/icons/XIcon.svelte";
 export { default as PlayIcon } from "./ui/primitives/icons/PlayIcon.svelte";
 
