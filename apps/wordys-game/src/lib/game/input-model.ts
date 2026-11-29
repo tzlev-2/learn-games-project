@@ -1,3 +1,5 @@
+import { language } from '$lib/services/language';
+
 /** החלטת קלט יחידה לכל מקלדת, הדבקה והרכבה. */
 export interface InputPolicy {
 	beginnerMode: boolean;
@@ -50,7 +52,7 @@ export function evaluateInput(
 }
 
 /** תווי המטרה מתווספים גם למקלדת מלאה, בלי לשנות את מצב המורה. */
-const HEBREW_KEYS = Array.from("פםןוטארק'ףךלחיעכגדשץתצמנהבסז,.");
+const HEBREW_KEYS = Array.from(language.game.keyboardCharacters);
 export function keyboardKeys(target: string, mode: 'full' | 'focused'): string[] {
 	const required = Array.from(target);
 	return [...new Set(mode === 'full' ? [...HEBREW_KEYS, ...required] : required)].filter(
