@@ -2,7 +2,7 @@
 	import { fade, scale } from 'svelte/transition';
 	import { onMount } from 'svelte';
 	import { playSuccess } from '$lib/utils/sound';
-	import { Button } from 'learn-booster-kit';
+	import { Button, TrophyIcon, RefreshIcon, ArrowRightIcon, GiftIcon } from 'learn-booster-kit';
 	import { language } from '$lib/services/language';
 
 	let { onReplay, onExit, onReward, rewardEnabled } = $props<{
@@ -34,19 +34,19 @@
 		in:scale={{ duration: 500, start: 0.8 }}
 	>
 		<!-- Animated Trophy/Star -->
-		<div class="text-9xl animate-bounce-slow filter drop-shadow-xl">🏆</div>
+		<div class="completion-trophy text-9xl animate-bounce-slow filter drop-shadow-xl"><span class="wd-ui-icon text-yellow-500"><TrophyIcon size="1em" /></span></div>
 
-		<h2 class="text-5xl md:text-7xl font-black text-orange-500 drop-shadow-sm">כל הכבוד!</h2>
+		<h2 class="text-5xl md:text-7xl font-black text-orange-500 drop-shadow-sm">{language.completionTitle}</h2>
 
-		<p class="text-2xl text-slate-600 font-medium">סיימת את כל הקלפים בקופסה זו.</p>
+		<p class="text-2xl text-slate-600 font-medium">{language.completionDescription}</p>
 
 		<div class="flex flex-col sm:flex-row gap-4 w-full mt-8">
 			<Button onclick={onReplay} class="wd-btn-green wd-completion-btn flex-1">
-				{language.completionReplay}
+				<span class="wd-inline-label"><span class="wd-ui-icon"><RefreshIcon size="1em" /></span>{language.completionReplay}</span>
 			</Button>
 
 			<Button variant="secondary" onclick={onExit} class="wd-btn-slate wd-completion-btn flex-1">
-				{language.completionExit}
+				<span class="wd-inline-label"><span class="wd-ui-icon"><ArrowRightIcon size="1em" /></span>{language.completionExit}</span>
 			</Button>
 		</div>
 		{#if rewardEnabled && onReward}
@@ -56,7 +56,7 @@
 					disabled={isRewardPending}
 					class="wd-btn-purple wd-completion-btn w-full {isRewardPending ? '' : 'animate-pulse'}"
 				>
-					{language.completionReward}
+					<span class="wd-inline-label"><span class="wd-ui-icon"><GiftIcon size="1em" /></span>{language.completionReward}</span>
 				</Button>
 			</div>
 		{/if}
@@ -64,6 +64,12 @@
 </div>
 
 <style type="text/postcss">
+	.completion-trophy {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 1em;
+	}
 	.animate-bounce-slow {
 		animation: bounce 3s infinite;
 	}
