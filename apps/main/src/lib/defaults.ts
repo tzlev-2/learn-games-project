@@ -64,7 +64,7 @@ export const AVAILABLE_GAMES: AvailableGame[] = [
 		id: 'lotto',
 		category: 'memory',
 		status: 'available',
-		href: 'https://lotto-game.pages.dev',
+		href: '/games/lotto/',
 		appPath: 'apps/lotto-game',
 		icon: 'זכר',
 		accent: 'teal'
