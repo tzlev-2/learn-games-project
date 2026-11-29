@@ -1,15 +1,9 @@
 import { getDefaultBoosterConfig } from "./default-config";
-import {
-    ProfilesStateSchema,
-    ProfilesExportPayloadSchema,
-    STATE_SCHEMA_VERSION,
-} from '../../schemas';
-import {
-    runStateMigrations,
-    runBoosterConfigMigrations,
-    runGameSettingsMigrations,
-} from './migrations';
-import { type } from "arktype";
+import { ProfilesStateSchema, STATE_SCHEMA_VERSION } from '../../schemas';
+import { type } from 'arktype';
+import { decodeProfiles, decodeBoosterConfig, type ConfigError, type Decoded, isRecord } from './config-validation';
+import { readStored, parseStored, writeStored, PROFILES_KEY, CONFIG_KEY, type StoredWrite } from './config-storage';
+import { err, ok, type Result } from '../result';
 
 import type {
     BoosterConfig, Profile,
@@ -17,8 +11,11 @@ import type {
 } from '../../types';
 
 const OLD_STORAGE_KEY = 'gingim-booster-profiles:v1';
-const STORAGE_KEY = 'learn-booster-profiles:v1';
 const DEFAULT_PROFILE_NAME = 'Default Profile';
+let recoveryError: ConfigError | null = null;
+let recoveryWarnings: string[] = [];
+let revision = 0;
+let storedRaw: string | null | undefined;
 
 type ProfilesListener = (state: ProfilesState) => void;
 
@@ -33,6 +30,7 @@ export function _resetProfilesStateForTesting(): void {
     state = createEmptyState();
     isInitialized = false;
     listeners.length = 0;
+    recoveryError = null; recoveryWarnings = []; revision = 0; storedRaw = undefined;
 }
 
 export async function initializeProfiles(initialConfig: BoosterConfig): Promise<ProfilesState> {
@@ -40,7 +38,7 @@ export async function initializeProfiles(initialConfig: BoosterConfig): Promise<
         return getProfilesState();
     }
 
-    loadFromStorage();
+    loadProfilesResult();
 
     if (state.order.length === 0) {
         const defaultProfile = buildProfile({
@@ -48,10 +46,16 @@ export async function initializeProfiles(initialConfig: BoosterConfig): Promise<
             boosterConfig: initialConfig,
         });
 
-        state.profiles[defaultProfile.id] = defaultProfile;
-        state.order = [defaultProfile.id];
-        state.activeProfileId = defaultProfile.id;
-        persistState();
+        const candidate = createEmptyState();
+        candidate.profiles[defaultProfile.id] = defaultProfile;
+        candidate.order = [defaultProfile.id];
+        candidate.activeProfileId = defaultProfile.id;
+        if (!recoveryError) {
+            const saved = commitProfilesCandidateResult(candidate, false);
+            if (saved.isErr()) recoveryError = saved.error;
+        }
+        // raw לא תקין נשמר; ברירת מחדל בזיכרון מותרת רק להצגת recovery.
+        if (recoveryError) state = candidate;
     }
 
     isInitialized = true;
@@ -82,15 +86,15 @@ export function getActiveProfile(): Profile | undefined {
 
 export function setActiveProfile(profileId: string): Profile {
     assertInitialized();
-    const profile = state.profiles[profileId];
+    const candidate = cloneState(state);
+    const profile = candidate.profiles[profileId];
     if (!profile) {
         throw new Error(`Profile ${profileId} not found`);
     }
 
-    state.activeProfileId = profileId;
-    state.dirtyBoosterConfig = null;
-    persistState();
-    notifyListeners();
+    candidate.activeProfileId = profileId;
+    candidate.dirtyBoosterConfig = null;
+    commitOrThrow(candidate);
     return cloneProfile(profile);
 }
 
@@ -103,15 +107,15 @@ export function createProfile(options: {
     tags?: string[];
 }): Profile {
     assertInitialized();
+    const candidate = cloneState(state);
     const boosterConfig = options.boosterConfig ?? options.config ?? getDefaultBoosterConfig();
     const profile = buildProfile({ name: options.name, boosterConfig, color: options.color, tags: options.tags });
-    state.profiles[profile.id] = profile;
-    state.order.push(profile.id);
-    if (!state.activeProfileId) {
-        state.activeProfileId = profile.id;
+    candidate.profiles[profile.id] = profile;
+    candidate.order.push(profile.id);
+    if (!candidate.activeProfileId) {
+        candidate.activeProfileId = profile.id;
     }
-    persistState();
-    notifyListeners();
+    commitOrThrow(candidate);
     return cloneProfile(profile);
 }
 
@@ -124,7 +128,8 @@ export function updateProfile(
     }
 ): Profile {
     assertInitialized();
-    const profile = state.profiles[profileId];
+    const candidate = cloneState(state);
+    const profile = candidate.profiles[profileId];
     if (!profile) {
         throw new Error(`Profile ${profileId} not found`);
     }
@@ -147,54 +152,54 @@ export function updateProfile(
     }
 
     profile.meta.updatedAt = Date.now();
-    persistState();
-    notifyListeners();
+    commitOrThrow(candidate);
     return cloneProfile(profile);
 }
 
 export function deleteProfile(profileId: string): void {
     assertInitialized();
-    if (!state.profiles[profileId]) {
+    const candidate = cloneState(state);
+    if (!candidate.profiles[profileId]) {
         return;
     }
 
-    if (state.activeProfileId === profileId) {
+    if (candidate.activeProfileId === profileId) {
         throw new Error('Cannot delete the active profile. Switch profiles first.');
     }
 
-    delete state.profiles[profileId];
-    state.order = state.order.filter(id => id !== profileId);
-    persistState();
-    notifyListeners();
+    delete candidate.profiles[profileId];
+    candidate.order = candidate.order.filter(id => id !== profileId);
+    commitOrThrow(candidate);
 }
 
 export function setProfilesOrder(order: string[]): void {
     assertInitialized();
-    const filteredOrder = order.filter(id => state.profiles[id]);
+    const candidate = cloneState(state);
+    const filteredOrder = order.filter(id => candidate.profiles[id]);
 
-    if (filteredOrder.length !== state.order.length) {
-        const missingIds = state.order.filter(id => !filteredOrder.includes(id));
-        state.order = [...filteredOrder, ...missingIds];
+    if (filteredOrder.length !== candidate.order.length) {
+        const missingIds = candidate.order.filter(id => !filteredOrder.includes(id));
+        candidate.order = [...filteredOrder, ...missingIds];
     } else {
-        state.order = filteredOrder;
+        candidate.order = filteredOrder;
     }
 
-    persistState();
-    notifyListeners();
+    commitOrThrow(candidate);
 }
 
 export function setProfilesUiEnabled(enabled: boolean): void {
     assertInitialized();
-    if (state.uiEnabled === enabled) return;
-    state.uiEnabled = enabled;
-    persistState();
-    notifyListeners();
+    const candidate = cloneState(state);
+    if (candidate.uiEnabled === enabled) return;
+    candidate.uiEnabled = enabled;
+    commitOrThrow(candidate);
 }
 
 export function markDirtyBoosterConfig(config: BoosterConfig): void {
     assertInitialized();
-    state.dirtyBoosterConfig = cloneBoosterConfig(config);
-    notifyListeners();
+    const candidate = cloneState(state);
+    candidate.dirtyBoosterConfig = cloneBoosterConfig(config);
+    commitOrThrow(candidate);
 }
 
 /** @deprecated use markDirtyBoosterConfig */
@@ -202,9 +207,10 @@ export const markDirtyConfig = markDirtyBoosterConfig;
 
 export function clearDirtyBoosterConfig(): void {
     assertInitialized();
-    if (!state.dirtyBoosterConfig) return;
-    state.dirtyBoosterConfig = null;
-    notifyListeners();
+    const candidate = cloneState(state);
+    if (!candidate.dirtyBoosterConfig) return;
+    candidate.dirtyBoosterConfig = null;
+    commitOrThrow(candidate);
 }
 
 /** @deprecated use clearDirtyBoosterConfig */
@@ -212,20 +218,20 @@ export const clearDirtyConfig = clearDirtyBoosterConfig;
 
 export function saveActiveProfileBoosterConfig(config: BoosterConfig): Profile {
     assertInitialized();
-    if (!state.activeProfileId) {
+    const candidate = cloneState(state);
+    if (!candidate.activeProfileId) {
         throw new Error('No active profile to update.');
     }
 
-    const profile = state.profiles[state.activeProfileId];
+    const profile = candidate.profiles[candidate.activeProfileId];
     if (!profile) {
         throw new Error('Active profile is missing.');
     }
 
     profile.boosterConfig = cloneBoosterConfig(config);
     profile.meta.updatedAt = Date.now();
-    state.dirtyBoosterConfig = null;
-    persistState();
-    notifyListeners();
+    candidate.dirtyBoosterConfig = null;
+    commitOrThrow(candidate);
     return cloneProfile(profile);
 }
 
@@ -241,7 +247,8 @@ export function getActiveProfileGameSettings(
     if (!state.activeProfileId) return undefined;
     const profile = state.profiles[state.activeProfileId];
     if (!profile) return undefined;
-    return profile.gameSettings?.[gameId];
+    const wrapped = profile.gameSettings?.[gameId];
+    return wrapped ? structuredClone(wrapped) : undefined;
 }
 
 /**
@@ -252,11 +259,12 @@ export function setActiveProfileGameSettings(
     wrapped: { schemaVersion: number; data: unknown },
 ): Profile {
     assertInitialized();
-    if (!state.activeProfileId) {
+    const candidate = cloneState(state);
+    if (!candidate.activeProfileId) {
         throw new Error('No active profile to update game settings for.');
     }
 
-    const profile = state.profiles[state.activeProfileId];
+    const profile = candidate.profiles[candidate.activeProfileId];
     if (!profile) {
         throw new Error('Active profile is missing.');
     }
@@ -266,8 +274,7 @@ export function setActiveProfileGameSettings(
     }
     profile.gameSettings[gameId] = wrapped;
     profile.meta.updatedAt = Date.now();
-    persistState();
-    notifyListeners();
+    commitOrThrow(candidate);
     return cloneProfile(profile);
 }
 
@@ -287,185 +294,125 @@ export function exportProfiles(): ProfilesExportPayload {
 }
 
 export function importProfiles(payload: unknown, options: { replace?: boolean } = {}): ProfilesState {
-    assertInitialized();
-
-    const result = ProfilesExportPayloadSchema(payload);
-    if (result instanceof type.errors) {
-        throw new Error(`Invalid import payload: ${result.summary}`);
-    }
-    const validPayload: ProfilesExportPayload = result;
-
-    if (validPayload.schemaVersion !== STATE_SCHEMA_VERSION) {
-        throw new Error(`Unsupported profiles schema version: ${validPayload.schemaVersion}`);
-    }
-
-    const nextState = options.replace ? createEmptyState() : cloneState(state);
-
-    if (options.replace) {
-        nextState.uiEnabled = validPayload.uiEnabled ?? false;
-    } else {
-        nextState.uiEnabled = validPayload.uiEnabled ?? nextState.uiEnabled;
-    }
-
-    const importedProfiles: Record<string, Profile> = {};
-    const importedOrder: string[] = [];
-
-    for (const profile of validPayload.profiles) {
-        const normalized = buildProfile({
-            id: profile.id,
-            name: profile.name,
-            color: profile.color,
-            tags: profile.tags,
-            boosterConfig: profile.boosterConfig,
-            gameSettings: profile.gameSettings,
-            createdAt: profile.meta?.createdAt,
-            updatedAt: profile.meta?.updatedAt,
-        });
-
-        importedProfiles[normalized.id] = normalized;
-        importedOrder.push(normalized.id);
-    }
-
-    if (options.replace) {
-        nextState.profiles = importedProfiles;
-        nextState.order = importedOrder;
-    } else {
-        nextState.profiles = { ...nextState.profiles, ...importedProfiles };
-        const existingIds = new Set(nextState.order);
-        nextState.order = [
-            ...nextState.order,
-            ...importedOrder.filter(id => !existingIds.has(id)),
-        ];
-    }
-
-    nextState.activeProfileId = (validPayload.activeProfileId && importedProfiles[validPayload.activeProfileId])
-        ? validPayload.activeProfileId
-        : nextState.order[0] ?? null;
-
-    nextState.dirtyBoosterConfig = null;
-
-    state = normalizeState(nextState);
-    persistState();
-    notifyListeners();
-
-    return getProfilesState();
+    const result = importProfilesResult(payload, options);
+    if (result.isErr()) throw result.error;
+    return result.value;
 }
 
+/** אימות ומיגרציה לפני import; כשל אינו משנה זיכרון או storage. */
+export function importProfilesResult(payload: unknown, options: { replace?: boolean } = {}): Result<ProfilesState, ConfigError> {
+    assertInitialized();
+    if (!isRecord(payload) || !Array.isArray(payload.profiles))
+        return err({ kind: 'validation', summary: 'Invalid import payload' });
+    const profiles: Record<string, unknown> = {};
+    const order: string[] = [];
+    for (const p of payload.profiles) {
+        if (!isRecord(p) || typeof p.id !== 'string' || profiles[p.id])
+            return err({ kind: 'validation', summary: 'Invalid imported profile id' });
+        profiles[p.id] = p; order.push(p.id);
+    }
+    const decoded = decodeProfiles({ ...payload, profiles, order, dirtyBoosterConfig: null });
+    if (decoded.isErr()) return err(decoded.error);
+    const imported = decoded.value.value;
+    const next = options.replace ? imported : {
+        ...state, profiles: { ...state.profiles, ...imported.profiles },
+        order: [...state.order, ...imported.order.filter(id => !state.order.includes(id))],
+        activeProfileId: imported.activeProfileId ?? state.activeProfileId,
+        uiEnabled: imported.uiEnabled, dirtyBoosterConfig: null,
+    };
+    const saved = commitProfilesCandidateResult(next);
+    return saved.isErr() ? err(saved.error) : ok(getProfilesState());
+}
+
+export function getProfilesRevision(): number { return revision; }
+export function getProfilesRecoveryError(): ConfigError | null { return recoveryError; }
+export function getProfilesWarnings(): readonly string[] { return [...recoveryWarnings]; }
+
+/** בניית snapshot עבור שני מפתחות האחסון ללא פרסום ביניים. */
+export function prepareActiveProfileConfig(config: BoosterConfig): ProfilesState {
+    const candidate = cloneState(state);
+    const active = candidate.activeProfileId && candidate.profiles[candidate.activeProfileId];
+    if (active) { active.boosterConfig = cloneBoosterConfig(config); active.meta.updatedAt = Date.now(); }
+    candidate.dirtyBoosterConfig = null;
+    return candidate;
+}
+
+export function publishProfilesCandidate(candidate: ProfilesState): void {
+    state = cloneState(candidate); revision++; recoveryWarnings = [];
+    const read = readStored(PROFILES_KEY);
+    if (read.isOk()) storedRaw = read.value;
+    notifyListeners();
+}
+
+export function commitProfilesCandidateResult(candidate: ProfilesState, syncConfig = true): Result<void, ConfigError> {
+    if (recoveryError) return err(recoveryError);
+    const checked = ProfilesStateSchema(candidate);
+    if (checked instanceof type.errors) return err({ kind: 'validation', summary: checked.summary });
+    let serialized: string;
+    try { serialized = JSON.stringify(checked); }
+    catch (cause) { return err({ kind: 'validation', summary: 'Profiles must be serializable JSON', cause }); }
+    const entries: StoredWrite[] = [];
+    const active = checked.activeProfileId ? checked.profiles[checked.activeProfileId] : undefined;
+    const previousActive = state.activeProfileId ? state.profiles[state.activeProfileId] : undefined;
+    if (syncConfig && active && JSON.stringify(active.boosterConfig) !== JSON.stringify(previousActive?.boosterConfig)) {
+        const rawConfig = readStored(CONFIG_KEY);
+        if (rawConfig.isErr()) return err(rawConfig.error);
+        let backupMigration = false;
+        if (rawConfig.value !== null) {
+            const parsed = parseStored(rawConfig.value);
+            if (parsed.isErr()) return err(parsed.error);
+            const decoded = decodeBoosterConfig(parsed.value);
+            if (decoded.isErr()) return err(decoded.error);
+            backupMigration = decoded.value.migrated;
+        }
+        entries.push({ key: CONFIG_KEY, value: JSON.stringify(active.boosterConfig), expected: rawConfig.value, backupMigration });
+    }
+    let backupMigration = false;
+    if (storedRaw != null) {
+        const parsed = parseStored(storedRaw);
+        if (parsed.isErr()) return err(parsed.error);
+        const decoded = decodeProfiles(parsed.value);
+        if (decoded.isErr()) return err(decoded.error);
+        backupMigration = decoded.value.migrated;
+    }
+    entries.push({ key: PROFILES_KEY, value: serialized, expected: storedRaw, backupMigration });
+    const saved = writeStored(entries);
+    if (saved.isErr()) return err(saved.error);
+    publishProfilesCandidate(checked);
+    return ok(undefined);
+}
+function commitOrThrow(candidate: ProfilesState): void {
+    const saved = commitProfilesCandidateResult(candidate);
+    if (saved.isErr()) throw saved.error;
+}
 function notifyListeners(): void {
     const snapshot = getProfilesState();
-    listeners.forEach(listener => listener(snapshot));
-}
-
-function migrateProfilesStorage(): void {
-    if (!isStorageAvailable()) return;
-    try {
-        const old = localStorage.getItem(OLD_STORAGE_KEY);
-        if (old) {
-            if (!localStorage.getItem(STORAGE_KEY)) {
-                localStorage.setItem(STORAGE_KEY, old);
-            }
-            localStorage.removeItem(OLD_STORAGE_KEY);
-        }
-    } catch {
-        // ignore storage errors
+    for (const listener of listeners) {
+        try { listener(snapshot); } catch (cause) { console.error('Profile listener failed', cause); }
     }
 }
 
-function persistState(): void {
-    state = normalizeState(state);
-    if (!isStorageAvailable()) return;
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (error) {
-        console.error('Failed to save profiles to storage:', error);
+/** קריאה לא הרסנית: שגיאה נועלת כתיבה עד שחזור מפורש של המקור. */
+export function loadProfilesResult(): Result<Decoded<ProfilesState>, ConfigError> {
+    recoveryWarnings = [];
+    const stored = readStored(PROFILES_KEY);
+    if (stored.isErr()) { recoveryError = stored.error; return err(stored.error); }
+    storedRaw = stored.value;
+    let raw = stored.value;
+    if (raw === null) {
+        const old = readStored(OLD_STORAGE_KEY);
+        if (old.isErr()) { recoveryError = old.error; return err(old.error); }
+        raw = old.value;
     }
-}
-
-function loadFromStorage(): void {
-    migrateProfilesStorage();
-    if (!isStorageAvailable()) return;
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const parsed: unknown = JSON.parse(raw);
-        if (!parsed) return;
-
-        // === MIGRATION CHAIN ===
-        // 1. State migration (wrapper) — v1 → v2
-        const stateMigrated = runStateMigrations(parsed);
-
-        // 2. Per-profile: booster-config migration + per-game migration
-        for (const profile of Object.values(stateMigrated.profiles ?? {}) as any[]) {
-            if (profile.boosterConfig) {
-                profile.boosterConfig = runBoosterConfigMigrations(profile.boosterConfig);
-            }
-            if (profile.gameSettings) {
-                for (const [gameId, wrapped] of Object.entries(profile.gameSettings) as [string, any][]) {
-                    profile.gameSettings[gameId] = runGameSettingsMigrations(gameId, wrapped);
-                }
-            }
-        }
-
-        // 3. Schema validation (after all migrations)
-        const result = ProfilesStateSchema(stateMigrated);
-        if (result instanceof type.errors) {
-            console.warn('Profiles storage has validation issues after migration:', result.summary);
-            state = normalizeState(stateMigrated as Partial<ProfilesState>);
-        } else {
-            state = normalizeState(result);
-        }
-    } catch (error) {
-        console.error('Failed to load profiles from storage:', error);
-        state = createEmptyState();
-    }
-}
-
-function normalizeState(value: Partial<ProfilesState>): ProfilesState {
-    const normalized: ProfilesState = {
-        schemaVersion: STATE_SCHEMA_VERSION,
-        profiles: {},
-        order: [],
-        activeProfileId: null,
-        uiEnabled: Boolean(value.uiEnabled),
-        dirtyBoosterConfig: null,
-    };
-
-    if (value.profiles && typeof value.profiles === 'object') {
-        for (const [id, profile] of Object.entries(value.profiles)) {
-            if (!profile) continue;
-            normalized.profiles[id] = buildProfile({
-                id: profile.id,
-                name: profile.name ?? DEFAULT_PROFILE_NAME,
-                color: profile.color,
-                tags: profile.tags,
-                boosterConfig: profile.boosterConfig ?? (value.dirtyBoosterConfig ?? buildFallbackBoosterConfig()),
-                gameSettings: profile.gameSettings,
-                createdAt: profile.meta?.createdAt,
-                updatedAt: profile.meta?.updatedAt,
-            });
-        }
-    }
-
-    if (Array.isArray(value.order)) {
-        normalized.order = value.order.filter(id => normalized.profiles[id]);
-    }
-
-    for (const id of Object.keys(normalized.profiles)) {
-        if (!normalized.order.includes(id)) {
-            normalized.order.push(id);
-        }
-    }
-
-    if (normalized.order.length === 0) {
-        normalized.activeProfileId = null;
-    } else {
-        const candidate = value.activeProfileId;
-        normalized.activeProfileId = candidate && normalized.profiles[candidate]
-            ? candidate
-            : normalized.order[0];
-    }
-
-    return normalized;
+    if (raw === null) { recoveryError = null; return ok({ value: getProfilesState(), warnings: [], migrated: false, raw: null }); }
+    const parsed = parseStored(raw);
+    if (parsed.isErr()) { recoveryError = parsed.error; return err(parsed.error); }
+    const decoded = decodeProfiles(parsed.value);
+    if (decoded.isErr()) { recoveryError = decoded.error; return err(decoded.error); }
+    recoveryError = null; recoveryWarnings = [...decoded.value.warnings];
+    state = cloneState(decoded.value.value); revision++;
+    notifyListeners();
+    return decoded;
 }
 
 function cloneState(value: ProfilesState): ProfilesState {
@@ -552,21 +499,9 @@ function cloneBoosterConfig(config: BoosterConfig): BoosterConfig {
         : JSON.parse(JSON.stringify(config));
 }
 
-function buildFallbackBoosterConfig(): BoosterConfig {
-    return getDefaultBoosterConfig();
-}
-
 function assertInitialized(): void {
     if (!isInitialized) {
         throw new Error('Profile manager was not initialized. Call initializeProfiles() first.');
-    }
-}
-
-function isStorageAvailable(): boolean {
-    try {
-        return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
-    } catch {
-        return false;
     }
 }
 

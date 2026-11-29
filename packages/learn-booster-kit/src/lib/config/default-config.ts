@@ -61,7 +61,7 @@ const defaultBoosterConfig: BoosterConfig = {
 };
 
 export function getDefaultBoosterConfig(): BoosterConfig {
-  return { ...defaultBoosterConfig };
+  return structuredClone(defaultBoosterConfig);
 }
 
 // alias לתאימות לאחור — יוסר כשכל callers יועברו ל-getDefaultBoosterConfig

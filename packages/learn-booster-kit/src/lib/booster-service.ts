@@ -1,4 +1,9 @@
-import { get, writable, type Writable } from 'svelte/store';
+import { type } from 'arktype';
+import { err, ok, type Result } from './result';
+import { decodeBoosterConfig } from './config/config-validation';
+import { loadVideoUrlsResult } from './video/video-loader';
+import type { RewardRequest, RewardCompletion, RewardError, MediaOutcome } from '../types';
+import { get, writable, readonly, type Writable } from 'svelte/store';
 import type {
     Config,
     GameConfig,
@@ -13,6 +18,14 @@ import { log } from './logger.svelte';
 import { createRewardWatchdog, type WatchStateWatchOptions } from './watchdog/reward-watchdog';
 import { createOverlayChannel, sendCommand } from './overlay/overlay-channel';
 import { loadOverlaySettings } from './overlay/overlay-settings';
+
+// גבול מכשיר: מאמתים רק את היכולות הנדרשות, בלי להניח שכל API הטאבלט קיים.
+const FullyRewardApiSchema = type({
+    startApplication: 'Function', bringToForeground: 'Function',
+    getStringSetting: 'Function', setStringSetting: 'Function',
+    'isInForeground?': 'Function',
+});
+type FullyRewardApi = typeof FullyRewardApiSchema.infer;
 
 const AFTER_REWARD_DELAY_MS = 2500;
 const FULLY_POLL_INTERVAL_MS = 1000;
@@ -43,11 +56,16 @@ class BoosterService {
     // State
     private rewardActiveStore = writable(false);
     private activeRewardSessionId = 0;
+    private nextRewardId = 0;
+    private requestStore = writable<RewardRequest | null>(null);
+    public readonly rewardRequest = readonly(this.requestStore);
+    private failReward?: (error: RewardError) => void;
     private rewardWatchdog = createRewardWatchdog({
         isSessionActive: (sessionId) => this.activeRewardSessionId === sessionId,
         onTimeout: (payload) => {
             console.error('[learn-booster][watchdog] Reward timeout detected', payload);
             log('Reward watchdog timeout', payload);
+            this.failReward?.({ kind: 'timeout', summary: 'Reward watchdog timed out' });
         },
         onLog: (message, payload) => {
             if (typeof payload === 'undefined') {
@@ -78,17 +96,21 @@ class BoosterService {
         throw new Error('BoosterService not initialized. Call boosterService.init() first.');
     }
 
+    private initPromise?: Promise<BoosterServiceInitialized>;
     public async init(): Promise<BoosterServiceInitialized> {
         if (this.initialized) {
             this.registerGlobalWatchdogTools();
             return this as BoosterServiceInitialized;
         }
-
-        this.initialized = true;
-        await initializeConfig();
-        this.registerGlobalWatchdogTools();
-        log('BoosterService initialized');
-        return this as BoosterServiceInitialized;
+        if (this.initPromise) return this.initPromise;
+        this.initPromise = (async () => {
+            await initializeConfig();
+            this.initialized = true;
+            this.registerGlobalWatchdogTools();
+            log('BoosterService initialized');
+            return this as BoosterServiceInitialized;
+        })().finally(() => { this.initPromise = undefined; });
+        return this.initPromise;
     }
 
     private registerGlobalWatchdogTools() {
@@ -129,14 +151,18 @@ class BoosterService {
         return this.rewardActiveStore;
     }
 
-    public registerVideoControls(controls: PlayerControls) {
+    public registerVideoControls(controls: PlayerControls, requestId?: string) {
         this.ensureInitialized();
-        this.videoControls = controls;
+        this.videoControls = requestId ? { ...controls, requestId } : controls;
+        const registered = this.videoControls;
+        return () => { if (this.videoControls === registered) { this.videoControls = undefined; if (get(this.requestStore)?.requestId === registered.requestId) this.failReward?.({ kind: 'cancelled', summary: 'Video controls destroyed' }); } };
     }
 
-    public registerSiteControls(controls: SiteBoosterControls) {
+    public registerSiteControls(controls: SiteBoosterControls, requestId?: string) {
         this.ensureInitialized();
-        this.siteControls = controls;
+        this.siteControls = requestId ? { ...controls, requestId } : controls;
+        const registered = this.siteControls;
+        return () => { if (this.siteControls === registered) { this.siteControls = undefined; if (get(this.requestStore)?.requestId === registered.requestId) this.failReward?.({ kind: 'cancelled', summary: 'Site controls destroyed' }); } };
     }
 
     public registerSettingsControls(controls: { show: () => void, hide: () => void }) {
@@ -155,127 +181,103 @@ class BoosterService {
     }
 
     public async triggerReward(gameConfig?: GameConfig, configOverride?: Config): Promise<void> {
-        this.ensureInitialized();
-        const config = configOverride || get(this.config);
-        const delay = gameConfig?.delay;
-        const rewardSessionId = this.activeRewardSessionId + 1;
-        this.activeRewardSessionId = rewardSessionId;
+        const result = await this.runReward(gameConfig, configOverride, false);
+        if (result.isErr()) log('Error triggering reward', result.error);
+    }
 
-        this.isRewardActive.set(true);
+    /** תוצאה אמיתית מאותו מחזור שירות; controls ישנים נתמכים רק ב-adapter. */
+    public triggerRewardResult(gameConfig?: GameConfig, configOverride?: Config): Promise<Result<RewardCompletion, RewardError>> {
+        return this.runReward(gameConfig, configOverride, true);
+    }
+
+    private async runReward(gameConfig: GameConfig | undefined, configOverride: Config | undefined,
+        observable: boolean): Promise<Result<RewardCompletion, RewardError>> {
+        if (!this.initialized) return err({ kind: 'unavailable', summary: 'Booster service not initialized' });
+        if (get(this.rewardActiveStore)) return err({ kind: 'conflict', summary: 'Another reward is active' });
+        const decoded = decodeBoosterConfig(configOverride ?? get(this.configStore), false);
+        if (decoded.isErr()) return err({ kind: 'validation', summary: decoded.error.summary, cause: decoded.error });
+        const config = decoded.value.value;
+        const rewardSessionId = ++this.nextRewardId;
+        const requestId = `reward-${rewardSessionId}`;
+        this.activeRewardSessionId = rewardSessionId;
+        this.rewardActiveStore.set(true);
+        let controls: PlayerControls | SiteBoosterControls | undefined;
+        let unsubscribeOutcome: (() => void) | undefined;
+        let unsubscribeHidden: (() => void) | undefined;
+        let registrationTimer: ReturnType<typeof setTimeout> | undefined;
+        let poll: ReturnType<typeof setInterval> | undefined;
+        let legacyPause = false;
         try {
-            if (config.rewardType === 'video') {
-                if (!this.videoControls) throw new Error("Video controls not registered");
-                await this.handleVideoReward(this.videoControls, config, delay, rewardSessionId);
-            } else if (config.rewardType === 'site') {
-                if (!this.siteControls) throw new Error("Site controls not registered");
-                await this.handleSiteReward(this.siteControls, config, delay, rewardSessionId);
-            } else if (config.rewardType === 'app') {
-                await this.handleAppReward(config, delay, rewardSessionId);
+            if (config.rewardType === 'video' && !config.video.videos.length) {
+                const videos = await loadVideoUrlsResult(config);
+                if (videos.isErr()) return err({ kind: videos.error.kind === 'empty-source' ? 'empty-source' : videos.error.kind === 'timeout' ? 'timeout' : videos.error.kind === 'cancelled' ? 'cancelled' : 'media', summary: videos.error.summary, cause: videos.error, requestId });
+                config.video.videos = videos.value.videos;
             }
-        } catch (e) {
-            log('Error triggering reward:', e);
+            if (config.rewardType === 'site' && !config.booster.siteUrl.trim())
+                return err({ kind: 'empty-source', summary: 'No site URL', requestId });
+            this.requestStore.set({ requestId, configSnapshot: structuredClone(config) });
+            if (config.rewardType === 'app') {
+                const reason = await this.handleAppReward(config, gameConfig?.delay, rewardSessionId);
+                return ok({ requestId, reason });
+            }
+            // ה-container רושם controls אחרי שהבקשה נרנדרה, גם כשסוג ה-override שונה.
+            controls = await new Promise<PlayerControls | SiteBoosterControls>((resolve, reject) => {
+                const check = () => {
+                    const candidate = config.rewardType === 'video' ? this.videoControls : this.siteControls;
+                    if (candidate && (!candidate.requestId || candidate.requestId === requestId)) resolve(candidate);
+                };
+                check();
+                poll = setInterval(check, 10);
+                registrationTimer = setTimeout(() => reject({ kind: 'unavailable-controls', summary: 'Reward controls not registered', requestId }), 2000);
+            });
+            clearInterval(poll); clearTimeout(registrationTimer);
+            if (observable && !controls.subscribeOutcome)
+                return err({ kind: 'unobservable-controls', summary: 'Controls do not report media outcomes', requestId });
+            if (gameConfig?.delay) await sleep(gameConfig.delay);
+            const activeControls = controls;
+            let observedPlaying = false;
+            const failure = new Promise<never>((_, reject) => {
+                this.failReward = reject;
+                unsubscribeOutcome = activeControls.subscribeOutcome?.((event: MediaOutcome) => {
+                    if (event.requestId !== requestId) return;
+                    if (event.status === 'playing') observedPlaying = true;
+                    if (event.status === 'error') reject({ kind: 'media', summary: event.error.summary, cause: event.error, requestId });
+                });
+            });
+            if ('setUrl' in controls) controls.setUrl(config.booster.siteUrl);
+            controls.modalHasHidden.set(false);
+            this.timerController.configure(config.rewardDisplayDurationMs);
+            const closed = new Promise<'closed'>(resolve => {
+                unsubscribeHidden = activeControls.modalHasHidden.subscribe(hidden => { if (hidden) resolve('closed'); });
+            });
+            const done = this.timerController.onDone().then(() => 'duration-ended' as const);
+            // שמירת השגיאה הסינכרונית של show באותו מסלול תוצאה.
+            controls.show();
+            this.rewardWatchdog.start({
+                rewardType: config.rewardType, durationMs: config.rewardDisplayDurationMs,
+                graceMs: WATCHDOG_GRACE_MS, timer: this.timerController,
+                sessionId: rewardSessionId, modalHasHidden: controls.modalHasHidden,
+            });
+            const reason = await Promise.race([done, closed, failure]);
+            if (observable && !observedPlaying && reason !== 'closed')
+                return err({ kind: 'timeout', summary: 'Media never reported playing', requestId });
+            legacyPause = !observable;
+            return ok({ requestId, reason });
+        } catch (cause) {
+            return err({ ...normalizeRewardError(cause), requestId });
         } finally {
-            this.rewardWatchdog.stop();
-            this.isRewardActive.set(false);
-            if (this.activeRewardSessionId === rewardSessionId) {
-                this.activeRewardSessionId = 0;
-            }
+            clearInterval(poll); clearTimeout(registrationTimer);
+            unsubscribeOutcome?.(); unsubscribeHidden?.(); this.failReward = undefined;
+            this.rewardWatchdog.stop(); this.timerController.stop();
+            try { controls?.hide(); } catch (cause) { log('Reward cleanup failed', cause); }
+            if (legacyPause) await sleep(AFTER_REWARD_DELAY_MS);
+            this.requestStore.set(null);
+            this.rewardActiveStore.set(false);
+            this.activeRewardSessionId = 0;
         }
     }
 
-    private async handleVideoReward(
-        playerControls: PlayerControls,
-        config: Config,
-        delay?: number,
-        rewardSessionId?: number
-    ): Promise<void> {
-        playerControls.modalHasHidden.set(false);
-        if (delay) await sleep(delay);
-
-        let unsubscribe: (() => void) | undefined;
-        let stopWatchdog: (() => void) | undefined;
-        this.timer.configure(config.rewardDisplayDurationMs);
-
-        // Show Video (implicitly starts timer in VideoMain, but we can supervise)
-        playerControls.show();
-        stopWatchdog = this.rewardWatchdog.start({
-            rewardType: 'video',
-            durationMs: config.rewardDisplayDurationMs,
-            graceMs: WATCHDOG_GRACE_MS,
-            timer: this.timer,
-            sessionId: rewardSessionId ?? this.activeRewardSessionId,
-            modalHasHidden: playerControls.modalHasHidden
-        });
-
-        await Promise.race([
-            this.timer.onDone(),
-            new Promise<void>((resolve) => {
-                unsubscribe = playerControls.modalHasHidden.subscribe(hidden => {
-                    if (hidden) {
-                        unsubscribe?.();
-                        stopWatchdog?.();
-                        resolve();
-                        log('Modal closed by user');
-                    }
-                });
-            })
-        ]).finally(() => {
-            unsubscribe?.();
-            stopWatchdog?.();
-        });
-
-        playerControls.hide();
-        await sleep(AFTER_REWARD_DELAY_MS);
-    }
-
-    private async handleSiteReward(
-        boosterControls: SiteBoosterControls,
-        config: Config,
-        delay?: number,
-        rewardSessionId?: number
-    ): Promise<void> {
-        const siteUrl = config.booster?.siteUrl?.trim();
-        if (!siteUrl) return;
-
-        boosterControls.setUrl(siteUrl);
-        if (delay) await sleep(delay);
-
-        boosterControls.modalHasHidden.set(false);
-        this.timer.configure(config.rewardDisplayDurationMs);
-
-        boosterControls.show();
-        let stopWatchdog: (() => void) | undefined;
-        stopWatchdog = this.rewardWatchdog.start({
-            rewardType: 'site',
-            durationMs: config.rewardDisplayDurationMs,
-            graceMs: WATCHDOG_GRACE_MS,
-            timer: this.timer,
-            sessionId: rewardSessionId ?? this.activeRewardSessionId,
-            modalHasHidden: boosterControls.modalHasHidden
-        });
-
-        let unsubscribe: (() => void) | undefined;
-        await Promise.race([
-            this.timer.onDone(),
-            new Promise<void>((resolve) => {
-                unsubscribe = boosterControls.modalHasHidden.subscribe(hidden => {
-                    if (hidden) {
-                        unsubscribe?.();
-                        stopWatchdog?.();
-                        resolve();
-                    }
-                });
-            })
-        ]).finally(() => {
-            unsubscribe?.();
-            stopWatchdog?.();
-        });
-
-        boosterControls.hide();
-        await sleep(AFTER_REWARD_DELAY_MS);
-    }
-
-    private ensureOverlayConfigured(fully: any): void {
+    private ensureOverlayConfigured(fully: FullyRewardApi): void {
         if (this.overlayConfigured) return;
         try {
             if (!loadOverlaySettings().enabled) {
@@ -303,111 +305,65 @@ class BoosterService {
         return this.overlayChannel;
     }
 
-    private async handleAppReward(
-        config: Config,
-        delay?: number,
-        rewardSessionId?: number
-    ): Promise<void> {
-        // App reward logic using Fully Kiosk
+    private async handleAppReward(config: Config, delay?: number, rewardSessionId?: number): Promise<RewardCompletion['reason']> {
         if (delay) await sleep(delay);
-
-        // Ensure Config is strictly AppConfig type or cast safely? 
-        // We assume config is loaded correctly.
-        const appConfig = config as Config & { rewardType: 'app' }; // Loose cast
-
-        if (typeof window !== 'undefined' && (window as any).fully) {
-            const fully = (window as any).fully;
-            if (!appConfig.app.packageName) throw new Error('No package name defined');
-
-            this.ensureOverlayConfigured(fully);
-            const overlayEnabled = loadOverlaySettings().enabled;
+        const checked = FullyRewardApiSchema(typeof window !== 'undefined' ? window.fully : undefined);
+        if (checked instanceof type.errors) throw { kind: 'unavailable', summary: 'Fully Kiosk reward API unavailable', cause: checked.summary };
+        const fully = checked;
+        const packageName = config.app.packageName?.trim();
+        if (!packageName) throw { kind: 'empty-source', summary: 'No app package defined' };
+        this.ensureOverlayConfigured(fully);
+        const overlayEnabled = loadOverlaySettings().enabled;
+        let overlayStarted = false;
+        let reason: RewardCompletion['reason'] = 'duration-ended';
+        let watcher: ReturnType<BoosterService['createFullyForegroundWatcher']> = null;
+        let cleanupVisibility: (() => void) | undefined;
+        try {
             if (overlayEnabled) {
-                await sendCommand(this.getOverlayChannel(), {
-                    type: 'start',
-                    durationMs: config.rewardDisplayDurationMs,
-                    startedAtMs: Date.now()
-                });
+                await sendCommand(this.getOverlayChannel(), { type: 'start', durationMs: config.rewardDisplayDurationMs, startedAtMs: Date.now() });
+                overlayStarted = true;
             }
-
-            fully.startApplication(appConfig.app.packageName);
+            fully.startApplication(packageName);
             fully.bringToForeground(config.rewardDisplayDurationMs);
-
-            this.timer.configure(config.rewardDisplayDurationMs);
-            this.timer.start();
-
-            const fullyWatcher = this.createFullyForegroundWatcher(fully);
-            const stopWatchdog = this.rewardWatchdog.start({
-                rewardType: 'app',
-                durationMs: config.rewardDisplayDurationMs,
-                graceMs: WATCHDOG_GRACE_MS,
-                timer: this.timer,
+            this.timerController.configure(config.rewardDisplayDurationMs);
+            const done = this.timerController.onDone();
+            this.timerController.start();
+            watcher = this.createFullyForegroundWatcher(fully);
+            this.rewardWatchdog.start({ rewardType: 'app', durationMs: config.rewardDisplayDurationMs,
+                graceMs: WATCHDOG_GRACE_MS, timer: this.timerController,
                 sessionId: rewardSessionId ?? this.activeRewardSessionId,
-                getExtraStatus: () => {
-                    const status = fullyWatcher?.getStatus?.();
-                    return {
-                        fullyDetected: true,
-                        isInForeground: status?.lastIsInForeground,
-                        hasSeenBackground: status?.hasSeenBackground
-                    };
-                }
+                getExtraStatus: () => ({ fullyDetected: true, ...watcher?.getStatus() }),
             });
-
-            let cleanupVisibility: (() => void) | undefined;
-            const visibilityReturn = new Promise<'visibility'>((resolve) => {
+            const visibilityReturn = new Promise<void>(resolve => {
                 if (typeof document === 'undefined') return;
                 let sawHidden = document.visibilityState === 'hidden';
                 const onChange = () => {
-                    if (document.visibilityState === 'hidden') {
-                        sawHidden = true;
-                    } else if (sawHidden && document.visibilityState === 'visible') {
-                        document.removeEventListener('visibilitychange', onChange);
-                        cleanupVisibility = undefined;
-                        resolve('visibility');
-                    }
+                    if (document.visibilityState === 'hidden') sawHidden = true;
+                    else if (sawHidden) resolve();
                 };
                 document.addEventListener('visibilitychange', onChange);
                 cleanupVisibility = () => document.removeEventListener('visibilitychange', onChange);
             });
-
-            const racePromises: Array<Promise<'timer' | 'fully' | 'visibility'>> = [
-                this.timer.onDone().then(() => 'timer' as const),
-                visibilityReturn
-            ];
-            if (fullyWatcher) racePromises.push(fullyWatcher.promise);
-
-            try {
-                const result = await Promise.race(racePromises);
-                if (result === 'fully') {
-                    log('Returned to Fully Kiosk, stopping timer');
-                } else if (result === 'visibility') {
-                    log('Returned to foreground via native bringToForeground');
-                }
-            } finally {
-                this.timer.stop();
-                stopWatchdog?.();
-                fullyWatcher?.cancel();
-                cleanupVisibility?.();
-                if (overlayEnabled) {
-                    await sendCommand(this.getOverlayChannel(), {
-                        type: 'stop',
-                        durationMs: 0,
-                        startedAtMs: 0
-                    });
-                }
-            }
-
+            const failure = new Promise<never>((_, reject) => { this.failReward = reject; });
+            reason = await Promise.race([
+                done.then(() => 'duration-ended' as const),
+                visibilityReturn.then(() => 'returned' as const), failure,
+                ...(watcher ? [watcher.promise.then(() => 'returned' as const)] : []),
+            ]);
             fully.bringToForeground();
-            await sleep(AFTER_REWARD_DELAY_MS);
-        } else {
-            log('Fully Kiosk Not Detected - simulating app reward');
-            await sleep(2000);
+        } finally {
+            this.timerController.stop(); this.rewardWatchdog.stop(); watcher?.cancel(); cleanupVisibility?.();
+            if (overlayStarted) await sendCommand(this.getOverlayChannel(), { type: 'stop', durationMs: 0, startedAtMs: 0 });
         }
+        await sleep(AFTER_REWARD_DELAY_MS);
+        return reason;
     }
 
-    private createFullyForegroundWatcher(fullyApi: any) {
-        if (!fullyApi || typeof fullyApi.isInForeground !== 'function') return null;
+    private createFullyForegroundWatcher(fullyApi: FullyRewardApi) {
+        const isInForeground = fullyApi.isInForeground?.bind(fullyApi);
+        if (!isInForeground) return null;
 
-        let intervalId: any = null;
+        let intervalId: ReturnType<typeof setInterval> | null = null;
         let hasSeenBackground = false;
         let lastIsInForeground: boolean | null = null;
 
@@ -419,7 +375,7 @@ class BoosterService {
         const promise = new Promise<'fully'>((resolve) => {
             intervalId = setInterval(() => {
                 try {
-                    const inForeground = fullyApi.isInForeground();
+                    const inForeground = isInForeground();
                     if (typeof inForeground !== 'boolean') return;
                     lastIsInForeground = inForeground;
 
@@ -442,6 +398,17 @@ class BoosterService {
 
         return { promise, cancel, getStatus };
     }
+}
+
+function normalizeRewardError(cause: unknown): RewardError {
+    if (typeof cause === 'object' && cause !== null && 'kind' in cause && 'summary' in cause && typeof cause.summary === 'string') {
+        switch (cause.kind) {
+            case 'unavailable-controls': case 'unobservable-controls': case 'empty-source': case 'media': case 'timeout':
+            case 'cancelled': case 'conflict': case 'validation': case 'unavailable':
+                return { kind: cause.kind, summary: cause.summary, cause: 'cause' in cause ? cause.cause : undefined };
+        }
+    }
+    return { kind: 'media', summary: 'Reward failed', cause };
 }
 
 export const boosterService = BoosterService.getInstance();

@@ -60,3 +60,8 @@ export * from "./lib/audio";
 export { shuffleArray } from "./lib/utils/shuffle-array";
 export { default as CooldownRing } from "./ui/primitives/CooldownRing.svelte";
 export { default as HomeIcon } from "./ui/primitives/icons/HomeIcon.svelte";
+
+export { loadVideoUrlsResult } from './lib/video/video-loader';
+export { getVideoBlobResult } from './lib/fully-kiosk/fully-kiosk';
+export type { LoadedVideos } from './lib/video/video-loader';
+export type { MediaError, OwnedVideoUrl } from './lib/video/media-result';

@@ -6,7 +6,8 @@
         Profile,
     } from "../../types";
 
-    import { onMount } from "svelte";
+    import { language } from "../../lib/language";
+    import { onMount, untrack } from "svelte";
     import * as configManager from "../../lib/config/config-manager";
     import { log } from "../../lib/logger.svelte";
     import { isFullyKiosk } from "../../lib/fully-kiosk/fully-kiosk";
@@ -42,25 +43,22 @@
 
     const msToSec = (n: number) => Math.floor(n / 1000);
 
-    config = normalizeBoosterConfig(config);
-
-    let newConfig = $state(normalizeBoosterConfig($state.snapshot(config)));
+    let newConfig = $state(untrack(() => normalizeBoosterConfig(structuredClone($state.snapshot(config)))));
 
     let saveStatus = $state<"success" | "error" | null>(null);
     let saveStatusTimeoutHandle: NodeJS.Timeout;
 
-    let videoDisplayTime = $state(msToSec(config.rewardDisplayDurationMs));
+    let videoDisplayTime = $state(untrack(() => msToSec(config.rewardDisplayDurationMs)));
 
     let videoDisplayTimeInSec = $derived(videoDisplayTime * 1000);
 
     let profilesState = $state(getProfilesState());
 
-    let selectedProfileId = $state(profilesState.activeProfileId ?? "");
+    let selectedProfileId = $state(untrack(() => profilesState.activeProfileId ?? ""));
 
     const isNotFullyKiosk = !isFullyKiosk();
 
-    const disabledAppMode =
-        config.environmentMode !== "development" && isNotFullyKiosk;
+    const disabledAppMode = $derived(config.environmentMode !== "development" && isNotFullyKiosk);
 
     $inspect("disabledAppMode:", disabledAppMode);
 
@@ -108,14 +106,15 @@
     async function persistConfig(closeSettings = true) {
         try {
             newConfig.rewardDisplayDurationMs = videoDisplayTimeInSec;
-            config = await configManager.updateConfig(
-                $state.snapshot(newConfig),
-            );
+            const saved = await configManager.updateConfigResult($state.snapshot(newConfig));
+            if (saved.isErr()) { saveStatus = "error"; return false; }
+            config = saved.value;
             config = normalizeBoosterConfig(config);
             saveStatus = "success";
         } catch (error) {
             console.error("שמירת הגדרות נכשלה:", error);
             saveStatus = "error";
+            return false;
         }
 
         if (saveStatusTimeoutHandle) clearTimeout(saveStatusTimeoutHandle);
@@ -129,13 +128,14 @@
             },
             closeSettings ? 1500 : 2000,
         );
+        return true;
     }
 
     const showVideo = () => {
         newConfig.rewardDisplayDurationMs = videoDisplayTimeInSec;
 
         log(newConfig);
-        handleShowVideo(newConfig);
+        handleShowVideo($state.snapshot(newConfig));
     };
 
     const handleClose = () => {
@@ -200,7 +200,7 @@
 
         const existingDirty = profilesState.dirtyBoosterConfig;
         if (!existingDirty || !configsEqual(existingDirty, configSnapshot)) {
-            markDirtyBoosterConfig(configSnapshot);
+            try { markDirtyBoosterConfig(configSnapshot); } catch { saveStatus = "error"; }
         }
     });
 
@@ -248,8 +248,7 @@
     });
 
     const saveProfileWithoutClosing = async () => {
-        await persistConfig(false);
-        clearDirtyBoosterConfig();
+        if (await persistConfig(false)) clearDirtyBoosterConfig();
     };
 
     function configsEqual(a?: Config | null, b?: Config | null): boolean {
@@ -285,11 +284,7 @@
 
         try {
             const profile = setActiveProfile(profileId);
-            config = normalizeBoosterConfig(
-                await configManager.updateConfig(
-                    structuredClone(profile.boosterConfig),
-                ),
-            );
+            config = normalizeBoosterConfig(structuredClone(profile.boosterConfig));
             newConfig = normalizeBoosterConfig(structuredClone(config));
             videoDisplayTime = msToSec(config.rewardDisplayDurationMs);
             saveStatus = null;
@@ -406,7 +401,7 @@
                             onchange={onProfileSelectChange}
                             class="p-3 border rounded-lg text-right bg-white text-base w-full touch-manipulation"
                         >
-                            {#each orderedProfiles as profile}
+                            {#each orderedProfiles as profile (profile.id)}
                                 <option value={profile.id}>
                                     {profile.name}
                                     {profile.id ===
@@ -627,7 +622,7 @@
                             <option>טוען את רשימת האפליקציות המותקנות...</option
                             >
                         {:then appList}
-                            {#each appList as app}
+                            {#each appList as app (app.package)}
                                 <option
                                     dir="auto"
                                     value={app.package}
@@ -848,13 +843,13 @@
 
     {#if saveStatus}
         <div
-            class="text-right text-sm"
+            class="text-start text-sm"
             class:text-green-600={saveStatus === "success"}
             class:text-red-600={saveStatus === "error"}
         >
             {saveStatus === "success"
-                ? "הגדרות נשמרו בהצלחה"
-                : "אירעה שגיאה בשמירה"}
+                ? language.configSaved
+                : language.configFailed}
         </div>
     {/if}
 

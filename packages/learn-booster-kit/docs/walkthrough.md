@@ -1,5 +1,56 @@
 # Learn Booster Kit — יומן פיתוח
 
+## 2026-11-29 17:04 — תאימות מועמד קונפיג ריאקטיבי לצרכנים הקיימים
+
+#### מה בוצע?
+
+- בדיקת שימוש ממשי ב-sort-cards וב-train-addition חשפה ש-`structuredClone` דוחה מערכים ורשומות של Svelte `$state`. המיזוג הפרטי של קונפיג מעתיק כעת רשומות ומערכים באופן רקורסיבי לפני אימות, כולל החלפת מערכים, בלי לשנות את הקלט או את `deepMerge` הציבורי. ה-Result עדיין דוחה מועמד לא תקין.
+- נוספה בדיקת רגרסיה עם Proxy מקונן דרך `updateConfigResult`: שמירה מצליחה, והמקור והמצב שפורסם אינם משתנים כשמשנים את עותק התוצאה.
+
+#### בדיקות
+
+אותה בדיקה נכשלה לפני התיקון ועוברת אחריו. כל 520 בדיקות הקיט עברו, עם skipped אחד ו-9 todo קיימים. עריכת כתובת אתר מתוך מסך ההגדרות האמיתי של lotto ו-sort-cards עברה; ראיות רגרסיית הצרכנים המלאה בדוח האינטגרציה של המשימה. אין כאן בדיקת מכשיר Fully או Drive חי.
+
+## 2026-11-29 16:51 — בעלות מקור ובקשה ב-iframe של מחזק אתר
+
+#### מה בוצע?
+
+- `SiteBoosterMain` מפריד מקור ממתין מ-iframe פעיל. `setUrl` מצלם URL ומזהה בקשה; `show` יוצר revision פעיל, ו-`hide` מפרק אותו. איפוס/החלפת requestId חיצוני אינם טוענים מחדש מקור מוסתר או מצמידים URL קודם לבקשה הבאה.
+- אירועי load/error נושאים את מקור ה-iframe שנלכד ומאומתים מול ה-revision, מזהה הבקשה והאלמנט הפעילים. אירוע ישן אינו מתחיל טיימר או מדווח playing לבקשה חדשה. החתימות הציבוריות נשארו.
+
+#### בדיקות ומגבלות
+
+- בדיקת browser עם ספירת HTTP מקומית שחזרה לפני התיקון שתי טעינות A לאחר duration/close, וטעינת A נוספת במעבר ל-B. אותה בדיקה עוברת כעת עם A פעם אחת ו-B פעם אחת, כולל השהיה לפני setUrl(B), ללא שינוי oracle.
+- כל 46 בדיקות kit-test-screen ו-519 בדיקות הקיט עברו; check בשתי החבילות נקי. Svelte autofixer הרשמי מול 5.51.3: ללא issues. ראיות ב-`KIT-RESULT.md` ו-`KIT-SITE-DELTA.patch` בתיקיית המשימה. אין כאן אימות תוכן אתר חיצוני או מכשיר Fully.
+
+## 2026-11-29 16:27 — גיבוי raw רק בעת migration או repair
+
+#### מה בוצע?
+
+- `writeStored` מחזיק snapshot בזיכרון לפיצוי בכל שמירה. כתיבת גיבוי raw עמיד נבחרת במפורש דרך `backupMigration`, לפי תוצאת ה-decoder של המקור שמוחלף. שמירות שגרתיות של config, פרופיל ו-dirty אינן מוסיפות מפתחות. גיבויי recovery קיימים נשמרים.
+- מסלולי config ופרופילים מבקשים גיבוי לפני שינוי מקור שעבר migration/repair; גם migration של gameSettings רשום נכלל בסימון. כשל גיבוי ממשיך לעצור לפני overwrite, ופיצוי שתי הכתיבות נשמר.
+
+#### בדיקות ומגבלות
+
+- נוספה בדיקה של 25 מחזורי dirty/config/profile edits עם keyspace קבוע, שמירת recovery קיים וללא כתיבת גיבוי שגרתית. נוספו מקרי raw v1 ו-repair v2, profile/dirty ו-gameSettings migration, גיבוי שנכשל ושמירות נוספות ללא צבירה.
+- כל 519 בדיקות הקיט עברו; check הסתיים ללא errors או warnings. ראיות ב-`KIT-RESULT.md` וב-`kit-backup-test-final.log`/`kit-backup-check.log` בתיקיית המשימה. אין הבטחת אטומיות בקריסת process.
+
+## 2026-11-29 16:12 — אמינות קונפיג, מדיה ושער ניהול (B1+B6)
+
+#### מה בוצע?
+
+- סכמת מחזק v2 עם סף שלם בטוח ≥1 ומשך שלם בטוח ≥1000; v1 נשארת לקריאה. פענוח משותף לקונפיג, פרופילים, import ו-dirty מבצע מיגרציה לפני אימות, מתקן מספרים היסטוריים נקודתית ומדווח אזהרות. גרסה עתידית/JSON פגום נשמרים לשחזור.
+- מועמד עמוק ללא שינוי inputs, עם החלפת מערכים פרטית למסלול הקונפיג. חוזה `deepMerge` הציבורי נשמר. כתיבות config ו-profiles מחזיקות snapshot לפיצוי לפני publish; raw מגובה באופן עמיד רק לפני migration/repair; גם החלפת פרופיל שומרת את שני המפתחות לפני שינוי המצב הפעיל. אין הבטחת אטומיות בקריסת process.
+- `playAudioResult`, `speakTextResult`, `loadVideoUrlsResult`, `getVideoBlobResult` ו-`triggerRewardResult` מחזירים neverthrow ממקור הכשל. APIs קיימים הם adapters לאותו מימוש. TTS של Fully מסמן סיום משוער; תוצאת פרס מתארת duration/closed/returned ואינה הוכחת צפייה.
+- `RewardRequest` מצלם `requestId/configSnapshot` בשירות הקיים. controls מובנים מדווחים outcome תואם; preview override גובר על הגלובלי, תוצאה ישנה נזרקת, פרס מקביל נדחה ו-controls ישנים ללא ערוץ מחזירים `unobservable-controls` במסלול החדש.
+- מקור הנגן והסתרת הפס ריאקטיביים; revision ובעלות URL מונעים מקור ישן או revoke מוקדם. שגיאה מטופלת גם ב-`source` וגם ב-`video`, ואתר אינו שומר מאזיני beforeunload ישנים. timers/watchdog/subscriptions מתנקים בתוצאה ובפירוק.
+- `AdminGate` משתמש במיקוד הילד הטבעי כברירת מחדל וב-fallback מפורש לילד שאינו אינטראקטיבי; חלונות הזמן נשמרו וכל הטיימרים מנוקים. `Button` ו-`IconButton` מעבירים native disabled. נוסחי התיקון ב-`lib/language.ts`, מיקום בכיווניות logical.
+- פקודת check מצביעה כעת על `tsconfig.app.json`; התצורה הקודמת הייתה references ללא files ולא בדקה את מקור החבילה. `SegmentedControl` משתמש בטיפוסים מקומיים שניתנים להפקת הצהרות ובמפתחות פריטים.
+
+#### בדיקות ומגבלות
+
+נוספו בדיקות config/storage failure/recovery/import/dirty, שמע ותוצאות מחזק; בדיקות DOM ומדיה ב-kit-test-screen כוללות וידאו תקין, decode פגום, החלפת מקור, override לשני הסוגים, blob ownership, Gate ב-Enter/Space ופירוק, ו-native disabled. תוצאות הריצות וה-rc בתוצר `orchestrator-tasks/wordys-fix-20261129/KIT-RESULT.md` מחוץ לריפו. נדרשים עדיין אימות מכשיר Fully/Drive חי/איכות TTS ובדיקת אינטגרציית Wordys אצל המתזמר; לא בוצעו פריסה או שינוי מכשירים.
+
 ## 2026-11-25 11:56 — `IconButton variant="floating"`
 
 #### למה

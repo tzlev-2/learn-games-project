@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import PlayLogo from "../assets/play.svg?raw";
+  import { onMount, onDestroy } from "svelte";
+  import { language } from '../../lib/language';
+  import type { MediaError } from '../../lib/video/media-result';
+  import PlayIcon from "../primitives/icons/PlayIcon.svelte";
   import LoadingSpinner from "./LoadingSpinner.svelte";
 
   import type { Writable } from "svelte/store";
@@ -18,6 +20,8 @@
     hideModal: () => void;
     modalHasHidden: Writable<boolean>;
     timer: TimerController;
+    onMediaError?: (error: MediaError) => void;
+    onMediaPlaying?: () => void;
   }
 
   let {
@@ -30,30 +34,27 @@
     onVideoEnded = $bindable(),
     hideModal = $bindable(),
     modalHasHidden,
-    timer,
+    timer, onMediaError, onMediaPlaying,
   }: VideoDialogProps = $props();
 
-  let hideProgress = config.video.hideProgressBar;
+  let hideProgress = $derived(config.video.hideProgressBar);
 
-  let videoElement = $state() as HTMLVideoElement;
+  let videoElement = $state<HTMLVideoElement>();
   let loading = $state(true);
   let paused = $state(true);
   let error = $state<string | null>(null);
 
   function play() {
-    if (!videoElement) return;
-    videoElement
-      .play()
-      .then(() => {
-        paused = false;
-      })
-      .catch((err) => {
-        paused = true;
-        error = `שגיאה בהפעלת הסרטון: ${err.message}`;
-        timer.start(); // הבטח שהטיימר ממשיך לרוץ גם בשגיאה
+    const element = videoElement;
+    const source = videoUrl;
+    if (!element || !visible) return;
+    element.play().then(() => { if (videoElement === element && videoUrl === source && visible) paused = false; })
+      .catch((cause: unknown) => {
+        if (videoElement !== element || videoUrl !== source || !visible) return;
+        paused = true; error = language.videoError;
+        onMediaError?.({ kind: cause instanceof Error && cause.name === 'NotAllowedError' ? 'blocked' : 'playback', summary: 'Video play failed', cause });
       });
   }
-
   function pause() {
     if (!videoElement) return;
     videoElement.pause();
@@ -76,6 +77,8 @@
     };
   });
 
+  onDestroy(() => { videoElement?.pause(); videoController = undefined; });
+
   // כשמשתנה כתובת הסרטון
   $effect(() => {
     (async () => {
@@ -89,6 +92,8 @@
     })();
   });
 
+  $effect(() => { if (visible && videoUrl && !loading) play(); });
+
   function handleVideoLoaded() {
     loading = false;
     error = null;
@@ -98,10 +103,9 @@
   }
 
   function handleVideoError(event: Event) {
-    loading = false;
-    error = `שגיאה בטעינת הסרטון`;
-    console.error("שגיאת וידאו:", event);
-    timer.start(); // הבטח שהטיימר ממשיך לרוץ גם בשגיאה
+    if (event.currentTarget !== videoElement && event.currentTarget !== videoElement?.querySelector('source')) return;
+    loading = false; error = language.videoError;
+    onMediaError?.({ kind: 'playback', summary: 'Video element failed', cause: videoElement?.error ?? event });
   }
 
   function onClickVideoToggle() {
@@ -124,8 +128,6 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div id="container" class="p-5 w-full flex justify-center">
   <div
     id="card"
@@ -143,20 +145,21 @@
     >
       <div class="flex items-center gap-2">
         <div class="animate-pulse">
-          {@html PlayLogo}
+          <PlayIcon />
         </div>
-        <h2 class="text-xl font-bold text-white">וידאו</h2>
+        <h2 class="text-xl font-bold text-white">{language.videoTitle}</h2>
         <p class="text-xl font-bold text-white">•</p>
         <p class="text-xl font-bold text-white">{time}</p>
       </div>
 
       {#if config.system.enableHideModalButton}
-        <div
+        <button
+          type="button" aria-label={language.closeReward}
           id="close-button"
           onclick={closeButton}
           class="border border-red-700 bg-red-400
                      rounded-full aspect-square h-4 cursor-pointer"
-        ></div>
+        ></button>
       {:else}
         <div
           id="close-button"
@@ -169,17 +172,18 @@
     <!-- תוכן -->
     <div id="content" class="p-[2.5vw]">
       {#if loading && !error}
-        <LoadingSpinner message="טוען את הסרטון..." />
+        <LoadingSpinner message={language.videoLoading} />
       {/if}
 
       {#if error}
         <div class="flex flex-col items-center justify-center gap-3 py-10 text-center">
           <div class="text-5xl">⚠️</div>
           <div class="text-red-600 text-lg font-bold">{error}</div>
-          <div class="text-gray-500 text-sm">הסרטון ייסגר אוטומטית בעוד {time}</div>
+
         </div>
       {:else}
         <!-- svelte-ignore a11y_media_has_caption -->
+        {#key videoUrl}
         <video
           controls
           controlslist="nodownload nofullscreen noplaybackrate noremoteplayback novolume"
@@ -194,14 +198,14 @@
           class:hide-progress={hideProgress}
           onloadeddata={handleVideoLoaded}
           onerror={handleVideoError}
-          onclick={onClickVideoToggle}
           onended={handleVideoEnded}
           onwaiting={() => timer.pause()}
-          onplaying={() => timer.start()}
+          onplaying={() => { timer.start(); onMediaPlaying?.(); }}
         >
-          <source src={videoUrl} type={mimeType} />
-          הדפדפן שלך לא תומך בתגית וידאו.
+          <source src={videoUrl} type={mimeType} onerror={handleVideoError} />
+          {language.videoUnsupported}
         </video>
+        {/key}
       {/if}
     </div>
   </div>

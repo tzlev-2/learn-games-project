@@ -72,6 +72,7 @@
 </script>
 
 <button
+	{disabled}
 	type="button"
 	aria-label={label}
 	data-variant={variant}

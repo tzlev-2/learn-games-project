@@ -62,6 +62,7 @@
 </script>
 
 <button
+	{disabled}
 	{type}
 	aria-label={ariaLabel}
 	aria-disabled={disabled}
