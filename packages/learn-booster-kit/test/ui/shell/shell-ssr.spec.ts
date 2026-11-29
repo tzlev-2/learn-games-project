@@ -97,6 +97,17 @@ describe('StartScreen', () => {
 		expect(body).toContain('var(--theme-font-weight-display, 700)');
 	});
 
+	it('סמל כותרת אופציונלי נשאר בתוך הכותרת לפני הטקסט בלי לשנות את הכפתור', () => {
+		const titleIcon = createRawSnippet(() => ({ render: () => '<svg aria-hidden="true" data-title-icon="true"></svg>' }));
+		const { body } = render(StartScreen, { props: { ...base, titleIcon } });
+		const heading = body.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '';
+		expect(heading).toContain('data-title-icon="true"');
+		expect(heading.replace(/<[^>]*>/g, '').trim()).toBe('T');
+		expect(body.match(/<h1/g)).toHaveLength(1);
+		expect(body).toContain('GO');
+		expect(body).toContain('data-color="primary"');
+	});
+
 	it('background=none: בלי רקע', () => {
 		const { body } = render(StartScreen, { props: { ...base, background: 'none' } });
 		expect(body).toContain('data-background="none"');

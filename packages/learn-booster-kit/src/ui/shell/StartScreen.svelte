@@ -24,6 +24,8 @@
 
 	interface Props {
 		title: string;
+		/** סמל כותרת אופציונלי; הכותרת הטקסטואלית נשארת נגישה. */
+		titleIcon?: Snippet;
 		subtitle?: string;
 		primaryAction: PrimaryAction;
 		secondaryActions?: Snippet;
@@ -38,6 +40,7 @@
 
 	let {
 		title,
+		titleIcon,
 		subtitle,
 		primaryAction,
 		secondaryActions,
@@ -70,7 +73,7 @@
 			class="font-display m-0"
 			style="font-size: var(--theme-font-size-display, var(--theme-font-size-xl)); color: var(--theme-text-heading, var(--theme-text-primary)); font-weight: var(--theme-font-weight-display, 700)"
 		>
-			{title}
+			{#if titleIcon}{@render titleIcon()} {/if}{title}
 		</h1>
 		{#if subtitle}
 			<p class="text-text-secondary m-0" style="font-size: var(--theme-font-size-lg)">
