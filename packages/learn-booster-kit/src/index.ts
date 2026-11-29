@@ -36,6 +36,9 @@ export { useShake } from "./ui/animations/use-shake.svelte";
 export { usePop } from "./ui/animations/use-pop.svelte";
 
 // === Icons ===
+export { default as BoxIcon } from "./ui/primitives/icons/BoxIcon.svelte";
+export { default as PencilIcon } from "./ui/primitives/icons/PencilIcon.svelte";
+export { default as TrashIcon } from "./ui/primitives/icons/TrashIcon.svelte";
 export { default as SpeakerIcon } from "./ui/primitives/icons/SpeakerIcon.svelte";
 export { default as RefreshIcon } from "./ui/primitives/icons/RefreshIcon.svelte";
 export { default as SettingsIcon } from "./ui/primitives/icons/SettingsIcon.svelte";
