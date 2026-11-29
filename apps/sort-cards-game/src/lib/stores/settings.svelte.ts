@@ -1,93 +1,36 @@
-/**
- * הגדרות מורה עם שמירה ב-localStorage
- */
+import { defineGameSettings, type GameSettingsScope } from "learn-booster-kit";
+import { CURRENT_VERSION, DEFAULT_SETTINGS, settingsDefinition } from "./settings-schema";
+import type { TeacherSettings } from "./settings-schema";
 
-import type { TeacherSettings } from "$lib/types";
-import { DEFAULT_SETTINGS } from "$lib/types";
+export const settingsHandle = defineGameSettings(settingsDefinition);
 
-const STORAGE_KEY = "sort-cards-settings";
-const CURRENT_VERSION = 1;
-
-/**
- * מחלקת ניהול הגדרות
- */
+/** חזית קריאה למשחק; השמירה נעשית רק בידית, עם שדה ותחום מפורשים. */
 class SettingsStore {
-  contentPackId = $state(DEFAULT_SETTINGS.contentPackId);
-  cardsPerRound = $state(DEFAULT_SETTINGS.cardsPerRound);
-  cooldownMs = $state(DEFAULT_SETTINGS.cooldownMs);
-  resetCooldownOnTap = $state(DEFAULT_SETTINGS.resetCooldownOnTap);
-  shuffleCards = $state(DEFAULT_SETTINGS.shuffleCards);
-  shuffleRounds = $state(DEFAULT_SETTINGS.shuffleRounds);
-  boosterEnabled = $state(DEFAULT_SETTINGS.boosterEnabled);
-  gameMode = $state<"continuous" | "manual_end">(DEFAULT_SETTINGS.gameMode);
-  voiceEnabled = $state(DEFAULT_SETTINGS.voiceEnabled);
+  private value = $state.raw<TeacherSettings>({ ...DEFAULT_SETTINGS });
 
   constructor() {
-    if (typeof globalThis?.localStorage !== "undefined") {
-      this.load();
-    }
-
-    // שמירה אוטומטית בכל שינוי
-    $effect.root(() => {
-      $effect(() => {
-        this.toJSON();
-        this.save();
-      });
-    });
+    // המינוי נקרא מיד לפני init ואינו כותב חזרה אל האחסון.
+    settingsHandle.subscribe((value) => { this.value = value; });
   }
 
-  private load(): void {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        this.contentPackId = parsed.contentPackId ?? DEFAULT_SETTINGS.contentPackId;
-        this.cardsPerRound = parsed.cardsPerRound ?? DEFAULT_SETTINGS.cardsPerRound;
-        this.cooldownMs = parsed.cooldownMs ?? DEFAULT_SETTINGS.cooldownMs;
-        this.resetCooldownOnTap = parsed.resetCooldownOnTap ?? DEFAULT_SETTINGS.resetCooldownOnTap;
-        this.shuffleCards = parsed.shuffleCards ?? DEFAULT_SETTINGS.shuffleCards;
-        this.shuffleRounds = parsed.shuffleRounds ?? DEFAULT_SETTINGS.shuffleRounds;
-        this.boosterEnabled = parsed.boosterEnabled ?? DEFAULT_SETTINGS.boosterEnabled;
-        this.gameMode = parsed.gameMode ?? DEFAULT_SETTINGS.gameMode;
-        this.voiceEnabled = parsed.voiceEnabled ?? DEFAULT_SETTINGS.voiceEnabled;
-      } catch (e) {
-        console.error("Failed to parse settings", e);
-      }
-    }
-  }
+  get contentPackId() { return this.value.contentPackId; }
+  get cardsPerRound() { return this.value.cardsPerRound; }
+  get cooldownMs() { return this.value.cooldownMs; }
+  get resetCooldownOnTap() { return this.value.resetCooldownOnTap; }
+  get shuffleCards() { return this.value.shuffleCards; }
+  get shuffleRounds() { return this.value.shuffleRounds; }
+  get boosterEnabled() { return this.value.boosterEnabled; }
+  get gameMode() { return this.value.gameMode; }
+  get voiceEnabled() { return this.value.voiceEnabled; }
 
   toJSON(): TeacherSettings & { schemaVersion: number } {
-    return {
-      schemaVersion: CURRENT_VERSION,
-      contentPackId: this.contentPackId,
-      cardsPerRound: this.cardsPerRound,
-      cooldownMs: this.cooldownMs,
-      resetCooldownOnTap: this.resetCooldownOnTap,
-      shuffleCards: this.shuffleCards,
-      shuffleRounds: this.shuffleRounds,
-      boosterEnabled: this.boosterEnabled,
-      gameMode: this.gameMode,
-      voiceEnabled: this.voiceEnabled,
-    };
+    return { schemaVersion: CURRENT_VERSION, ...settingsHandle.get() };
   }
 
-  private save(): void {
-    if (typeof window?.localStorage === "undefined") return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(this.toJSON()));
-  }
-
-  reset(): void {
-    this.contentPackId = DEFAULT_SETTINGS.contentPackId;
-    this.cardsPerRound = DEFAULT_SETTINGS.cardsPerRound;
-    this.cooldownMs = DEFAULT_SETTINGS.cooldownMs;
-    this.resetCooldownOnTap = DEFAULT_SETTINGS.resetCooldownOnTap;
-    this.shuffleCards = DEFAULT_SETTINGS.shuffleCards;
-    this.shuffleRounds = DEFAULT_SETTINGS.shuffleRounds;
-    this.boosterEnabled = DEFAULT_SETTINGS.boosterEnabled;
-    this.gameMode = DEFAULT_SETTINGS.gameMode;
-    this.voiceEnabled = DEFAULT_SETTINGS.voiceEnabled;
+  /** איפוס בתחום הנבחר; אינו מעתיק דריסות אל הכללי. */
+  reset(scope: GameSettingsScope) {
+    return settingsHandle.set(DEFAULT_SETTINGS, scope);
   }
 }
 
-// ייצוא singleton
 export const settings = new SettingsStore();
