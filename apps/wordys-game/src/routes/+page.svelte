@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
+	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { StartScreen } from 'learn-booster-kit';
 	import { language } from '$lib/services/language';
 
 	function startApp() {
-		goto('/select');
+		goto(`${base}/select`);
 	}
 </script>
 

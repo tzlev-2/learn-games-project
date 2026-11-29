@@ -1,16 +1,17 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { base } from '$app/paths';
+	import { page } from '$app/state';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
 	import { fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
-	import { Button } from 'learn-booster-kit';
+	import { Button, ArrowRightIcon, PlayIcon } from 'learn-booster-kit';
 	import { language } from '$lib/services/language';
 	import { browser } from '$app/environment';
 	import type { Card } from '$lib/types';
 	import { getCardImage } from '$lib/services/assets';
 
-	const shelfId = $derived($page.params.shelfId);
-	const boxId = $derived($page.params.boxId);
+	const shelfId = $derived(page.params.shelfId);
+	const boxId = $derived(page.params.boxId);
 
 	// Derived state to find the current shelf and box
 	const shelf = $derived(shelvesStore.shelves.find((s) => s.id === shelfId));
@@ -71,10 +72,10 @@
 			const allSelected = selectedCards.length === box.cards.length;
 
 			if (allSelected) {
-				goto(`/game/${shelf.id}/${box.id}`);
+				goto(`${base}/game/${shelf.id}/${box.id}`);
 			} else {
 				const cardIds = selectedCards.map((c) => c.id).join(',');
-				goto(`/game/${shelf.id}/${box.id}?cards=${cardIds}`);
+				goto(`${base}/game/${shelf.id}/${box.id}?cards=${cardIds}`);
 			}
 		}
 	}
@@ -83,23 +84,23 @@
 <div class="max-w-6xl mx-auto p-6" in:fade>
 	<div class="flex items-center justify-between mb-8">
 		<div class="flex items-center gap-4">
-			<Button variant="ghost" size="sm" onclick={() => goto(`/select/${shelfId}`)} class="wd-back-btn">
-				{language.backLabel}
+			<Button variant="ghost" size="sm" onclick={() => goto(`${base}/select/${shelfId}`)} class="wd-back-btn">
+				<span class="wd-inline-label"><span class="wd-ui-icon"><ArrowRightIcon size="1em" /></span>{language.backLabel}</span>
 			</Button>
 			<div class="flex flex-col">
 				<h1 class="text-3xl font-bold text-slate-800">
-					קופסה: {box?.name ?? 'טוען...'}
+					{language.boxLabel} {box?.name ?? language.loading}
 				</h1>
-				<span class="text-sm text-slate-500">מדף: {shelf?.name}</span>
+				<span class="text-sm text-slate-500">{language.shelfLabel} {shelf?.name}</span>
 			</div>
 		</div>
 	</div>
 
 	{#if !box}
 		<div class="text-center py-20 text-red-500">
-			<p class="text-xl">הקופסה לא נמצאה.</p>
-			<button onclick={() => goto(`/select/${shelfId}`)} class="text-blue-500 underline mt-4"
-				>חזור למדף</button
+			<p class="text-xl">{language.boxNotFound}</p>
+			<button onclick={() => goto(`${base}/select/${shelfId}`)} class="text-blue-500 underline mt-4"
+				>{language.backToShelf}</button
 			>
 		</div>
 	{:else}
@@ -110,16 +111,16 @@
 						onclick={() => (selectedCards = [...box.cards])}
 						class="text-sm font-bold text-blue-600 hover:bg-blue-50 px-3 py-1 rounded transition-colors"
 					>
-						בחר הכל
+						{language.selectAll}
 					</button>
 					<button
 						onclick={() => (selectedCards = [])}
 						class="text-sm font-bold text-slate-500 hover:bg-slate-50 px-3 py-1 rounded transition-colors"
 					>
-						נקה בחירה
+						{language.clearSelection}
 					</button>
 					<span class="text-slate-400 border-r pr-4 mr-2">
-						נבחרו: {selectedCards.length}
+						{language.selectedCount(selectedCards.length)}
 					</span>
 				</div>
 				<Button
@@ -127,12 +128,12 @@
 					disabled={selectedCards.length === 0}
 					class="wd-btn-green wd-start-game-btn"
 				>
-					{language.startGameButton}
+					<span class="wd-inline-label wd-start-game-label">{language.startGameButton}&nbsp;<span class="wd-ui-icon wd-play-icon"><PlayIcon size=".77em" /></span></span>
 				</Button>
 			</div>
 
 			<div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-				{#each box.cards as card}
+				{#each box.cards as card (card.id)}
 					<button
 						onclick={() => toggleCard(card)}
 						class="relative aspect-square bg-white rounded-2xl shadow-sm overflow-hidden transition-all border-4 group"
@@ -178,3 +179,12 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	.wd-start-game-label {
+		gap: 0;
+	}
+	.wd-play-icon {
+		width: 0.77em;
+	}
+</style>
