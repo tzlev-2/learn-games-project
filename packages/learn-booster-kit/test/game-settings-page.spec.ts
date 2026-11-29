@@ -86,7 +86,7 @@ afterEach(async () => {
 });
 
 describe("GameSettingsPage", () => {
-    function renderPage() {
+    function renderPage(showTitleIcon = false) {
         const settings = defineGameSettings({
             gameId: "settings-page-test",
             defaults: { cooldownMs: 3000, choices: 4 },
@@ -96,11 +96,20 @@ describe("GameSettingsPage", () => {
         });
         instance = mount(GameSettingsPageFixture, {
             target: target(),
-            props: { settings, config: structuredClone(config) },
+            props: { settings, config: structuredClone(config), showTitleIcon },
         });
         flushSync();
         return settings;
     }
+
+    it("keeps an optional decorative icon in the existing heading without changing its accessible title", async () => {
+        renderPage(true);
+        await settle();
+        const heading = document.querySelector("header h1")!;
+        expect(heading.textContent?.trim()).toBe("Settings fixture");
+        expect(heading.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+        expect(document.querySelectorAll("h1")).toHaveLength(1);
+    });
 
     it("seeds the booster form from the hydrated active profile before the config store is ready", async () => {
         profiles.updateProfile(profiles.getProfilesState().activeProfileId!, {
