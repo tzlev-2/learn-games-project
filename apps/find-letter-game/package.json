@@ -11,9 +11,12 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "deploy": "bun run build && bunx wrangler pages deploy .svelte-kit/cloudflare --project-name find-letter-game",
     "test": "vitest",
-    "test:run": "vitest run"
+    "test:run": "vitest run",
+    "build:lg": "LG_BUILD=1 vite build",
+    "deploy:lg": "bun run build:lg && CLOUDFLARE_ACCOUNT_ID=a2681969546c8fbafdc45737bd367a6f bunx wrangler pages deploy .svelte-kit/cloudflare-lg --project-name lg-find-letter --branch main --commit-dirty=true"
   },
   "dependencies": {
+    "arktype": "^2.2.0",
     "idb-keyval": "^6.2.2",
     "learn-booster-kit": "*"
   },
