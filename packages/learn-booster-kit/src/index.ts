@@ -41,6 +41,14 @@ export { default as RefreshIcon } from "./ui/primitives/icons/RefreshIcon.svelte
 export { default as SettingsIcon } from "./ui/primitives/icons/SettingsIcon.svelte";
 export { default as GiftIcon } from "./ui/primitives/icons/GiftIcon.svelte";
 export { default as GamepadIcon } from "./ui/primitives/icons/GamepadIcon.svelte";
+export { default as CardsIcon } from "./ui/primitives/icons/CardsIcon.svelte";
+export { default as BrainIcon } from "./ui/primitives/icons/BrainIcon.svelte";
+export { default as PaletteIcon } from "./ui/primitives/icons/PaletteIcon.svelte";
+export { default as LettersIcon } from "./ui/primitives/icons/LettersIcon.svelte";
+export { default as ShapesIcon } from "./ui/primitives/icons/ShapesIcon.svelte";
+export { default as BookOpenIcon } from "./ui/primitives/icons/BookOpenIcon.svelte";
+export { default as RainbowIcon } from "./ui/primitives/icons/RainbowIcon.svelte";
+export { default as CircleIcon } from "./ui/primitives/icons/CircleIcon.svelte";
 export { default as EyeIcon } from "./ui/primitives/icons/EyeIcon.svelte";
 export { default as EyeOffIcon } from "./ui/primitives/icons/EyeOffIcon.svelte";
 export { default as LightbulbIcon } from "./ui/primitives/icons/LightbulbIcon.svelte";
