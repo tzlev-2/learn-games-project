@@ -110,10 +110,10 @@ export function runStateMigrations(input: AnyState): AnyState {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyBoosterConfig = any;
 
-export const BOOSTER_CONFIG_LATEST = 1;
+export const BOOSTER_CONFIG_LATEST = 2;
 
 const BOOSTER_CONFIG_MIGRATIONS: Record<number, (b: AnyBoosterConfig) => AnyBoosterConfig> = {
-  // 2: migrateBoosterConfigToV2,   // ← להוסיף כאן בעתיד
+  2: (config) => { config.schemaVersion = 2; return config; },
 };
 
 export function runBoosterConfigMigrations(input: AnyBoosterConfig): AnyBoosterConfig {

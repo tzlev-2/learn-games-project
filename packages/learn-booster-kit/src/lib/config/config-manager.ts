@@ -3,28 +3,24 @@ import pkg from "../../../package.json" with { type: "json" };
 import {
   getActiveProfile,
   initializeProfiles,
-  saveActiveProfileBoosterConfig,
+  getProfilesRecoveryError, getProfilesRevision, prepareActiveProfileConfig, publishProfilesCandidate,
   getActiveProfileGameSettings,
   setActiveProfileGameSettings,
   addProfilesListener,
 } from "./profile-manager";
 import { getDefaultBoosterConfig } from "./default-config";
 import { getRegisteredGameSchemaVersion } from "./migrations";
-import { loadVideoUrls } from "../video/video-loader";
-import {
-  BOOSTER_CONFIG_SCHEMA_REGISTRY,
-  BOOSTER_CONFIG_SCHEMA_VERSION,
-  BoosterConfigSchema,
-  OldConfigSchema,
-} from "../../schemas";
+import { loadVideoUrlsResult } from "../video/video-loader";
+import { decodeBoosterConfig, decodeProfiles, isRecord, mergeConfigCandidate, type ConfigError, type Decoded } from './config-validation';
+import { readStored, writeStored, parseStored, CONFIG_KEY, PROFILES_KEY } from './config-storage';
+import { OldConfigSchema } from "../../schemas";
 import { type } from "arktype";
 import { env } from "./env";
 import { ok, err, type Result, type ValidationError } from "../result";
 
-import type { BoosterConfig, OldConfig } from "../../types";
+import type { BoosterConfig, OldConfig, ConfigOverrides } from "../../types";
 
 const OLD_LOCAL_STORAGE_KEY = "gingim-booster-config";
-const LOCAL_STORAGE_KEY = "learn-booster-config";
 
 const GOOGLE_DRIVE_DEFAULT_FOLDER = env.VITE_GOOGLE_DRIVE_DEFAULT_FOLDER ?? "";
 
@@ -35,11 +31,11 @@ const listeners: ConfigChangeListener[] = [];
 
 export const defaultConfig = getDefaultBoosterConfig();
 import { writable } from 'svelte/store';
-export const configStore = writable<BoosterConfig>({ ...defaultConfig });
+export const configStore = writable<BoosterConfig>(structuredClone(defaultConfig));
 
 let isConfigInitialized = false;
 
-let appConfig: BoosterConfig = { ...defaultConfig };
+let appConfig: BoosterConfig = structuredClone(defaultConfig);
 
 export function addConfigListener(callback: ConfigChangeListener): () => void {
   listeners.push(callback);
@@ -52,168 +48,161 @@ export function addConfigListener(callback: ConfigChangeListener): () => void {
 }
 
 function notifyConfigListeners(): void {
-  const newConfig = { ...appConfig };
-  listeners.forEach((listener) => listener(newConfig));
+  const newConfig = structuredClone(appConfig);
+  listeners.forEach((listener) => { try { listener(newConfig); } catch (cause) { console.error("Config listener failed", cause); } });
   configStore.set(newConfig);
 }
 
+let configRevision = 0;
+let unsubscribeProfiles: (() => void) | undefined;
+let configRecoveryError: ConfigError | null = null;
+let configWarnings: string[] = [];
+export function getConfigWarnings(): readonly string[] { return [...configWarnings]; }
+export function getConfigRecoveryError(): ConfigError | null { return configRecoveryError; }
+
+/** אימות וטעינת מדיה במועמד מבודד, ללא כתיבה או שינוי ה-global. */
+export async function preparePreviewConfigResult(updates: ConfigOverrides): Promise<Result<BoosterConfig, ConfigError>> {
+  let merged: unknown;
+  try { merged = mergeConfigCandidate(appConfig, updates); }
+  catch (cause) { return err({ kind: 'validation', summary: 'Invalid config patch', cause }); }
+  if (isRecord(merged) && isRecord(merged.video) && merged.video.googleDriveFolderUrl === '') {
+    merged.video.googleDriveFolderUrl = GOOGLE_DRIVE_DEFAULT_FOLDER;
+  }
+  const candidate = decodeBoosterConfig(merged, false);
+  if (candidate.isErr()) return err(candidate.error);
+  const value = candidate.value.value;
+  // רשימה מפורשת שייכת למקור שנבחר; החלפת מקור בלי רשימה טוענת אותו מחדש.
+  const needsLoad = value.rewardType === 'video' && updates.video?.videos === undefined &&
+    (value.video.videos.length === 0 || updates.video?.source !== undefined || updates.video?.googleDriveFolderUrl !== undefined);
+  if (needsLoad) {
+    const loaded = await loadVideoUrlsResult(value);
+    if (loaded.isErr()) return err({ kind: 'media-load', summary: 'Video source failed', cause: loaded.error });
+    value.video.videos = loaded.value.videos;
+  }
+  return ok(value);
+}
+
+/** שתי הכתיבות מסתיימות לפני פרסום המועמד; כשל משאיר את snapshot הקודם. */
+export async function updateConfigResult(updates: ConfigOverrides): Promise<Result<BoosterConfig, ConfigError>> {
+  if (configRecoveryError) return err(configRecoveryError);
+  const recovery = getProfilesRecoveryError();
+  if (recovery) return err(recovery);
+  const revision = configRevision;
+  const profileRevision = getProfilesRevision();
+  const beforeConfig = readStored(CONFIG_KEY);
+  const beforeProfiles = readStored(PROFILES_KEY);
+  if (beforeConfig.isErr()) return err(beforeConfig.error);
+  if (beforeProfiles.isErr()) return err(beforeProfiles.error);
+  const prepared = await preparePreviewConfigResult(updates);
+  if (prepared.isErr()) return err(prepared.error);
+  if (revision !== configRevision || profileRevision !== getProfilesRevision())
+    return err({ kind: 'conflict', summary: 'Config or active profile changed while loading media' });
+  return commitConfigCandidateResult(prepared.value, beforeConfig.value, beforeProfiles.value);
+}
+
+function commitConfigCandidateResult(candidate: BoosterConfig, beforeConfig: string | null, beforeProfiles: string | null): Result<BoosterConfig, ConfigError> {
+  // נתון חדש מטאב אחר, ובייחוד גרסה עתידית, אינו נדרס גם כשלא הגיע storage event.
+  const migrationBackups = new Set<string>();
+  for (const [key, raw, decoder] of [[CONFIG_KEY, beforeConfig, decodeBoosterConfig], [PROFILES_KEY, beforeProfiles, decodeProfiles]] as const) {
+    if (raw === null) continue;
+    const parsed = parseStored(raw);
+    if (parsed.isErr()) return err(parsed.error);
+    const decoded = decoder(parsed.value);
+    if (decoded.isErr()) return err(decoded.error);
+    if (decoded.value.migrated) migrationBackups.add(key);
+  }
+  const profiles = prepareActiveProfileConfig(candidate);
+  let configJson: string; let profilesJson: string;
+  try { configJson = JSON.stringify(candidate); profilesJson = JSON.stringify(profiles); }
+  catch (cause) { return err({ kind: 'validation', summary: 'Config and profiles must be serializable JSON', cause }); }
+  const saved = writeStored([
+    { key: CONFIG_KEY, value: configJson, expected: beforeConfig, backupMigration: migrationBackups.has(CONFIG_KEY) },
+    { key: PROFILES_KEY, value: profilesJson, expected: beforeProfiles, backupMigration: migrationBackups.has(PROFILES_KEY) },
+  ]);
+  if (saved.isErr()) { if (saved.error.kind === 'compensation') configRecoveryError = saved.error; return err(saved.error); }
+  appConfig = structuredClone(candidate); configRevision++; configWarnings = [];
+  publishProfilesCandidate(profiles);
+  notifyConfigListeners();
+  return ok(structuredClone(appConfig));
+}
+
 export async function updateConfig(updates: Partial<BoosterConfig>): Promise<BoosterConfig> {
-  if (updates.video) {
-    if (updates.video.googleDriveFolderUrl === "") {
-      updates.video.googleDriveFolderUrl = GOOGLE_DRIVE_DEFAULT_FOLDER;
-    }
+  const result = await updateConfigResult(updates);
+  if (result.isErr()) throw result.error;
+  return result.value;
+}
+export async function tempConfig(updates: Partial<BoosterConfig>): Promise<BoosterConfig> {
+  const normalized = updates.booster?.siteUrl === ''
+    ? { ...updates, booster: { ...updates.booster, siteUrl: SITE_DEFAULT_URL } } : updates;
+  const result = await preparePreviewConfigResult(normalized);
+  if (result.isErr()) throw result.error;
+  return result.value;
+}
+
+export function loadConfigResult(): Result<Decoded<BoosterConfig>, ConfigError> {
+  configWarnings = [];
+  const stored = readStored(CONFIG_KEY);
+  if (stored.isErr()) { configRecoveryError = stored.error; return err(stored.error); }
+  let raw = stored.value;
+  if (raw === null) {
+    const old = readStored(OLD_LOCAL_STORAGE_KEY);
+    if (old.isErr()) { configRecoveryError = old.error; return err(old.error); }
+    raw = old.value;
   }
-
-  const candidate = deepMerge({ ...appConfig }, updates);
-
-  // validation לפני שמירה — חוסם נתונים לא תקינים מהטופס או מקוד חיצוני
-  const result = BoosterConfigSchema(candidate);
-  if (result instanceof type.errors) {
-    console.error("updateConfig: config לא תקין, לא נשמר:", result.summary);
-    throw new Error(`Invalid config: ${result.summary}`);
-  }
-
-  appConfig = result;
-
-  if (appConfig.rewardType === "video") {
-    await setVideosUrls(appConfig);
-  }
-
-  saveConfigToStorage();
-  syncActiveProfileSnapshot();
+  if (raw === null) { configRecoveryError = null; return ok({ value: structuredClone(appConfig), raw: null, warnings: [], migrated: false }); }
+  const parsed = parseStored(raw);
+  if (parsed.isErr()) { configRecoveryError = parsed.error; return err(parsed.error); }
+  const decoded = decodeBoosterConfig(parsed.value);
+  if (decoded.isErr()) { configRecoveryError = decoded.error; return err(decoded.error); }
+  configRecoveryError = null; configWarnings = [...decoded.value.warnings];
+  appConfig = structuredClone(decoded.value.value); configRevision++;
   notifyConfigListeners();
-
-  return appConfig;
+  return decoded;
 }
-
-export async function tempConfig(updates: Partial<BoosterConfig>) {
-  if (updates.video) {
-    if (updates.video.googleDriveFolderUrl === "") {
-      updates.video.googleDriveFolderUrl = GOOGLE_DRIVE_DEFAULT_FOLDER;
-    }
-  }
-
-  if (updates.booster) {
-    if (updates.booster.siteUrl === "") {
-      updates.booster.siteUrl = SITE_DEFAULT_URL;
-    }
-  }
-
-  const tempCfg = deepMerge({ ...appConfig }, updates);
-
-  if (appConfig.rewardType === "video") {
-    await setVideosUrls(appConfig);
-  }
-
-  return tempCfg;
-}
-
-async function setVideosUrls(systemConfig: BoosterConfig) {
-  const videos = await loadVideoUrls(systemConfig);
-  appConfig.video.videos = videos;
-}
-
-function migrateConfigStorage(): void {
-  try {
-    const old = localStorage.getItem(OLD_LOCAL_STORAGE_KEY);
-    if (old) {
-      if (!localStorage.getItem(LOCAL_STORAGE_KEY)) {
-        localStorage.setItem(LOCAL_STORAGE_KEY, old);
-      }
-      localStorage.removeItem(OLD_LOCAL_STORAGE_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
 export function loadConfigFromStorage(): boolean {
-  migrateConfigStorage();
-  try {
-    const storedConfig = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!storedConfig) return false;
-
-    const parsed = JSON.parse(storedConfig) as Record<string, unknown>;
-    if (typeof parsed !== "object" || parsed === null) return false;
-
-    // קריאת גרסת schema — ב-BoosterConfig הוא שדה `schemaVersion` (ולא `_configSchemaVersion`)
-    const version = typeof parsed.schemaVersion === "number"
-      ? parsed.schemaVersion
-      : BOOSTER_CONFIG_SCHEMA_VERSION;
-
-    const schema = BOOSTER_CONFIG_SCHEMA_REGISTRY[version as keyof typeof BOOSTER_CONFIG_SCHEMA_REGISTRY];
-    if (!schema) {
-      console.warn(`Config: גרסת schema לא מוכרת: ${version}, מתעלם מהנתונים השמורים`);
-      return false;
-    }
-
-    // partial() כי storage שומר רק overrides, לא config מלא
-    const result = schema.partial()(parsed);
-    if (result instanceof type.errors) {
-      console.warn("Config from storage failed validation:", result.summary);
-      return false;
-    }
-
-    appConfig = deepMerge({ ...defaultConfig }, result);
-    notifyConfigListeners();
-    return true;
-  } catch (error) {
-    console.error("שגיאה בטעינת הגדרות מ-localStorage:", error);
-    return false;
-  }
+  const result = loadConfigResult();
+  return result.isOk() && result.value.raw !== null;
 }
-
 export function saveConfigToStorage(): boolean {
-  try {
-    // appConfig כבר מכיל schemaVersion — פשוט שמור אותו
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(appConfig));
-    return true;
-  } catch (error) {
-    console.error("שגיאה בשמירת הגדרות ל-localStorage:", error);
-    return false;
-  }
+  if (configRecoveryError || getProfilesRecoveryError()) return false;
+  const configRaw = readStored(CONFIG_KEY), profilesRaw = readStored(PROFILES_KEY);
+  if (configRaw.isErr() || profilesRaw.isErr()) return false;
+  return commitConfigCandidateResult(appConfig, configRaw.value, profilesRaw.value).isOk();
 }
-
 export function resetConfig(): void {
-  appConfig = { ...defaultConfig };
+  appConfig = structuredClone(defaultConfig); configRevision++;
   notifyConfigListeners();
 }
-
 export async function initializeConfig(): Promise<BoosterConfig> {
+  unsubscribeProfiles?.();
   resetConfig();
-  loadConfigFromStorage();
-
-  // migration מ-OldConfig אם window.config מכיל פורמט ישן
-  if (window.config) {
-    const oldResult = OldConfigSchema(window.config);
-    if (!(oldResult instanceof type.errors)) {
-      const migrated = migrateOldConfig(oldResult);
-      appConfig = deepMerge({ ...appConfig }, migrated);
+  loadConfigResult();
+  if (typeof window !== 'undefined' && window.config) {
+    const old = OldConfigSchema(window.config);
+    if (!(old instanceof type.errors)) {
+      const decoded = decodeBoosterConfig(mergeConfigCandidate(appConfig, migrateOldConfig(old)));
+      if (decoded.isOk()) appConfig = decoded.value.value;
     }
   }
-
   await initializeProfiles(appConfig);
-  const activeProfile = getActiveProfile();
-  if (activeProfile) {
-    appConfig = cloneBoosterConfig(activeProfile.boosterConfig);
-  }
-
-  if (appConfig.rewardType === "video") {
-    await setVideosUrls(appConfig);
-  }
-
-  appConfig = {
-    ...appConfig, appVersion: pkg.version, envVals: {
-      ...getEnvVals()
+  const active = getActiveProfile();
+  if (active) appConfig = structuredClone(active.boosterConfig);
+  // מדיה נטענת לפי בקשה/נגן. init אינו משנה raw או ממתין לרשת חיצונית.
+  appConfig = { ...appConfig, appVersion: pkg.version, envVals: getEnvVals() };
+  isConfigInitialized = true; configRevision++;
+  let lastProfileConfig = JSON.stringify(active?.boosterConfig);
+  unsubscribeProfiles = addProfilesListener(next => {
+    const active = next.activeProfileId ? next.profiles[next.activeProfileId] : undefined;
+    const signature = JSON.stringify(active?.boosterConfig);
+    if (signature === lastProfileConfig) return;
+    lastProfileConfig = signature;
+    if (active && signature !== JSON.stringify(appConfig)) {
+      appConfig = structuredClone(active.boosterConfig); configRevision++;
+      notifyConfigListeners();
     }
-  };
-
-  isConfigInitialized = true;
-
-  syncActiveProfileSnapshot();
+  });
   notifyConfigListeners();
-
-  return { ...appConfig };
+  return structuredClone(appConfig);
 }
 
 export function getRandomVideo():
@@ -285,7 +274,8 @@ export async function updateGameSettings<T = unknown>(
 
   const wrapped = { schemaVersion, data: settings };
 
-  setActiveProfileGameSettings(gameId, wrapped);
+  try { setActiveProfileGameSettings(gameId, wrapped); }
+  catch (cause) { return err({ kind: "validation", summary: "Game settings persistence failed: " + String(cause) }); }
   notifyConfigListeners();
 
   return ok(appConfig);
@@ -344,14 +334,6 @@ function cloneBoosterConfig(config: BoosterConfig): BoosterConfig {
   return typeof structuredClone === "function"
     ? structuredClone(config)
     : JSON.parse(JSON.stringify(config));
-}
-
-function syncActiveProfileSnapshot(): void {
-  try {
-    saveActiveProfileBoosterConfig(appConfig);
-  } catch (error) {
-    console.warn("Unable to sync active profile config:", error);
-  }
 }
 
 function getEnvVals() {

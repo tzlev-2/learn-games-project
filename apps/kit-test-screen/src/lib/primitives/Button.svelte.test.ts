@@ -8,6 +8,16 @@ const makeSnippet = (text: string) =>
 	createRawSnippet(() => ({ render: () => `<span>${text}</span>` }));
 
 describe('Button', () => {
+  it('native disabled blocks programmatic clicks and focus', () => {
+    const onclick = vi.fn();
+    const view = render(Button, { children: makeSnippet('Native disabled'), onclick, disabled: true });
+    const button = view.container.querySelector('button')!;
+    expect(button.disabled).toBe(true);
+    button.click(); button.focus();
+    expect(document.activeElement).not.toBe(button);
+    expect(onclick).not.toHaveBeenCalled();
+  });
+
 	it('מציג את ה-children', async () => {
 		render(Button, { children: makeSnippet('לחץ עליי') });
 		await expect.element(page.getByRole('button')).toHaveTextContent('לחץ עליי');

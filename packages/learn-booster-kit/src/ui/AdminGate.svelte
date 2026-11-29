@@ -1,12 +1,16 @@
 <script lang="ts">
-  import { fade, fly } from "svelte/transition";
+  import { onDestroy, type Snippet } from "svelte";
+  import { language } from "../lib/language";
+  import { fade } from "svelte/transition";
 
   interface Props {
     onUnlock: () => void;
-    children: any;
+    children: Snippet;
+    mode?: "native" | "fallback";
+    label?: string;
   }
 
-  let { onUnlock, children }: Props = $props();
+  let { onUnlock, children, mode = "native", label = language.gateLabel }: Props = $props();
 
   let clickCount = $state(0);
   let lastClickTime = $state(0);
@@ -17,12 +21,16 @@
   let resetTimeout: ReturnType<typeof setTimeout>;
   let readyTimeout: ReturnType<typeof setTimeout>;
 
+  let errorTimeout: ReturnType<typeof setTimeout>;
+  onDestroy(() => { clearTimeout(tooltipTimeout); clearTimeout(resetTimeout); clearTimeout(readyTimeout); clearTimeout(errorTimeout); });
+
   // Configuration
   const WAIT_MIN = 800; // Minimum wait after first click
   const WAIT_MAX = 2000; // Maximum wait after first click
   const DOUBLE_CLICK_MAX = 500; // Max time between 2nd and 3rd click
 
   function handleClick() {
+    clearTimeout(errorTimeout);
     const now = Date.now();
     const timeSinceLast = now - lastClickTime;
 
@@ -84,7 +92,7 @@
 
   function handleError(restart: boolean) {
     feedbackState = "error";
-    setTimeout(() => {
+    errorTimeout = setTimeout(() => {
       if (restart) {
         startSequence(); // Treat as new first click if it was a slow miss
       } else {
@@ -105,25 +113,28 @@
   {#if showTooltip}
     <div
       transition:fade={{ duration: 200 }}
-      class="absolute top-full mt-2 left-0 w-48 bg-slate-800 text-white text-xs p-2 rounded-lg shadow-lg z-50 text-center pointer-events-none"
+      class="absolute top-full mt-2 start-0 w-48 bg-slate-800 text-white text-xs p-2 rounded-lg shadow-lg z-50 text-center pointer-events-none"
     >
-      <div class="absolute -top-1 left-4 w-2 h-2 bg-slate-800 rotate-45"></div>
-      <p>כדי להיכנס: לחץ פעם אחת, המתן שניה, ואז לחץ פעמיים</p>
+      <div class="absolute -top-1 start-4 w-2 h-2 bg-slate-800 rotate-45"></div>
+      <p>{language.gateInstructions}</p>
     </div>
   {/if}
 
-  <!-- The Button Wrapper with Feedback Ring -->
-  <div
-    onclick={handleClick}
-    role="button"
-    tabindex="0"
-    onkeydown={(e) => e.key === "Enter" && handleClick()}
-    class="rounded-full transition-all duration-300"
-    class:ring-2={feedbackState !== "idle"}
-    class:ring-yellow-400={feedbackState === "waiting"}
-    class:ring-green-400={feedbackState === "ready"}
-    class:ring-red-500={feedbackState === "error"}
-  >
-    {@render children()}
-  </div>
+  {#if mode === 'fallback'}
+    <div onclick={handleClick} role="button" tabindex="0" aria-label={label}
+      onkeydown={(event) => { if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) { event.preventDefault(); handleClick(); } }}
+      class="rounded-full transition-all duration-300"
+      class:ring-2={feedbackState !== "idle"} class:ring-yellow-400={feedbackState === "waiting"}
+      class:ring-green-400={feedbackState === "ready"} class:ring-red-500={feedbackState === "error"}>
+      {@render children()}
+    </div>
+  {:else}
+    <!-- המיקוד והפעלת המקלדת שייכים לילד הטבעי בלבד. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+    <div role="presentation" onclick={handleClick} class="rounded-full transition-all duration-300"
+      class:ring-2={feedbackState !== "idle"} class:ring-yellow-400={feedbackState === "waiting"}
+      class:ring-green-400={feedbackState === "ready"} class:ring-red-500={feedbackState === "error"}>
+      {@render children()}
+    </div>
+  {/if}
 </div>

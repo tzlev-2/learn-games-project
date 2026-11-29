@@ -5,6 +5,7 @@ import { playwright } from '@vitest/browser-playwright';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { siteRequestsFixture } from './test/site-requests-fixture';
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
 const repoRoot = resolve(projectRoot, '..', '..');
@@ -19,7 +20,7 @@ export default defineConfig({
 			'learn-booster-kit': boosterSrc
 		}
 	},
-	plugins: [tailwindcss(), sveltekit(), devtoolsJson()],
+	plugins: [tailwindcss(), sveltekit(), devtoolsJson(), siteRequestsFixture()],
 	test: {
 		expect: { requireAssertions: true },
 		projects: [
@@ -29,7 +30,7 @@ export default defineConfig({
 					name: 'client',
 					browser: {
 						enabled: true,
-						provider: playwright(),
+						provider: playwright(process.env.KIT_CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.KIT_CHROMIUM_PATH } } : {}),
 						instances: [{ browser: 'chromium', headless: true }]
 					},
 					include: ['src/**/*.svelte.{test,spec}.{js,ts}'],

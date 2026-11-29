@@ -1,3 +1,5 @@
+import { err, ok, type Result } from '../result';
+import type { AudioCompletion, AudioError } from './audio-result';
 /**
  * הקראת טקסט (TTS) — Fully Kiosk → Web Speech API → שקט.
  *
@@ -38,6 +40,8 @@ export interface TtsEnv {
 }
 
 export interface SpeakOptions {
+	signal?: AbortSignal;
+	timeoutMs?: number;
 	/** ברירת מחדל: `he-IL` */
 	lang?: string;
 	/** ברירת מחדל: 0.9 (מעט לאט, לבהירות) */
@@ -77,45 +81,54 @@ export function pickTtsEngine(env: TtsEnv, useFully = true): 'fully' | 'web-spee
 }
 
 /** מקריא טקסט. מתממש בסיום ההקראה (או מיד כשאין מנוע). */
-export function speakText(text: string, options: SpeakOptions = {}): Promise<void> {
-	const {
-		lang = 'he-IL',
-		rate = 0.9,
-		interrupt = true,
-		useFully = true,
-		fullyDelayMs = 800,
-		env = getDefaultTtsEnv()
-	} = options;
+let cancelActiveSpeech: (() => void) | undefined;
 
-	return new Promise((resolve) => {
-		const engine = pickTtsEngine(env, useFully);
+export async function speakText(text: string, options: SpeakOptions = {}): Promise<void> {
+  await speakTextResult(text, options);
+}
 
-		if (engine === 'fully') {
-			try {
-				env.fully!.textToSpeech(text);
-			} catch (e) {
-				console.warn('[tts] Fully textToSpeech failed:', e);
-				resolve();
-				return;
-			}
-			setTimeout(resolve, fullyDelayMs);
-			return;
-		}
-
-		if (engine === 'none') {
-			resolve();
-			return;
-		}
-
-		const synth = env.speechSynthesis!;
-		if (interrupt) synth.cancel();
-
-		const utterance = env.createUtterance!(text);
-		utterance.lang = lang;
-		utterance.rate = rate;
-		utterance.onend = () => resolve();
-		utterance.onerror = () => resolve();
-
-		synth.speak(utterance as never);
-	});
+/** Fully מאשר רק dispatch; סיום משוער מסומן במפורש בתוצאה. */
+export function speakTextResult(text: string, options: SpeakOptions = {}): Promise<Result<AudioCompletion, AudioError>> {
+  const { lang = 'he-IL', rate = 0.9, interrupt = true, useFully = true,
+    fullyDelayMs = 800, env = getDefaultTtsEnv() } = options;
+  if (interrupt) cancelActiveSpeech?.();
+  return new Promise(resolve => {
+    const engine = pickTtsEngine(env, useFully);
+    if (engine === 'none') { resolve(err({ kind: 'unavailable', summary: 'TTS unavailable' })); return; }
+    if (options.signal?.aborted) { resolve(err({ kind: 'cancelled', summary: 'TTS cancelled' })); return; }
+    let settled = false;
+    let utterance: UtteranceLike | undefined;
+    let estimate: ReturnType<typeof setTimeout> | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const finish = (result: Result<AudioCompletion, AudioError>) => {
+      if (settled) return;
+      settled = true; clearTimeout(estimate); clearTimeout(timeout);
+      options.signal?.removeEventListener('abort', cancel);
+      if (utterance) { utterance.onend = null; utterance.onerror = null; }
+      if (cancelActiveSpeech === cancel) cancelActiveSpeech = undefined;
+      resolve(result);
+    };
+    const cancel = () => {
+      finish(err({ kind: 'cancelled', summary: 'TTS cancelled' }));
+      try { if (engine === 'web-speech') env.speechSynthesis?.cancel(); } catch { /* כבר בוטל */ }
+    };
+    cancelActiveSpeech = cancel;
+    options.signal?.addEventListener('abort', cancel, { once: true });
+    timeout = setTimeout(() => { finish(err({ kind: 'timeout', summary: 'TTS completion timed out' }));
+      if (engine === 'web-speech') env.speechSynthesis?.cancel(); }, options.timeoutMs ?? 30_000);
+    try {
+      if (engine === 'fully') {
+        env.fully!.textToSpeech(text);
+        estimate = setTimeout(() => finish(ok({ engine, reason: 'estimated' })), fullyDelayMs);
+        return;
+      }
+      const synth = env.speechSynthesis!;
+      if (interrupt) synth.cancel();
+      utterance = env.createUtterance!(text);
+      utterance.lang = lang; utterance.rate = rate;
+      utterance.onend = () => finish(ok({ engine: 'web-speech', reason: 'ended' }));
+      utterance.onerror = cause => finish(err({ kind: 'playback', summary: 'TTS playback failed', cause }));
+      synth.speak(utterance as never);
+    } catch (cause) { finish(err({ kind: 'playback', summary: 'TTS dispatch failed', cause })); }
+  });
 }

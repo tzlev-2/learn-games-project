@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { type } from 'arktype';
 import {
   BoosterConfigSchemaV1,
+  BoosterConfigSchemaV2,
   BOOSTER_CONFIG_SCHEMA_VERSION,
   BOOSTER_CONFIG_SCHEMA_REGISTRY,
   ProfileSchema,
@@ -75,7 +76,7 @@ const validBoosterConfigV1 = {
 const validProfile = {
   id: 'profile-1',
   name: 'פרופיל ראשון',
-  boosterConfig: validBoosterConfigV1,
+  boosterConfig: { ...validBoosterConfigV1, schemaVersion: 2 },
   meta: { createdAt: 1000, updatedAt: 1000 },
 };
 
@@ -137,7 +138,20 @@ describe('BoosterConfigSchemaV1', () => {
   });
 });
 
-// כשתתווסף V2: describe('BoosterConfigSchemaV2', () => { ... })
+describe('BoosterConfigSchemaV2', () => {
+  it('מאמת v2 ודוחה מספרים שאינם סף/משך תקינים', () => {
+    const current = { ...validBoosterConfigV1, schemaVersion: 2 };
+    expect(BoosterConfigSchemaV2(current) instanceof type.errors).toBe(false);
+    for (const turnsPerReward of [0, -1, 1.5, Infinity, NaN, '2', null]) {
+      expect(BoosterConfigSchemaV2({ ...current, turnsPerReward }) instanceof type.errors).toBe(true);
+    }
+    for (const rewardDisplayDurationMs of [999, -1, 1000.5, Infinity]) {
+      expect(BoosterConfigSchemaV2({ ...current, rewardDisplayDurationMs }) instanceof type.errors).toBe(true);
+    }
+    expect(BoosterConfigSchemaV1({ ...validBoosterConfigV1, turnsPerReward: 0 }) instanceof type.errors).toBe(false);
+  });
+});
+//  describe('BoosterConfigSchemaV2', () => { ... })
 
 // ─── BOOSTER_CONFIG_SCHEMA_REGISTRY ──────────────────────────────────────────
 
@@ -146,8 +160,8 @@ describe('BOOSTER_CONFIG_SCHEMA_REGISTRY', () => {
     expect(BOOSTER_CONFIG_SCHEMA_REGISTRY[BOOSTER_CONFIG_SCHEMA_VERSION]).toBeDefined();
   });
 
-  it('גרסה נוכחית היא 1', () => {
-    expect(BOOSTER_CONFIG_SCHEMA_VERSION).toBe(1);
+  it('גרסה נוכחית היא 2', () => {
+    expect(BOOSTER_CONFIG_SCHEMA_VERSION).toBe(2);
   });
 
   it('registry[1] זהה ל-BoosterConfigSchemaV1', () => {

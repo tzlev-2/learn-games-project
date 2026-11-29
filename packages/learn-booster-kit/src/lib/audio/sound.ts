@@ -1,3 +1,5 @@
+import { err, ok, type Result } from '../result';
+import type { AudioCompletion, AudioError } from './audio-result';
 /**
  * צלילי משוב משותפים (playSuccess / playError / playWin) + השמעת קובץ אודיו כללי.
  *
@@ -14,6 +16,7 @@
 export interface AudioLike {
 	volume: number;
 	play(): Promise<void> | void;
+	pause?(): void;
 	onended: ((ev: Event) => unknown) | null;
 	onerror: OnErrorEventHandler | ((ev: unknown) => unknown);
 }
@@ -121,6 +124,8 @@ export function createUiSounds(
 }
 
 export interface PlayAudioOptions extends SoundOptions {
+	signal?: AbortSignal;
+	timeoutMs?: number;
 	/** 0..1. ברירת מחדל: 1 */
 	volume?: number;
 }
@@ -129,31 +134,42 @@ export interface PlayAudioOptions extends SoundOptions {
  * מנגן קובץ אודיו ומחכה לסיומו.
  * ה-Promise תמיד מתממש (גם בשגיאה / autoplay חסום) — כדי לא לתקוע רצף משחק.
  */
-export function playAudio(src: string, options: PlayAudioOptions = {}): Promise<void> {
-	return new Promise((resolve) => {
-		const factory = options.createAudio ?? defaultFactory();
-		if (!factory) {
-			resolve();
-			return;
-		}
-		try {
-			const audio = factory(src);
-			audio.volume = options.volume ?? 1;
-			audio.onended = () => resolve();
-			audio.onerror = (e: unknown) => {
-				console.warn('[sound] playback failed:', e);
-				resolve();
-			};
-			const p = audio.play();
-			if (p && typeof p.catch === 'function') {
-				p.catch((e) => {
-					console.warn('[sound] play failed:', e);
-					resolve();
-				});
-			}
-		} catch (e) {
-			console.warn('[sound] error in playAudio:', e);
-			resolve();
-		}
-	});
+export async function playAudio(src: string, options: PlayAudioOptions = {}): Promise<void> {
+  await playAudioResult(src, options);
+}
+
+/** משמיע באותו מנוע ומדווח גם על דחייה, ביטול וסיום שלא הגיע. */
+export function playAudioResult(src: string, options: PlayAudioOptions = {}): Promise<Result<AudioCompletion, AudioError>> {
+  return new Promise(resolve => {
+    const factory = options.createAudio ?? defaultFactory();
+    if (!factory || !src) { resolve(err({ kind: 'unavailable', summary: 'Audio source or engine unavailable' })); return; }
+    if (options.signal?.aborted) { resolve(err({ kind: 'cancelled', summary: 'Audio cancelled' })); return; }
+    let audio: AudioLike | undefined;
+    let settled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const finish = (result: Result<AudioCompletion, AudioError>) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      options.signal?.removeEventListener('abort', cancel);
+      if (audio) {
+        audio.onended = null; audio.onerror = null;
+        if (result.isErr()) { try { audio.pause?.(); } catch { /* הניקוי אינו מחליף את השגיאה המקורית */ } }
+      }
+      resolve(result);
+    };
+    const cancel = () => finish(err({ kind: 'cancelled', summary: 'Audio cancelled' }));
+    options.signal?.addEventListener('abort', cancel, { once: true });
+    timeout = setTimeout(() => finish(err({ kind: 'timeout', summary: 'Audio completion timed out' })), options.timeoutMs ?? 30_000);
+    try {
+      audio = factory(src);
+      audio.volume = options.volume ?? 1;
+      audio.onended = () => finish(ok({ engine: 'audio', reason: 'ended' }));
+      audio.onerror = (cause: unknown) => finish(err({ kind: 'playback', summary: 'Audio playback failed', cause }));
+      Promise.resolve(audio.play()).catch(cause => finish(err({
+        kind: cause instanceof Error && cause.name === 'NotAllowedError' ? 'blocked' : 'playback',
+        summary: 'Audio play failed', cause,
+      })));
+    } catch (cause) { finish(err({ kind: 'playback', summary: 'Audio creation failed', cause })); }
+  });
 }

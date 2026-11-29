@@ -1,3 +1,4 @@
+import type { MediaError } from './lib/video/media-result';
 import type { Component as ComponentImport, SvelteComponent } from "svelte";
 import type { Writable, Readable } from "svelte/store";
 import type { WatchStateWatchOptions } from "./lib/watchdog/reward-watchdog";
@@ -110,7 +111,27 @@ export interface TimerController {
   ) => () => void;
 }
 
-export interface PlayerControls {
+export interface RewardRequest {
+  requestId: string;
+  configSnapshot: BoosterConfig;
+}
+export type MediaOutcome = { requestId: string; status: 'ready' | 'playing' | 'closed' }
+  | { requestId: string; status: 'error'; error: MediaError };
+export interface ObservableControls {
+  requestId?: string;
+  subscribeOutcome?: (listener: (outcome: MediaOutcome) => void) => () => void;
+}
+export interface RewardCompletion {
+  requestId: string;
+  reason: 'duration-ended' | 'closed' | 'returned';
+}
+export interface RewardError {
+  kind: 'unavailable-controls' | 'unobservable-controls' | 'empty-source' | 'media' | 'timeout' | 'cancelled' | 'conflict' | 'validation' | 'unavailable';
+  summary: string;
+  cause?: unknown;
+  requestId?: string;
+}
+export interface PlayerControls extends ObservableControls {
   show: () => void;
   hide: () => void;
   toggle: () => void;
@@ -118,7 +139,7 @@ export interface PlayerControls {
   modalHasHidden: Writable<boolean>;
 }
 
-export interface SiteBoosterControls {
+export interface SiteBoosterControls extends ObservableControls {
   show: () => void;
   hide: () => void;
   toggle: () => void;

@@ -1,10 +1,10 @@
 <script lang="ts" generics="T extends string">
-	interface Option {
+	type Option = {
 		value: T;
 		label: string;
 	}
 
-	interface Props {
+	type Props = {
 		options: readonly Option[];
 		value: T;
 		disabled?: boolean;
@@ -51,7 +51,7 @@
 	aria-label={ariaLabel}
 	class="inline-flex items-stretch bg-surface-sunken rounded-md p-1 {className}"
 >
-	{#each options as option, idx}
+	{#each options as option, idx (option.value)}
 		<button
 			role="radio"
 			type="button"

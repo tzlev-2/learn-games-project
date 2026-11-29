@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ok, err } from '../src/lib/result';
 import { videoLoader } from './src';
 
 const { urlsToVideoItems, getRandomVideo } = videoLoader;
@@ -64,6 +65,7 @@ describe('loadVideoUrls', () => {
     vi.doMock('../src/lib/video/google-drive-video', () => ({
       extractGoogleDriveFolderId: vi.fn(),
       getFolderVideosUrls: vi.fn().mockResolvedValue([]),
+      getFolderVideosUrlsResult: vi.fn().mockResolvedValue(ok([])),
     }));
     vi.doMock('../src/lib/fully-kiosk/fully-kiosk', () => ({ getFileList: vi.fn(), isFullyKiosk: vi.fn() }));
 
@@ -77,6 +79,7 @@ describe('loadVideoUrls', () => {
     vi.doMock('../src/lib/video/google-drive-video', () => ({
       extractGoogleDriveFolderId: vi.fn().mockReturnValue('folder-id'),
       getFolderVideosUrls: vi.fn().mockResolvedValue(['https://drive.google.com/vid1.mp4']),
+      getFolderVideosUrlsResult: vi.fn().mockResolvedValue(ok(['https://drive.google.com/vid1.mp4'])),
     }));
     vi.doMock('../src/lib/fully-kiosk/fully-kiosk', () => ({ getFileList: vi.fn(), isFullyKiosk: vi.fn() }));
     vi.doMock('../src/lib/logger.svelte', () => ({ log: vi.fn() }));
@@ -96,6 +99,7 @@ describe('loadVideoUrls', () => {
     vi.doMock('../src/lib/video/google-drive-video', () => ({
       extractGoogleDriveFolderId: vi.fn().mockReturnValue('bad-id'),
       getFolderVideosUrls: vi.fn().mockRejectedValue(new Error('network error')),
+      getFolderVideosUrlsResult: vi.fn().mockResolvedValue(err({kind: 'network', summary: 'network error'})),
     }));
     vi.doMock('../src/lib/fully-kiosk/fully-kiosk', () => ({ getFileList: vi.fn(), isFullyKiosk: vi.fn() }));
     vi.doMock('../src/lib/logger.svelte', () => ({ log: vi.fn() }));

@@ -2,6 +2,7 @@ export {
 	createSoundPlayer,
 	createUiSounds,
 	playAudio,
+	playAudioResult,
 	resolveSoundSrc,
 	type AudioLike,
 	type AudioFactory,
@@ -14,6 +15,7 @@ export {
 } from './sound';
 export {
 	speakText,
+	speakTextResult,
 	getDefaultTtsEnv,
 	pickTtsEngine,
 	type SpeakOptions,
@@ -32,3 +34,5 @@ export {
 	type AudioContextLike,
 	type DecodedAudio
 } from './voice-assets';
+
+export type { AudioCompletion, AudioError } from './audio-result';

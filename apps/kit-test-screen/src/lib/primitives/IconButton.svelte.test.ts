@@ -8,6 +8,16 @@ const makeSnippet = (text: string) =>
 	createRawSnippet(() => ({ render: () => `<span>${text}</span>` }));
 
 describe('IconButton', () => {
+  it('native disabled blocks programmatic clicks and focus', () => {
+    const onclick = vi.fn();
+    const view = render(IconButton, { label: 'Native disabled', onclick, disabled: true });
+    const button = view.container.querySelector('button')!;
+    expect(button.disabled).toBe(true);
+    button.click(); button.focus();
+    expect(document.activeElement).not.toBe(button);
+    expect(onclick).not.toHaveBeenCalled();
+  });
+
 	it('חייב label לנגישות', async () => {
 		render(IconButton, {
 			icon: makeSnippet('🔊'),
