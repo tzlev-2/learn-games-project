@@ -36,6 +36,44 @@ describe('built in media lifecycle and service integration', () => {
     expect(view.container.querySelector('source')?.getAttribute('src')).toBe(clipUrl + '?b');
     view.unmount(); timer.stop();
   });
+  it('ignores old video events after a new request uses the same media URL', async () => {
+    const timer = createTimer(); timer.configure(10_000);
+    const config = videoConfig();
+    const view = render(VideoMain, { config, requestId: 'video-a', timer });
+    const controls = view.component.modalController;
+    const outcomes: MediaOutcome[] = [];
+    const unsubscribe = controls.subscribeOutcome!(outcome => outcomes.push(outcome));
+    const start = vi.spyOn(timer, 'start');
+    const pause = vi.spyOn(timer, 'pause');
+    const button = document.createElement('button'); button.textContent = 'Start owned video';
+    button.onclick = controls.show; document.body.append(button);
+    try {
+      await expect.poll(() => view.container.querySelector('source')?.getAttribute('src')).toBe(clipUrl);
+      await page.getByRole('button', { name: 'Start owned video' }).click();
+      await expect.poll(() => outcomes.some(outcome => outcome.status === 'playing')).toBe(true);
+      const oldVideo = view.container.querySelector('video')!;
+      await view.rerender({ config, requestId: 'video-b', timer });
+      outcomes.length = 0; start.mockClear(); pause.mockClear();
+      oldVideo.dispatchEvent(new Event('playing'));
+      oldVideo.dispatchEvent(new Event('waiting'));
+      oldVideo.dispatchEvent(new Event('error'));
+      oldVideo.dispatchEvent(new Event('ended'));
+      expect(outcomes).toEqual([]);
+      expect(start).not.toHaveBeenCalled();
+      expect(pause).not.toHaveBeenCalled();
+      expect(view.container.querySelector('video')).not.toBe(oldVideo);
+      const activeVideo = view.container.querySelector('video')!;
+      controls.hide(); outcomes.length = 0; start.mockClear(); pause.mockClear();
+      activeVideo.dispatchEvent(new Event('playing'));
+      activeVideo.dispatchEvent(new Event('waiting'));
+      activeVideo.dispatchEvent(new Event('ended'));
+      expect(outcomes).toEqual([]);
+      expect(start).not.toHaveBeenCalled();
+      expect(pause).not.toHaveBeenCalled();
+    } finally {
+      controls.hide(); unsubscribe(); button.remove(); view.unmount(); timer.stop();
+    }
+  });
   it('renders the requested video override over global site and returns real media completion', async () => {
     await boosterService.init();
     const global = { ...getDefaultBoosterConfig(), rewardType: 'site' as const, booster: { siteUrl: location.origin + '/site' } };
