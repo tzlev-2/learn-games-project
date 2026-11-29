@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { assets } from '$app/paths';
 	/**
 	 * רכיב להצגת כרטיס "ציור של קריאה"
 	 * מציג אות עם ניקוד למעלה ותמונת תומך זיכרון למטה
@@ -23,7 +24,7 @@
 <div class="reading-content">
 	<div class="letter">{data.letter}</div>
 	<div class="image-container">
-		<img src={data.imagePath} alt={data.helper} class="helper-image" />
+		<img src={data.imagePath.startsWith('/') ? `${assets}${data.imagePath}` : data.imagePath} alt={data.helper} class="helper-image" />
 	</div>
 </div>
 

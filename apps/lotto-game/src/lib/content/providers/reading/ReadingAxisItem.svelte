@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { assets } from '$app/paths';
 	/**
 	 * תצוגת פריט קריאה במסך הבחירה (itemComponent של ציר הקריאה ב-AxisSelector)
 	 */
@@ -10,7 +11,7 @@
 
 <span class="reading-axis-item">
 	<span class="item-letter">{item.value.letter}</span>
-	<img src={item.value.imagePath} alt={item.value.helper} class="item-image" />
+	<img src={item.value.imagePath.startsWith('/') ? `${assets}${item.value.imagePath}` : item.value.imagePath} alt={item.value.helper} class="item-image" />
 	<span class="item-helper">{item.value.helper}</span>
 </span>
 

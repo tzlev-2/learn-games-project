@@ -1,11 +1,12 @@
 <script lang="ts">
+	import type { Component } from 'svelte';
 	/**
 	 * קומפוננטה גנרית לבורר סגמנטי (Segmented Control)
 	 */
 	interface Option {
 		id: string;
 		label: string;
-		icon?: string;
+		icon?: Component<{ size?: number }> | string;
 	}
 
 	interface Props {
@@ -18,7 +19,7 @@
 </script>
 
 <div class="segmented-control">
-	{#each options as option, i}
+	{#each options as option, i (option.id)}
 		<button
 			class="segment"
 			class:active={value === option.id}
@@ -28,7 +29,13 @@
 			type="button"
 		>
 			{#if option.icon}
-				<span class="icon">{option.icon}</span>
+				<span class="icon">
+					{#if typeof option.icon === 'string'}
+						{option.icon}
+					{:else}
+						<option.icon size={16} />
+					{/if}
+				</span>
 			{/if}
 			<span class="label">{option.label}</span>
 		</button>
