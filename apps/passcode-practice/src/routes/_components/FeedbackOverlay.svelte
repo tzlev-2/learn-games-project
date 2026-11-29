@@ -1,62 +1,100 @@
-<!--
-  Overlay להצגת משוב הצלחה/שגיאה
-  pointer-events-none — לא חוסם את הלוח
--->
 <script lang="ts">
   import { CheckIcon, XIcon } from "learn-booster-kit";
   import { gameState } from "$lib/stores/game-state.svelte";
   import { language } from "$lib/services/language";
 
+  let { cooldownRemaining = 0 }: { cooldownRemaining?: number } = $props();
   const text = language.feedback;
   const isSuccess = $derived(gameState.state === "SUCCESS");
   const isError = $derived(gameState.state === "ERROR");
-  const isVisible = $derived(isSuccess || isError);
 </script>
 
-{#if isVisible}
-  <div class="fixed inset-0 z-50 flex items-center justify-center pointer-events-none">
-    {#if isSuccess}
-      <div
-        class="animate-success-pop relative rounded-3xl bg-gradient-to-br from-green-400 to-green-600
-               px-12 py-8 text-center text-white shadow-2xl"
-      >
-        <div class="animate-bounce mb-2 flex justify-center"><CheckIcon size={96} /></div>
-        <div class="text-4xl font-bold">{text.correct}</div>
-        <div class="mt-2 text-xl">{text.praise}</div>
-      </div>
-    {:else if isError}
-      <div
-        class="animate-error-shake rounded-3xl bg-gradient-to-br from-orange-400 to-red-500
-               px-10 py-7 text-center text-white shadow-2xl"
-      >
-        <div class="mb-2 flex justify-center"><XIcon size={72} /></div>
-        <div class="text-3xl font-bold">{text.wrong}</div>
-        <div class="mt-2 text-lg">{text.retry}</div>
-      </div>
-    {/if}
+{#if isSuccess || isError}
+  <div
+    class="feedback"
+    class:success={isSuccess}
+    class:error={isError}
+    role="status"
+  >
+    <div class="feedback-icon">
+      {#if isSuccess}<CheckIcon size={96} />{:else}<XIcon size={72} />{/if}
+    </div>
+    <div>
+      <p class="feedback-title">{isSuccess ? text.correct : text.wrong}</p>
+      <p class="feedback-secondary">{isSuccess ? text.praise : text.retry}</p>
+    </div>
+    {#if isError}<div class="feedback-countdown">
+        <bdi dir="ltr">{cooldownRemaining}</bdi>
+        {language.cooldownSecondsLabel}
+      </div>{/if}
   </div>
 {/if}
 
 <style>
-  @keyframes success-pop {
-    0% { transform: scale(0) rotate(-10deg); opacity: 0; }
-    50% { transform: scale(1.2) rotate(5deg); }
-    70% { transform: scale(0.9) rotate(-3deg); }
-    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  .feedback {
+    position: fixed;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    transform: translate(50%, -50%);
+    z-index: 50;
+    pointer-events: none;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 209.734375px;
+    padding: 32px 48px;
+    border-radius: 24px;
+    color: #0f172a;
+    text-align: center;
   }
-
-  .animate-success-pop {
-    animation: success-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  .success {
+    background: #86efac;
   }
-
-  @keyframes error-shake {
-    0%, 100% { transform: translateX(0); }
-    15%, 45%, 75% { transform: translateX(-10px); }
-    30%, 60%, 90% { transform: translateX(10px); }
+  .error {
+    width: 176.09375px;
+    padding: 28px 40px;
+    background: #fdba74;
   }
-
-  .animate-error-shake {
-    animation: error-shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  .feedback-icon {
+    flex: none;
+    width: 96px;
+    height: 96px;
+    margin-block-end: 8px;
   }
-
+  .error .feedback-icon {
+    width: 72px;
+    height: 72px;
+  }
+  p {
+    margin: 0;
+  }
+  .feedback-title {
+    font-size: 36px;
+    line-height: 40px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .feedback-secondary {
+    margin-block-start: 8px;
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  .error .feedback-title {
+    font-size: 30px;
+    line-height: 36px;
+  }
+  .error .feedback-secondary {
+    font-size: 18px;
+    line-height: 28px;
+  }
+  .feedback-countdown {
+    margin-block-start: 16px;
+    font-size: 18px;
+    line-height: 24px;
+    white-space: nowrap;
+  }
 </style>

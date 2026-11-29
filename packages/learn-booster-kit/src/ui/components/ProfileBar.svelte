@@ -11,6 +11,7 @@
         setProfilesUiEnabled,
     } from "../../lib/config/profile-manager";
     import { language } from "../language";
+    import CheckIcon from "../primitives/icons/CheckIcon.svelte";
 
     interface Props {
         getConfig: () => Config;
@@ -18,6 +19,7 @@
         onSave: () => Promise<boolean | void>;
         immediate?: boolean;
         scopeControl?: Snippet;
+        selectionActions?: Snippet;
         panel?: boolean;
         layout?: Snippet<[Snippet, Snippet]>;
     }
@@ -28,6 +30,7 @@
         onSave,
         immediate = false,
         scopeControl,
+        selectionActions,
         panel = false,
         layout,
     }: Props = $props();
@@ -151,7 +154,9 @@
             aria-busy={busy}
         >
             <div class="active-profile">
-                <label for={`${id}-active-select`}>{text.current}</label>
+                <label for={`${id}-active-select`}
+                    >{immediate ? text.currentCompact : text.current}</label
+                >
                 <select
                     id={`${id}-active-select`}
                     bind:value={selectedProfileId}
@@ -167,6 +172,7 @@
                         <option value="">{text.empty}</option>
                     {/each}
                 </select>
+                {@render selectionActions?.()}
             </div>
             {#if scopeControl}
                 <div class="scope-control">{@render scopeControl()}</div>
@@ -184,16 +190,21 @@
     >
         <h2 id={`${id}-management`}>{text.title}</h2>
         <label class="toggle">
-            <span>{text.show}</span>
-            <input
-                type="checkbox"
-                checked={profilesState.uiEnabled}
-                disabled={busy}
-                onchange={(event) =>
-                    void run(() =>
-                        setProfilesUiEnabled(event.currentTarget.checked),
-                    )}
-            />
+            <span class="management-copy"><strong>{text.showChoice}</strong><span>{text.help}</span></span>
+            <span class="checkbox-control">
+                <input
+                    type="checkbox"
+                    checked={profilesState.uiEnabled}
+                    disabled={busy}
+                    onchange={(event) =>
+                        void run(() =>
+                            setProfilesUiEnabled(event.currentTarget.checked),
+                        )}
+                />
+                {#if profilesState.uiEnabled}
+                    <span class="checkmark" aria-hidden="true"><CheckIcon size={20} /></span>
+                {/if}
+            </span>
         </label>
         {#if profilesState.uiEnabled}
             <div class="actions">
@@ -433,7 +444,75 @@
         border: 0;
     }
     .selection-panel {
-        padding: 0.75rem 1.25rem;
+        padding: 20px;
+        border: 0;
+        display: grid;
+        gap: 8px;
+    }
+    .selection-panel .scope-control {
+        margin: 0;
+    }
+    .selection-panel .active-profile {
+        gap: 8px;
+    }
+    .selection-panel label {
+        font-size: 14px;
+        line-height: 20px;
+        color: var(--theme-panel-text-muted);
+    }
+    .selection-panel .active-profile select {
+        flex: none;
+        width: 136px;
+        min-height: 44px;
+        height: 44px;
+        padding: 9px 12px;
+        padding-inline-end: 32px;
+        border: 1px solid
+            var(--theme-panel-control-border, var(--theme-panel-card-border));
+        font-size: 16px;
+        line-height: 24px;
+    }
+    .selection-panel :global(.clear-all) {
+        margin-inline-start: auto;
+        padding: 8px;
+        border: 0;
+        background: transparent;
+        color: var(--theme-panel-action-text, var(--theme-panel-text));
+        font-size: 14px;
+        line-height: 20px;
+    }
+    .selection-panel option {
+        background: var(--theme-panel-option-bg, var(--theme-surface-elevated));
+    }
+    .selection-panel :is(select, button):focus-visible,
+    .management-panel :is(input, button):focus-visible {
+        outline: 2px solid var(--theme-brand-primary);
+        outline-offset: 2px;
+    }
+    .management-panel {
+        border: 0;
+    }
+    .management-panel .management-copy { flex: 1; display: grid; }
+    .management-copy strong { font-size: 18px; line-height: 28px; font-weight: 700; }
+    .management-copy > span { font-size: 14px; line-height: 20px; color: var(--theme-panel-text-muted); }
+    .management-panel input { appearance: none; position: static; width: 24px; height: 24px; margin: 0; border: 2px solid var(--theme-panel-text-muted); border-radius: 4px; background: transparent; }
+    .management-panel input:checked { border-color: var(--theme-brand-primary); background-color: var(--theme-brand-primary); }
+    .checkbox-control { position: relative; display: grid; place-items: center; flex: none; width: 24px; height: 24px; }
+    .checkmark { position: absolute; inset: 0; display: grid; place-items: center; color: var(--theme-text-on-brand); pointer-events: none; }
+    .management-panel h2 {
+        font-size: 18px;
+        line-height: 28px;
+    }
+    .management-panel button {
+        min-height: 44px;
+    }
+    @media (max-width: 620px) {
+        .selection-panel .active-profile {
+            flex-wrap: wrap;
+        }
+        .selection-panel :global(.clear-all) {
+            margin-inline-start: 0;
+        }
     }
     .active-profile {
         display: flex;
@@ -450,6 +529,7 @@
     }
     .management-panel .toggle {
         justify-content: space-between;
-        margin-block: 0.5rem;
+        min-height: 48px;
+        margin-block: 12px;
     }
 </style>

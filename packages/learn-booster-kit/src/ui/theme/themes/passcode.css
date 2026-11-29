@@ -15,6 +15,14 @@
 	--theme-panel-field-bg: var(--panel-dark-field-bg);
 	--theme-panel-field-text: var(--panel-dark-field-text);
 
+	/* טוקנים משלימים למוקאפ v3, בלי שינוי הערכות הבהירות. */
+	--theme-panel-override-text: #bfdbfe;
+	--theme-panel-scope-selected-bg: rgb(255 255 255 / 6%);
+	--theme-panel-action-text: #e2e8f0;
+	--theme-panel-control-border: rgb(255 255 255 / 20%);
+	--theme-panel-back-bg: #334155;
+	--theme-panel-option-bg: #334155;
+
 	/* Surfaces & Backgrounds */
 	--theme-surface-base: #fef9c3;
 	--theme-surface-elevated: #ffffff;

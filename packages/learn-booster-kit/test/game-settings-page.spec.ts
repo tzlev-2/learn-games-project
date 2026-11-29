@@ -188,11 +188,43 @@ describe("GameSettingsPage", () => {
         expect(document.querySelector(".game-section .card")).toBeNull();
     });
 
+    it("moves keyboard focus together with the selected scope without saving", async () => {
+        renderPage();
+        toggleProfiles(true);
+        await settle();
+        const options =
+            document.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+        const writes = vi.spyOn(Storage.prototype, "setItem");
+        options[0].focus();
+        options[0].dispatchEvent(
+            new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+        );
+        flushSync();
+        expect(document.activeElement).toBe(options[1]);
+        expect(options[1].getAttribute("aria-checked")).toBe("true");
+        expect(options[0].tabIndex).toBe(-1);
+        expect(document.querySelector("[data-scope]")?.textContent).toBe(
+            "profile",
+        );
+        options[1].dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
+        );
+        flushSync();
+        expect(document.activeElement).toBe(options[0]);
+        expect(options[0].getAttribute("aria-checked")).toBe("true");
+        expect(writes).not.toHaveBeenCalled();
+        expect(document.querySelector(".saved")?.textContent).toBe("");
+    });
+
     it("resets one field and all overrides without changing general settings", async () => {
         const settings = renderPage();
         toggleProfiles(true);
         await settle();
         settings.set({ cooldownMs: 8000, choices: 6 }, "profile");
+        flushSync();
+        expect(document.querySelector(".mark")).toBeNull();
+        expect(document.querySelector(".clear-all")).toBeNull();
+        button(settingsText.profile("Default Profile")).click();
         flushSync();
         button(settingsText.clearField).click();
         flushSync();
@@ -202,6 +234,23 @@ describe("GameSettingsPage", () => {
         flushSync();
         expect(settings.getOverride()).toEqual({});
         expect(settings.getGeneral()).toEqual({ cooldownMs: 3000, choices: 4 });
+    });
+
+    it("hides profile actions when switching back to general without clearing the override", async () => {
+        const settings = renderPage();
+        toggleProfiles(true);
+        await settle();
+        settings.set({ cooldownMs: 8000 }, "profile");
+        button(settingsText.profile("Default Profile")).click();
+        flushSync();
+        expect(document.querySelector(".mark")).not.toBeNull();
+        expect(document.querySelector(".clear-all")).not.toBeNull();
+        button(settingsText.general).click();
+        flushSync();
+        expect(document.querySelector(".mark")).toBeNull();
+        expect(document.querySelector(".clear-all")).toBeNull();
+        expect(settings.getOverride()).toEqual({ cooldownMs: 8000 });
+        expect(settings.getGeneral().cooldownMs).toBe(3000);
     });
 
     it("saves the booster draft before immediately activating a selected profile", async () => {

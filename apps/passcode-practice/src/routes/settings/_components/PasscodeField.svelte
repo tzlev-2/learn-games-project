@@ -51,28 +51,39 @@
 </div>
 
 <style>
+  .passcode-field {
+    display: grid;
+    gap: 12px;
+  }
   p {
-    margin-block: 0.5rem;
-    font-size: 0.875rem;
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
     color: var(--theme-panel-text-muted);
   }
   .editor {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 8px;
   }
   input {
+    box-sizing: border-box;
+    flex: 1;
     width: 100%;
     min-width: 0;
-    min-height: 48px;
-    padding: 0.5rem;
-    border: 1px solid var(--theme-panel-card-border);
-    border-radius: 0.5rem;
-    background: var(--theme-panel-field-bg);
+    height: 60px;
+    padding: 12px;
+    border: 2px solid
+      var(--theme-panel-control-border, var(--theme-panel-card-border));
+    border-radius: 12px;
+    background: var(--theme-panel-card-bg);
     color: var(--theme-panel-field-text);
-    font-size: 1rem;
+    font: inherit;
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 400;
     text-align: center;
-    letter-spacing: 0.2em;
+    letter-spacing: 0.1em;
   }
   input::placeholder {
     color: var(--theme-panel-text-muted);
@@ -81,13 +92,23 @@
   button {
     display: grid;
     place-items: center;
-    min-width: 48px;
-    min-height: 48px;
-    border: 1px solid var(--theme-panel-card-border);
-    border-radius: 0.5rem;
-    background: var(--theme-panel-field-bg);
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
     color: var(--theme-panel-field-text);
     cursor: pointer;
+  }
+  button:hover {
+    opacity: 0.8;
+  }
+  button:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--theme-brand-primary);
+    outline-offset: 2px;
   }
   [role="alert"] {
     color: var(--theme-panel-text);
