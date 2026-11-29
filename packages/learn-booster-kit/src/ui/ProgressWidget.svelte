@@ -43,10 +43,18 @@
 		<span>{value}/{max}</span>
 		{#if label}
 			<span
-				class="text-[10px] text-slate-400 mt-1 max-w-[50px] text-center leading-tight hidden lg:block"
+				class="text-[10px] text-slate-400 mt-1 max-w-[50px] text-center leading-tight progress-caption"
 			>
 				{label}
 			</span>
 		{/if}
 	</div>
 </div>
+
+<style>
+	/* שומר על נקודת השבירה גם כש-CSS של מחזק נטען אחרי גיליון האפליקציה. */
+	.progress-caption { display: none; }
+	@media (min-width: 64rem) {
+		.progress-caption { display: block; }
+	}
+</style>
