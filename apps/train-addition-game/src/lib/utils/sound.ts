@@ -1,10 +1,12 @@
 /**
  * צלילי משוב — דרך `createUiSounds` של הקיט.
- * הקבצים יושבים ב-`static/sounds/ui_sounds/` של המשחק.
+ * הקבצים המשותפים נטענים מה-CDN, ללא עותק מקומי.
  */
 import { createUiSounds } from "learn-booster-kit";
 
+const staticBase = (import.meta.env.VITE_STATIC_BASE_URL || "https://static.tzlev.ovh").replace(/\/$/, "");
+
 export const { playSuccess, playError } = createUiSounds({
-  success: { src: "/sounds/ui_sounds/success.mp3", volume: 0.5 },
-  error: { src: "/sounds/ui_sounds/error.wav", volume: 0.4 },
+  success: { src: `${staticBase}/shared/sounds/success.mp3?v1`, volume: 0.5 },
+  error: { src: `${staticBase}/shared/sounds/error.wav?v1`, volume: 0.4 },
 });

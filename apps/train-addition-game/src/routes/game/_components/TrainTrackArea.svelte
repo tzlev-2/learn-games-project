@@ -3,6 +3,8 @@
 	עם מספרים דינמיים מעל כל קבוצה (גם בזמן בנייה)
 -->
 <script lang="ts">
+  import { assets } from "$app/paths";
+  import { language } from "$lib/services/language";
   import TrainCar from "./TrainCar.svelte";
   import { gameState } from "$lib/stores/game-state.svelte";
 
@@ -48,8 +50,8 @@
     {#if showLocomotive}
       <div class="relative mr-1">
         <img
-          src="/images/locomotive-v2.svg"
-          alt="קטר"
+          src="{assets}/images/locomotive-v2.svg"
+          alt={language.locomotive}
           class="h-20 w-20 md:h-32 md:w-32 filter drop-shadow-lg"
         />
       </div>

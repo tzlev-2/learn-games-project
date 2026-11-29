@@ -1,3 +1,4 @@
+import { assets } from "$app/paths";
 import { settings } from "$lib/stores/settings.svelte";
 import { language } from "$lib/services/language";
 import { createVoiceAssetPlayer, speakText, type VoiceAsset } from "learn-booster-kit";
@@ -5,8 +6,8 @@ import { createVoiceAssetPlayer, speakText, type VoiceAsset } from "learn-booste
 /**
  * מודול הקראה — הקלטות MP3 עם fallback ל-TTS, דרך `createVoiceAssetPlayer` של הקיט.
  *
- * ההקלטות נטענות ומפוענחות פעם אחת לזיכרון (Web Audio), כך שהשמעה חוזרת מיידית.
- * נכס שעוד לא נטען מוקרא ב-TTS (Fully Kiosk → Web Speech) מהטקסט שב-language.ts.
+ * ההקלטות של המשחק אינן מפורסמות כרגע; ה-TTS הקיים (Fully Kiosk → Web Speech)
+ * מקריא את אותם טקסטים ורצפים מ-language.ts, בלי בקשות לקבצים החסרים.
  */
 
 // ========================================
@@ -14,13 +15,14 @@ import { createVoiceAssetPlayer, speakText, type VoiceAsset } from "learn-booste
 // ========================================
 
 /**
- * כפה שימוש ב-TTS בלבד (ללא הקלטות)
- * שנה ל-true לבדיקות או אם אין קבצי סאונד
+ * כל 42 ההקלטות מחזירות 404 בייצור, ואין תיקיית הקלטות למשחק ב-CDN שנבדק.
+ * נשמר מסלול ה-TTS הקיים; הדגל פנימי ואינו משנה את ברירת המחדל voiceEnabled.
+ * צלילי ההצלחה והשגיאה הנפרדים זמינים ב-CDN המשותף וממשיכים דרך sound.ts.
  */
-const FORCE_TTS_ONLY = false;
+const FORCE_TTS_ONLY = true;
 
 // נתיב לקבצי הסאונד
-const SOUNDS_BASE = "/sounds/";
+const SOUNDS_BASE = `${assets}/sounds/`;
 
 /** שם הקובץ (בלי .mp3) לכל נכס קולי; הטקסט ב-language.voice */
 const VOICE_FILES = {
@@ -202,9 +204,9 @@ export function speak(text: string): void {
 }
 
 /**
- * טעינה מראש של כל קבצי האודיו לזיכרון (Web Audio API).
- * ניתן לקרוא פעמיים בבטחה - הטעינה תתבצע רק פעם אחת.
+ * טעינה מראש תתאפשר כשההקלטות יפורסמו והדגל הפנימי יכובה.
+ * כרגע אין לקרוא ל-preload של הקיט: הוא טוען גם כאשר forceTts מופעל.
  */
 export function preloadAllAssets(): void {
-  voice.preload();
+  if (!FORCE_TTS_ONLY) voice.preload();
 }
