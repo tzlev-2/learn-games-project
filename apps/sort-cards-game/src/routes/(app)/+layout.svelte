@@ -1,11 +1,11 @@
 <script lang="ts">
   import "../app.css";
   import { goto } from "$app/navigation";
-  import { settings } from "$lib/stores/settings.svelte";
+  import { base } from "$app/paths";
+  import { initializeBooster } from "$lib/services/booster-init";
   import { gameState } from "$lib/stores/game-state.svelte";
   import { language } from "$lib/services/language";
   import {
-    boosterService,
     BoosterContainer,
     AdminGate,
     GameShell,
@@ -19,15 +19,18 @@
 
   let { children } = $props();
 
+  let ready = $state(false);
+  let initializationError = $state(false);
   onMount(() => {
-    if (settings.boosterEnabled) {
-      boosterService.init();
-    }
+    let mounted = true;
+    void initializeBooster().then(() => { if (mounted) ready = true; })
+      .catch(() => { if (mounted) initializationError = true; });
+    return () => { mounted = false; };
   });
 
   function handleHome() {
     gameState.reset();
-    goto("/");
+    goto(`${base}/`);
   }
 </script>
 
@@ -62,7 +65,7 @@
 
         {#snippet rightActions()}
           <!-- כפתור הגדרות מוגן (AdminGate חוסם תלמידים) -->
-          <AdminGate onUnlock={() => goto("/settings")}>
+          <AdminGate onUnlock={() => goto(`${base}/settings`)}>
             <IconButton label={language.settingsLabel} variant="floating">
               {#snippet icon()}<SettingsIcon size={22} />{/snippet}
             </IconButton>
@@ -77,11 +80,16 @@
   </GameShell>
 </div>
 
+{#if initializationError}
+  <p class="initialization-message" role="alert">{language.initializationError}</p>
+{/if}
+
 <div class="relative z-[9999] pointer-events-none">
-  <BoosterContainer />
+  {#if ready}<BoosterContainer />{/if}
 </div>
 
 <style>
+  .initialization-message { position: fixed; inset-block-end: 1rem; inset-inline: 1rem; color: var(--theme-text-primary); text-align: center; }
   /* ה-header המקורי הציג את הערכים בטקסט גדול (text-lg), בלי מסגרת */
   :global(.sc-score) {
     font-size: 1.125rem;

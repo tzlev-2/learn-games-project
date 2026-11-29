@@ -1,14 +1,17 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { StartScreen } from "learn-booster-kit";
+  import { base } from "$app/paths";
+  import { StartScreen, GamepadIcon, FoldersIcon, getProfilesState } from "learn-booster-kit";
   import { gameState } from "$lib/stores/game-state.svelte";
-  import { settings } from "$lib/stores/settings.svelte";
+  import { settings, settingsHandle } from "$lib/stores/settings.svelte";
   import { ALL_CONTENT_PACKS } from "$lib/data/content-packs";
   import { language } from "$lib/services/language";
 
+  let saveError = $state(false);
+
   function handleStart() {
     gameState.startGame();
-    goto("/game");
+    goto(`${base}/game`);
   }
 </script>
 
@@ -32,18 +35,19 @@
     class: "sc-start-btn",
   }}
 >
+  {#snippet titleIcon()}<span class="title-icon" aria-hidden="true"><FoldersIcon size="1em" /></span>{/snippet}
   <!-- בחירת חבילת תוכן -->
   <div class="w-full max-w-lg" role="radiogroup" aria-labelledby="pack-picker-label">
     <p id="pack-picker-label" class="m-0 mb-3 text-lg font-bold text-slate-700">
       {language.choosePackLabel}
     </p>
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {#each ALL_CONTENT_PACKS as pack}
+      {#each ALL_CONTENT_PACKS as pack (pack.id)}
         <button
           role="radio"
           aria-checked={settings.contentPackId === pack.id}
           onclick={() => {
-            settings.contentPackId = pack.id;
+            saveError = settingsHandle.set({ contentPackId: pack.id }, getProfilesState().uiEnabled ? "profile" : "general").isErr();
           }}
           class="pack-card rounded-xl p-4 text-right transition-all duration-200 {settings.contentPackId ===
           pack.id
@@ -60,14 +64,17 @@
         </button>
       {/each}
     </div>
+    {#if saveError}<p role="alert">{language.saveError}</p>{/if}
   </div>
 </StartScreen>
 
 {#snippet ctaIcon()}
-  <span aria-hidden="true">🎮</span>
+  <span aria-hidden="true"><GamepadIcon size="1em" /></span>
 {/snippet}
 
 <style>
+  /* רוחב גליף ורווח כמו סמל התיקיות המקורי בכותרת. */
+  .title-icon { display: inline-flex; justify-content: center; vertical-align: middle; width: 1.25em; margin-inline-end: 0.25em; }
   @keyframes -global-sc-fade-in {
     from {
       opacity: 0;

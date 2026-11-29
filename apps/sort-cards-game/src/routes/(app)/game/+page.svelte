@@ -9,31 +9,23 @@
     boosterService,
     ProgressWidget,
     CooldownRing,
-    type Config,
   } from "learn-booster-kit";
   import { language } from "$lib/services/language";
-  import { onDestroy, onMount } from "svelte";
+  import { onMount } from "svelte";
   import { goto } from "$app/navigation";
+  import { base } from "$app/paths";
+  import { initializeBooster } from "$lib/services/booster-init";
 
-  let config = $state<Config>();
-  let unsubscribeConfig: (() => void) | undefined;
   let hoveredBoxId = $state<string | null>(null);
   let isRewardPending = $state(false);
 
-  onMount(async () => {
-    await boosterService.init();
-    unsubscribeConfig = boosterService.config.subscribe((value) => {
-      config = value;
-    });
-
-    // אם הגיעו לדף ישירות ללא startGame
-    if (gameState.state === "INIT") {
-      gameState.startGame();
-    }
-  });
-
-  onDestroy(() => {
-    unsubscribeConfig?.();
+  onMount(() => {
+    let mounted = true;
+    void initializeBooster().then(() => {
+      // אם הגיעו לדף ישירות ללא startGame
+      if (mounted && gameState.state === "INIT") gameState.startGame();
+    }).catch(() => { /* ה-layout מציג את שגיאת האתחול. */ });
+    return () => { mounted = false; };
   });
 
   async function handleGetReward() {
@@ -76,13 +68,13 @@
   $effect(() => {
     if (gameState.state === "GAME_COMPLETE" && settings.gameMode === "continuous") {
       gameState.reset();
-      goto("/");
+      goto(`${base}/`);
     }
   });
 </script>
 
 <svelte:head>
-  <title>מיון כרטיסים - משחק</title>
+  <title>{language.gamePageTitle}</title>
 </svelte:head>
 
 <div class="relative flex flex-1 flex-col overflow-hidden">
@@ -93,7 +85,7 @@
         value={gameState.sortedCardsInRound}
         max={gameState.totalCardsInRound}
         orientation="vertical"
-        label="כרטיסים"
+        label={language.cardsProgress}
       />
     </div>
   {/if}
@@ -105,7 +97,7 @@
         {gameState.round.definition.title}
       </h2>
       <p class="text-sm text-slate-500 mt-1">
-        נותרו {gameState.remainingCards} כרטיסים
+        {language.remainingCards(gameState.remainingCards)}
       </p>
     </div>
   {/if}
@@ -132,7 +124,7 @@
   <!-- אזור הארגזים -->
   {#if gameState.round}
     <div class="animate-slide-up-boxes flex justify-center gap-3 md:gap-5 px-4 pb-4 md:pb-6">
-      {#each gameState.round.definition.categories as category}
+      {#each gameState.round.definition.categories as category (category.id)}
         <SortBox
           {category}
           isHighlighted={hoveredBoxId === category.id}
