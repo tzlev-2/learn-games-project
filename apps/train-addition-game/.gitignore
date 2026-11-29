@@ -35,3 +35,12 @@ static/videos/*
 static/sounds/*
 
 logs
+# נכסי הרקע והרכבת הקיימים בייצור — נדרשים לבנייה נקייה.
+!/static/assets/
+!/static/assets/blue_grass.png
+!/static/assets/bush.png
+!/static/assets/rock.png
+!/static/assets/grassMid.png
+!/static/images/locomotive-v2.svg
+!/static/images/car-green-v2.svg
+!/static/images/car-blue-v2.svg

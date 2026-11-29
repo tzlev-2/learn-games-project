@@ -2,6 +2,7 @@
 	מאגר קרונות - כפתור להוספת קרון עם אנימציות
 -->
 <script lang="ts">
+  import { language } from "$lib/services/language";
   import { gameState } from "$lib/stores/game-state.svelte";
 
   // האם הכפתור פעיל
@@ -53,7 +54,7 @@
       ? `bg-linear-to-br ${buttonColors} active:scale-95`
       : 'cursor-not-allowed bg-gray-400'}"
     class:animate-pulse-glow={isActive && isPulsing}
-    aria-label="הוסף קרון"
+    aria-label={language.addCar}
   >
     <!-- אייקון פלוס עם אנימציה -->
     <svg
@@ -70,7 +71,7 @@
       />
     </svg>
 
-    <span class="text-lg sm:text-xl md:text-2xl">הוסף קרון</span>
+    <span class="text-lg sm:text-xl md:text-2xl">{language.addCar}</span>
 
     <!-- אפקט גל בלחיצה -->
     <span class="ripple"></span>

@@ -1,39 +1,52 @@
 <script lang="ts">
   import SettingsControls from "./_components/SettingsControls.svelte";
   import { goto } from "$app/navigation";
-  import { Button } from "learn-booster-kit";
+  import { base } from "$app/paths";
+  import { onMount } from "svelte";
+  import { GameSettingsPage, boosterService, configStore } from "learn-booster-kit";
+  import { settingsHandle } from "$lib/stores/settings.svelte";
+  import { initializeBooster } from "$lib/services/booster-init";
   import { language } from "$lib/services/language";
+
+  let ready = $state(false);
+  let initializationError = $state(false);
+  onMount(() => {
+    let mounted = true;
+    void initializeBooster().then(() => { if (mounted) ready = true; })
+      .catch(() => { if (mounted) initializationError = true; });
+    return () => { mounted = false; };
+  });
 </script>
 
-<!-- רקע כללי של הדף -->
-<div
-  class="w-full flex-1 h-full overflow-y-auto bg-slate-100 p-4 md:p-8 font-sans"
-  dir="rtl"
->
-  <div class="max-w-2xl mx-auto space-y-6">
-    <!-- Header -->
-    <div
-      class="flex items-center justify-between sticky top-0 bg-slate-100/90 backdrop-blur-sm z-10 py-4"
-    >
-      <h1 class="text-3xl font-bold text-slate-800">{language.settingsHeading}</h1>
-      <Button color="secondary" onclick={() => goto("/game")} class="ta-back-btn">
-        {language.backToGame}
-      </Button>
-    </div>
+<svelte:head><title>{language.settingsHeading}</title></svelte:head>
 
-    <!-- Controls -->
-    <SettingsControls />
-  </div>
+<div class="ta-settings" dir="rtl">
+  {#if initializationError}
+    <p role="alert">{language.settingsInitError}</p>
+  {:else if !ready}
+    <p role="status">{language.loadingSettings}</p>
+  {:else}
+    <GameSettingsPage
+      title={language.settingsHeading}
+      onBack={() => void goto(`${base}/game`)}
+      settings={settingsHandle}
+      config={$configStore}
+      handleShowVideo={(config) => void boosterService.triggerReward(undefined, config)}
+    >
+      {#snippet gameSection(scope)}<SettingsControls {scope} />{/snippet}
+    </GameSettingsPage>
+  {/if}
 </div>
 
 <style>
-  /* "חזרה למשחק" — ירוק כהה (green-600) ופינות rounded-xl כמו במקור, על בסיס Button של הקיט */
-  :global(.ta-back-btn) {
-    background-color: #16a34a;
-    border-radius: 0.75rem;
-    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
-  }
-  :global(.ta-back-btn:hover) {
-    background-color: #15803d;
-  }
+  .ta-settings { width: 100%; height: 100%; min-height: 0; background: #f1f5f9; font-family: var(--theme-font-body, sans-serif); }
+  .ta-settings > p { padding: 2rem; text-align: center; color: #475569; }
+  .ta-settings :global(.settings-panel) { max-width: 42rem; }
+  .ta-settings :global(.settings-panel > header) { height: 76px; padding-block: 16px; position: sticky; top: 0; z-index: 10; background: rgb(241 245 249 / 0.9); backdrop-filter: blur(4px); }
+  .ta-settings :global(.settings-panel > header h1) { font-weight: 700; }
+  .ta-settings :global(.back) { background: #16a34a; color: white; border-radius: 0.75rem; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1); }
+  .ta-settings :global(.back:hover) { background: #15803d; }
+  /* כותרת וסימון דריסה נשברים בתוך התא המקומי בלי לשנות את הקיט. */
+  .ta-settings :global(.setting-row .heading) { flex-wrap: wrap; }
+  .ta-settings :global(.setting-row strong) { min-width: 0; flex: 1 1 auto; }
 </style>

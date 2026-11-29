@@ -1,494 +1,95 @@
 <script lang="ts">
   import { slide } from "svelte/transition";
-  import { settings } from "$lib/stores/settings.svelte";
-  import {
-    boosterService,
-    type Config,
-    updateConfig as updateBoosterConfig,
-    getAppsList as getAppsListFromFully,
-    type AppListItem,
-    isFullyKiosk,
-    Card,
-    SegmentedControl,
-  } from "learn-booster-kit";
-  import { onMount, onDestroy } from "svelte";
+  import { onMount } from "svelte";
+  import { SettingRow, Card, SegmentedControl, type GameSettingsScope } from "learn-booster-kit";
+  import { useGameSettingsSaveStatus } from "learn-booster-kit/ui/components/GameSettingsPage.svelte";
+  import { settingsHandle } from "$lib/stores/settings.svelte";
+  import { DEFAULT_SETTINGS, type TeacherSettings } from "$lib/stores/settings-schema";
   import { language } from "$lib/services/language";
 
-  // אפשרויות "מספר אפשרויות" — SegmentedControl עובד עם מחרוזות
-  const CHOICES_OPTIONS = [
-    { value: "2", label: "2" },
-    { value: "3", label: "3" },
-  ] as const;
+  let { scope }: { scope: GameSettingsScope } = $props();
+  const reportSave = useGameSettingsSaveStatus();
+  const CHOICES_OPTIONS = [{ value: "2", label: "2" }, { value: "3", label: "3" }] as const;
+  let effective = $state.raw(settingsHandle.get());
+  let general = $state.raw(settingsHandle.getGeneral());
+  let saveError = $state("");
+  const values = $derived(scope === "general" ? general : effective);
+  onMount(() => settingsHandle.subscribe((value) => {
+    effective = value;
+    general = settingsHandle.getGeneral();
+  }));
 
-  let config = $state<Config>();
-  let unsubscribeConfig: () => void;
-  let appList = $state<AppListItem[]>([]);
-  let loadingApps = $state(false);
-
-  // Subscribe to booster configuration
-  onMount(async () => {
-    // ensure booster service is initialized if enabled (or just init generally if safe)
-    if (settings.boosterEnabled) {
-      await boosterService.init();
-    }
-
-    unsubscribeConfig = boosterService.config.subscribe((v) => {
-      config = v;
-    });
-
-    // Load apps if needed
-    if (isFullyKiosk()) {
-      loadingApps = true;
-      try {
-        appList = await getAppsListFromFully();
-      } catch (e) {
-        console.error("Failed to load apps", e);
-      } finally {
-        loadingApps = false;
-      }
-    }
-  });
-
-  onDestroy(() => {
-    if (unsubscribeConfig) unsubscribeConfig();
-  });
-
-  // Helper to update config
-  async function updateConfig(newConfig: Config) {
-    try {
-      // Optimistic update
-      config = newConfig;
-      // Persist
-      config = await updateBoosterConfig(newConfig);
-    } catch (e) {
-      console.error("Failed to update config", e);
-    }
-  }
-
-  function updateRewardType(type: "video" | "app" | "site") {
-    if (!config) return;
-    const newConfig = { ...config, rewardType: type };
-    updateConfig(newConfig);
-  }
-
-  function updateVideoSource(source: "local" | "google-drive" | "youtube") {
-    if (!config) return;
-    const newConfig = {
-      ...config,
-      video: { ...config.video, source },
-    };
-    updateConfig(newConfig);
-  }
-
-  function updateBoosterUrl(url: string) {
-    if (!config) return;
-    const newConfig = {
-      ...config,
-      booster: { ...config.booster, siteUrl: url },
-    };
-    updateConfig(newConfig);
-  }
-
-  function updateAppPackage(packageName: string) {
-    if (!config) return;
-    const newConfig = {
-      ...config,
-      app: { ...config.app, packageName },
-    };
-    updateConfig(newConfig);
-  }
-
-  function updateNumberField(
-    field: "turnsPerReward" | "rewardDisplayDurationMs",
-    value: number,
-  ) {
-    if (!config) return;
-    const newConfig = { ...config, [field]: value };
-    updateConfig(newConfig);
+  function save(patch: Partial<TeacherSettings>) {
+    const result = reportSave(settingsHandle.set(patch, scope));
+    saveError = result.isErr() ? result.error.summary : "";
   }
 </script>
 
-<Card padding="none" class="space-y-8 text-right p-6">
-  <!-- === Game Settings Section === -->
-  <section class="space-y-6">
-    <h2 class="text-xl font-bold text-slate-800 border-b pb-2">הגדרות משחק</h2>
-
-    <!-- Game Mode -->
-    <div class="flex items-center justify-between">
-      <div class="space-y-1">
-        <div class="font-bold text-slate-700">מצב משחק</div>
-        <div class="text-sm text-slate-500">בחר את זרימת המשחק הרצויה</div>
-      </div>
-      <select
-        bind:value={settings.gameMode}
-        class="px-3 py-2 bg-slate-50 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-700 font-medium"
-      >
-        <option value="manual_end">ידני (עצירה בסיום שלב)</option>
-        <option value="continuous">רציף (מעבר אוטומטי)</option>
-      </select>
-    </div>
-
-    <!-- Numbers Range -->
-    <div class="grid grid-cols-2 gap-4">
-      <div class="space-y-2">
-        <label for="max-a" class="block font-medium text-slate-700"
-          >מקסימום קבוצה A</label
-        >
-        <input
-          id="max-a"
-          type="number"
-          min="1"
-          max="10"
-          bind:value={settings.maxA}
-          class="w-full px-3 py-2 bg-slate-50 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-center"
-        />
-      </div>
-      <div class="space-y-2">
-        <label for="max-b" class="block font-medium text-slate-700"
-          >מקסימום קבוצה B</label
-        >
-        <input
-          id="max-b"
-          type="number"
-          min="1"
-          max="10"
-          bind:value={settings.maxB}
-          class="w-full px-3 py-2 bg-slate-50 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-center"
-        />
-      </div>
-    </div>
-
-    <!-- Interface Settings -->
-    <div
-      class="flex items-center justify-between border-t border-slate-100 pt-4"
-    >
-      <div class="space-y-1">
-        <div class="font-bold text-slate-700">{language.choicesCountLabel}</div>
-      </div>
-      <SegmentedControl
-        options={CHOICES_OPTIONS}
-        value={String(settings.choicesCount) as "2" | "3"}
-        onchange={(v) => (settings.choicesCount = v === "2" ? 2 : 3)}
-        aria-label={language.choicesCountLabel}
-      />
-    </div>
-
-    <!-- Cooldown Settings -->
-    <div class="border-t border-slate-100 pt-4 space-y-4">
-      <div class="flex items-center justify-between">
-        <div class="space-y-1">
-          <div class="font-bold text-slate-700">שניות המתנה בטעות</div>
-          <div class="text-sm text-slate-500">זמן חסימה לאחר תשובה שגויה</div>
-        </div>
-        <input
-          id="cooldown-seconds"
-          type="number"
-          min="1"
-          max="30"
-          value={Math.round(settings.cooldownMs / 1000)}
-          onchange={(e) => {
-            const val = parseInt(e.currentTarget.value);
-            if (val >= 1 && val <= 30) {
-              settings.cooldownMs = val * 1000;
-            }
-          }}
-          class="w-20 px-3 py-2 bg-slate-50 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-center"
-        />
-      </div>
-
-      <div class="flex items-center justify-between">
-        <div class="space-y-1">
-          <div class="font-bold text-slate-700">איפוס טיימר בלחיצה</div>
-          <div class="text-sm text-slate-500">לחיצה בזמן המתנה מאפסת את הספירה</div>
-        </div>
-        <button
-          dir="ltr"
-          class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-          class:bg-blue-600={settings.resetCooldownOnTap}
-          class:bg-slate-200={!settings.resetCooldownOnTap}
-          onclick={() => (settings.resetCooldownOnTap = !settings.resetCooldownOnTap)}
-          aria-label="איפוס טיימר בלחיצה"
-        >
-          <span
-            class="absolute top-1 inline-block h-4 w-4 rounded-full bg-white transition-all duration-200 shadow-sm"
-            class:left-1={!settings.resetCooldownOnTap}
-            class:left-6={settings.resetCooldownOnTap}
-          ></span>
-        </button>
-      </div>
-    </div>
-
-    <div class="flex items-center justify-between">
-      <div class="space-y-1">
-        <div class="font-bold text-slate-700">מצב קלט</div>
-      </div>
-      <select
-        bind:value={settings.inputMode}
-        class="px-3 py-2 bg-slate-50 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-700 font-medium"
-      >
-        <option value="tap">לחיצה בלבד</option>
-        <option value="drag">גרירה בלבד</option>
-        <option value="both">גם וגם</option>
-      </select>
-    </div>
-
-    <div class="flex items-center justify-between">
-      <div class="space-y-1">
-        <div class="font-bold text-slate-700">הקראת הוראות</div>
-      </div>
-      <button
-        dir="ltr"
-        class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-        class:bg-blue-600={settings.voiceEnabled}
-        class:bg-slate-200={!settings.voiceEnabled}
-        onclick={() => (settings.voiceEnabled = !settings.voiceEnabled)}
-        aria-label="הקראת הוראות"
-      >
-        <span
-          class="absolute top-1 inline-block h-4 w-4 rounded-full bg-white transition-all duration-200 shadow-sm"
-          class:left-1={!settings.voiceEnabled}
-          class:left-6={settings.voiceEnabled}
-        ></span>
-      </button>
-    </div>
-
-    {#if settings.voiceEnabled}
-      <div
-        class="flex items-center justify-between mr-4 border-r-2 border-slate-100 pr-4"
-        transition:slide
-      >
-        <div class="space-y-1">
-          <div class="font-bold text-slate-700">שאלה מפורטת</div>
-          <div class="text-xs text-slate-500">
-            "כמה זה X ועוד Y?" במקום "כמה רכבות?"
-          </div>
-        </div>
-        <button
-          dir="ltr"
-          class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-          class:bg-blue-600={settings.detailedQuestion}
-          class:bg-slate-200={!settings.detailedQuestion}
-          onclick={() =>
-            (settings.detailedQuestion = !settings.detailedQuestion)}
-          aria-label="שאלה מפורטת"
-        >
-          <span
-            class="absolute top-1 inline-block h-4 w-4 rounded-full bg-white transition-all duration-200 shadow-sm"
-            class:left-1={!settings.detailedQuestion}
-            class:left-6={settings.detailedQuestion}
-          ></span>
-        </button>
-      </div>
-    {/if}
+<Card padding="none" class="text-right p-6">
+  <section class="game-fields">
+    <h2>{language.gameSettings}</h2>
+<div class=""><SettingRow label={language.gameModeLabel} key="gameMode" settings={settingsHandle} bare={true} description={language.gameModeDescription}>
+{#snippet control()}<select aria-label={language.gameModeLabel} value={values.gameMode} onchange={(event) => save({ gameMode: event.currentTarget.value === "continuous" ? "continuous" : "manual_end" })}><option value="manual_end">{language.manualEnd}</option><option value="continuous">{language.continuous}</option></select>{/snippet}
+</SettingRow></div>
+<div class="number-ranges"><div class="number-range"><SettingRow label={language.maxALabel} key="maxA" settings={settingsHandle} bare={true} wide={true}>
+{#snippet control()}<input id="max-a" type="number" min="1" max="10" aria-label={language.maxALabel} value={values.maxA} onchange={(event) => save({ maxA: event.currentTarget.valueAsNumber })} />{/snippet}
+</SettingRow></div>
+<div class="number-range"><SettingRow label={language.maxBLabel} key="maxB" settings={settingsHandle} bare={true} wide={true}>
+{#snippet control()}<input id="max-b" type="number" min="1" max="10" aria-label={language.maxBLabel} value={values.maxB} onchange={(event) => save({ maxB: event.currentTarget.valueAsNumber })} />{/snippet}
+</SettingRow></div>
+</div>
+<div class="divider"><SettingRow label={language.choicesCountLabel} key="choicesCount" settings={settingsHandle} bare={true}>
+{#snippet control()}<SegmentedControl options={CHOICES_OPTIONS} value={String(values.choicesCount) as "2" | "3"} onchange={(value) => save({ choicesCount: value === "2" ? 2 : 3 })} aria-label={language.choicesCountLabel} />{/snippet}
+</SettingRow></div>
+<div class="divider"><SettingRow label={language.cooldownLabel} key="cooldownMs" settings={settingsHandle} bare={true} description={language.cooldownDescription}>
+{#snippet control()}<input id="cooldown-seconds" type="number" min="1" max="30" aria-label={language.cooldownLabel} value={Math.round(values.cooldownMs / 1000)} onchange={(event) => save({ cooldownMs: event.currentTarget.valueAsNumber * 1000 })} />{/snippet}
+</SettingRow></div>
+<div class=""><SettingRow label={language.resetCooldownLabel} key="resetCooldownOnTap" settings={settingsHandle} bare={true} description={language.resetCooldownDescription}>
+{#snippet control()}<button type="button" role="switch" aria-checked={values.resetCooldownOnTap} aria-label={language.resetCooldownLabel} class="toggle" class:enabled={values.resetCooldownOnTap} onclick={() => save({ resetCooldownOnTap: !values.resetCooldownOnTap })}><span></span></button>{/snippet}
+</SettingRow></div>
+<div class=""><SettingRow label={language.maxWrongAttemptsLabel} key="maxWrongAttempts" settings={settingsHandle} bare={true}>
+{#snippet control()}<input id="max-wrong-attempts" type="number" min="0"  aria-label={language.maxWrongAttemptsLabel} value={values.maxWrongAttempts} onchange={(event) => save({ maxWrongAttempts: event.currentTarget.valueAsNumber })} />{/snippet}
+</SettingRow></div>
+<div class=""><SettingRow label={language.inputModeLabel} key="inputMode" settings={settingsHandle} bare={true}>
+{#snippet control()}<select aria-label={language.inputModeLabel} value={values.inputMode} onchange={(event) => save({ inputMode: event.currentTarget.value === "drag" ? "drag" : event.currentTarget.value === "both" ? "both" : "tap" })}><option value="tap">{language.tapOnly}</option><option value="drag">{language.dragOnly}</option><option value="both">{language.bothInputs}</option></select>{/snippet}
+</SettingRow></div>
+<div class=""><SettingRow label={language.voiceLabel} key="voiceEnabled" settings={settingsHandle} bare={true}>
+{#snippet control()}<button type="button" role="switch" aria-checked={values.voiceEnabled} aria-label={language.voiceLabel} class="toggle" class:enabled={values.voiceEnabled} onclick={() => save({ voiceEnabled: !values.voiceEnabled })}><span></span></button>{/snippet}
+</SettingRow></div>
+{#if values.voiceEnabled}<div transition:slide><div class="detailed"><SettingRow label={language.detailedQuestionLabel} key="detailedQuestion" settings={settingsHandle} bare={true} description={language.detailedQuestionDescription}>
+{#snippet control()}<button type="button" role="switch" aria-checked={values.detailedQuestion} aria-label={language.detailedQuestionLabel} class="toggle" class:enabled={values.detailedQuestion} onclick={() => save({ detailedQuestion: !values.detailedQuestion })}><span></span></button>{/snippet}
+</SettingRow></div></div>{/if}
+<div class="booster-divider"><SettingRow label={language.boosterLabel} key="boosterEnabled" settings={settingsHandle} bare={true} description={language.boosterDescription}>
+{#snippet control()}<button type="button" role="switch" aria-checked={values.boosterEnabled} aria-label={language.boosterEnabledLabel} class="toggle" class:enabled={values.boosterEnabled} onclick={() => save({ boosterEnabled: !values.boosterEnabled })}><span></span></button>{/snippet}
+</SettingRow></div>
   </section>
-
-  <!-- === Booster Settings Section === -->
-  <section class="space-y-6 pt-4 border-t-2 border-slate-100">
-    <div class="flex items-center justify-between">
-      <div class="space-y-1">
-        <h2 class="text-xl font-bold text-slate-800">
-          חיזוקים (Gingim Booster)
-        </h2>
-        <div class="text-sm text-slate-500">
-          הפעלת מנגנון חיזוקים לאחר הצלחה
-        </div>
-      </div>
-      <button
-        dir="ltr"
-        class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-        class:bg-blue-600={settings.boosterEnabled}
-        class:bg-slate-200={!settings.boosterEnabled}
-        onclick={() => {
-          settings.boosterEnabled = !settings.boosterEnabled;
-          if (settings.boosterEnabled) boosterService.init();
-        }}
-        aria-label="הפעלת חיזוקים"
-      >
-        <span
-          class="absolute top-1 inline-block h-4 w-4 rounded-full bg-white transition-all duration-200 shadow-sm"
-          class:left-1={!settings.boosterEnabled}
-          class:left-6={settings.boosterEnabled}
-        ></span>
-      </button>
-    </div>
-
-    {#if settings.boosterEnabled}
-      {#if config}
-        <div
-          transition:slide={{ duration: 300, axis: "y" }}
-          class="space-y-4 bg-slate-50 p-4 rounded-xl border border-slate-200"
-        >
-          <!-- Reward Type -->
-          <div class="space-y-2">
-            <label
-              for="reward-type-select"
-              class="block font-medium text-slate-700">סוג פרס</label
-            >
-            <select
-              id="reward-type-select"
-              value={config.rewardType}
-              onchange={(e) => updateRewardType(e.currentTarget.value as any)}
-              class="w-full px-3 py-2 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
-            >
-              <option value="video">וידאו</option>
-              <option value="app">אפליקציה</option>
-              <option value="site">אתר</option>
-            </select>
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <!-- Turns per Reward -->
-            <div class="space-y-2">
-              <label for="turns-input" class="block font-medium text-slate-700"
-                >תורות לחיזוק</label
-              >
-              <input
-                id="turns-input"
-                type="number"
-                min="1"
-                value={config.turnsPerReward}
-                onchange={(e) =>
-                  updateNumberField(
-                    "turnsPerReward",
-                    parseInt(e.currentTarget.value),
-                  )}
-                class="w-full px-3 py-2 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-700 text-center"
-              />
-            </div>
-
-            <!-- Display Duration -->
-            <div class="space-y-2">
-              <label
-                for="duration-input"
-                class="block font-medium text-slate-700">משך (שניות)</label
-              >
-              <input
-                id="duration-input"
-                type="number"
-                min="1"
-                value={Math.floor(config.rewardDisplayDurationMs / 1000)}
-                onchange={(e) =>
-                  updateNumberField(
-                    "rewardDisplayDurationMs",
-                    parseInt(e.currentTarget.value) * 1000,
-                  )}
-                class="w-full px-3 py-2 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-700 text-center"
-              />
-            </div>
-          </div>
-
-          <!-- Specific Type Settings -->
-          <div class="pt-2 border-t border-slate-200 mt-2">
-            {#if config.rewardType === "video"}
-              <div class="space-y-3">
-                <div class="space-y-1">
-                  <label
-                    for="video-source-select"
-                    class="text-sm font-medium text-slate-700"
-                    >מקור הווידאו</label
-                  >
-                  <select
-                    id="video-source-select"
-                    value={config.video.source}
-                    onchange={(e) =>
-                      updateVideoSource(e.currentTarget.value as any)}
-                    class="w-full px-3 py-2 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="local">תיקייה מקומית (Fully Kiosk)</option>
-                    <option value="google-drive">גוגל דרייב</option>
-                  </select>
-                </div>
-
-                {#if config.video.source === "google-drive"}
-                  <div class="space-y-1">
-                    <label
-                      for="gdrive-folder-input"
-                      class="text-sm font-medium text-slate-700"
-                      >קישור לתיקייה</label
-                    >
-                    <input
-                      id="gdrive-folder-input"
-                      type="text"
-                      value={config.video.googleDriveFolderUrl || ""}
-                      onchange={(e) => {
-                        const newConfig = {
-                          ...config!,
-                          video: {
-                            ...config!.video,
-                            googleDriveFolderUrl: e.currentTarget.value,
-                          },
-                        };
-                        updateConfig(newConfig);
-                      }}
-                      placeholder="הדבק קישור לתיקיית דרייב..."
-                      dir="ltr"
-                      class="w-full px-3 py-2 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                {/if}
-              </div>
-            {:else if config.rewardType === "site"}
-              <div class="space-y-2">
-                <label
-                  for="site-url-input"
-                  class="text-sm font-medium text-slate-700">כתובת האתר</label
-                >
-                <input
-                  id="site-url-input"
-                  type="url"
-                  value={config.booster.siteUrl}
-                  onchange={(e) => updateBoosterUrl(e.currentTarget.value)}
-                  placeholder="https://example.com"
-                  dir="ltr"
-                  class="w-full px-3 py-2 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            {:else if config.rewardType === "app"}
-              <div class="space-y-2">
-                <label
-                  for="app-selection"
-                  class="text-sm font-medium text-slate-700"
-                  >בחירת אפליקציה</label
-                >
-                {#if loadingApps}
-                  <div class="text-xs text-slate-500">
-                    טוען רשימת אפליקציות...
-                  </div>
-                {:else if appList.length > 0}
-                  <select
-                    id="app-selection"
-                    value={config.app.packageName}
-                    onchange={(e) => updateAppPackage(e.currentTarget.value)}
-                    class="w-full px-3 py-2 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">בחר אפליקציה...</option>
-                    {#each appList as app}
-                      <option value={app.package}>{app.label}</option>
-                    {/each}
-                  </select>
-                {:else}
-                  <div class="text-xs text-orange-500">
-                    לא נמצאו אפליקציות (האם Fully Kiosk פעיל?)
-                  </div>
-                  <input
-                    id="app-selection"
-                    type="text"
-                    value={config.app.packageName}
-                    onchange={(e) => updateAppPackage(e.currentTarget.value)}
-                    placeholder="שם חבילה (למשל com.example.app)"
-                    dir="ltr"
-                    class="w-full px-3 py-2 text-sm bg-white rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 mt-1"
-                  />
-                {/if}
-              </div>
-            {/if}
-          </div>
-        </div>
-      {:else}
-        <div class="text-center text-slate-400 py-4 animate-pulse">
-          טוען הגדרות...
-        </div>
-      {/if}
-    {/if}
-  </section>
+  <button type="button" class="reset-settings" onclick={() => save(DEFAULT_SETTINGS)}>{language.resetSettings}</button>
+  {#if saveError}<p role="alert">{saveError}</p>{/if}
 </Card>
+
+<style>
+  .game-fields { display: grid; gap: 24px; }
+  h2 { margin: 0; padding-block-end: 8px; border-block-end: 1px solid #e2e8f0; font-size: 20px; font-weight: 700; color: #1e293b; }
+  .number-ranges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .number-range :global(strong) { font-weight: 500; }
+  .number-range :global(input) { width: 100%; }
+  .divider { border-block-start: 1px solid #f1f5f9; padding-block-start: 16px; }
+  .booster-divider { border-block-start: 2px solid #f1f5f9; padding-block-start: 24px; }
+  .detailed { margin-inline-start: 16px; padding-inline-start: 16px; border-inline-start: 2px solid #f1f5f9; }
+  .game-fields :global(.setting-row.bare) { min-height: 0; gap: 16px; }
+  .game-fields :global(strong) { color: #334155; font-size: 16px; line-height: 24px; }
+  .game-fields :global(.copy p) { color: #64748b; }
+  select, input { padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; color: #334155; font: inherit; }
+  select { max-width: 100%; font-weight: 500; }
+  input { width: 80px; text-align: center; }
+  .toggle { position: relative; display: inline-flex; width: 44px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: #e2e8f0; transition: background-color 150ms; cursor: pointer; }
+  .toggle.enabled { background: #2563eb; }
+  .toggle span { position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: white; box-shadow: 0 1px 2px rgb(0 0 0 / 0.05); transition: left 200ms; }
+  .toggle.enabled span { left: 24px; }
+  .reset-settings { margin-block-start: 24px; padding: 8px; border: 1px solid #e2e8f0; border-radius: 8px; color: #334155; background: #f8fafc; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
+  [role="alert"] { color: #b91c1c; }
+  @media (max-width: 620px) {
+    .game-fields :global(.setting-row) { flex-wrap: wrap; }
+  }
+</style>

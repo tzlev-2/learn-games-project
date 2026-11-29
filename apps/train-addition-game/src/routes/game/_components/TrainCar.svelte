@@ -3,6 +3,8 @@
 	משתמש בקבצי SVG חיצוניים עם אנימציות
 -->
 <script lang="ts">
+  import { assets } from "$app/paths";
+  import { language } from "$lib/services/language";
   interface Props {
     /** האם זו קבוצה A או B */
     group: "a" | "b";
@@ -13,7 +15,7 @@
 
   // נתיב לתמונה לפי קבוצה
   const imageSrc = $derived(
-    group === "a" ? "/images/car-green-v2.svg" : "/images/car-blue-v2.svg"
+    group === "a" ? `${assets}/images/car-green-v2.svg` : `${assets}/images/car-blue-v2.svg`
   );
 </script>
 
@@ -24,7 +26,7 @@
 >
   <img
     src={imageSrc}
-    alt="קרון {group === 'a' ? 'ירוק' : 'כחול'}"
+    alt={group === "a" ? language.greenCar : language.blueCar}
     class="h-20 w-28 drop-shadow-md transition-transform hover:scale-105 md:h-32 md:w-40"
   />
 </div>

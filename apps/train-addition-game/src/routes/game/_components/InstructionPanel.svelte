@@ -3,6 +3,8 @@
 	עיצוב "ענן" / טקסט צף לשילוב ברקע
 -->
 <script lang="ts">
+  import { language } from "$lib/services/language";
+  import { PartyPopperIcon } from "learn-booster-kit";
   import { gameState } from "$lib/stores/game-state.svelte";
   import { settings } from "$lib/stores/settings.svelte"; // ייבוא settings
   import { speakBuildA, speakAddB, speakChooseAnswer } from "$lib/utils/tts";
@@ -11,18 +13,18 @@
   const instruction = $derived.by(() => {
     switch (gameState.state) {
       case "BUILD_A":
-        return `שים ${gameState.round.a} קרונות`;
+        return language.buildInstruction(gameState.round.a);
       case "ADD_B":
-        return `הוסף עוד ${gameState.round.b} קרונות`;
+        return language.addInstruction(gameState.round.b);
       case "CHOOSE_ANSWER":
       case "FEEDBACK_WRONG":
-        return "כמה קרונות יש עכשיו?";
+        return language.chooseInstruction;
       case "FEEDBACK_CORRECT":
-        return "נכון! 🎉";
+        return language.correct;
       case "ASSIST_OVERLAY":
-        return "בוא נראה יחד...";
+        return language.assistInstruction;
       default:
-        return "לחץ להתחלה";
+        return language.startInstruction;
     }
   });
 
@@ -81,7 +83,7 @@
         data-testid="instruction-text"
         class="text-lg font-bold text-slate-800 sm:text-xl md:text-2xl xl:text-4xl text-stroke"
       >
-        {instruction}
+        {instruction}{#if gameState.state === "FEEDBACK_CORRECT"} <span class="instruction-glyph"><PartyPopperIcon size="1em" /></span>{/if}
       </p>
 
       <!-- כפתור השמעה -->
@@ -93,7 +95,7 @@
           gameState.state === "CHOOSE_ANSWER"
         )}
         class="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-400 text-white shadow-md transition-all hover:scale-110 hover:bg-amber-300 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
-        aria-label="השמע שוב"
+        aria-label={language.replayLabel}
       >
         <svg class="h-7 w-7" fill="currentColor" viewBox="0 0 24 24">
           <path
@@ -106,6 +108,7 @@
 </div>
 
 <style type="text/postcss">
+  .instruction-glyph { display: inline-block; width: 1em; vertical-align: -0.1em; }
   /* הוספת קונטור עדין לטקסט לקריאות משופרת על רקע השמיים */
   .text-stroke {
     text-shadow:
