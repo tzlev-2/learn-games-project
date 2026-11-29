@@ -16,11 +16,14 @@
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run && npm run test:e2e",
 		"test:e2e": "playwright test",
-		"sync:assets": "bun scripts/sync-assets.js"
+		"sync:assets": "bun scripts/sync-assets.js",
+		"build:lg": "LG_BUILD=1 vite build",
+		"deploy:lg": "bun run build:lg && CLOUDFLARE_ACCOUNT_ID=a2681969546c8fbafdc45737bd367a6f bunx wrangler pages deploy .svelte-kit/cloudflare-lg --project-name lg-wordys --branch main"
 	},
 	"dependencies": {
 		"dotenv": "^17.2.3",
-		"learn-booster-kit": "*"
+		"learn-booster-kit": "*",
+		"arktype": "^2.2.0"
 	},
 	"devDependencies": {
 		"@eslint/compat": "^1.4.0",

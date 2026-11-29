@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { PartyPopperIcon } from 'learn-booster-kit';
+	import { language } from '$lib/services/language';
 	interface Props {
 		show: boolean;
 	}
@@ -11,12 +13,15 @@
 		<div
 			class="bg-green-500 text-white text-6xl font-bold px-12 py-8 rounded-3xl shadow-2xl animate-bounce-in"
 		>
-			כל הכבוד! 🎉
+			<span class="wd-inline-label feedback-content">{language.completionTitle}&nbsp;<span class="wd-ui-icon text-yellow-200"><PartyPopperIcon size="1em" /></span></span>
 		</div>
 	</div>
 {/if}
 
 <style type="text/postcss">
+	.feedback-content {
+		gap: 0;
+	}
 	@keyframes bounce-in {
 		0% {
 			transform: scale(0);

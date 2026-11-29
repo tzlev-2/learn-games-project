@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { LightbulbIcon } from 'learn-booster-kit';
+	import { language } from '$lib/services/language';
 	import { fade } from 'svelte/transition';
 
 	interface Props {
@@ -27,8 +29,8 @@
             group
             focus:outline-none
         "
-		title="רמז"
-		aria-label="קבל רמז"
+		title={language.hintTitle}
+		aria-label={language.hintLabel}
 	>
 		<!-- Visual Container (Design) -->
 		<div
@@ -82,7 +84,7 @@
 					{Math.ceil(cooldownRemaining)}
 				</span>
 			{:else}
-				<span class="text-2xl filter drop-shadow-sm select-none">💡</span>
+				<span class="text-2xl filter drop-shadow-sm select-none"><span class="wd-ui-icon"><LightbulbIcon size="1em" /></span></span>
 			{/if}
 		</div>
 	</button>
