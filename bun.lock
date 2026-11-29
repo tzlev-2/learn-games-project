@@ -53,6 +53,7 @@
       "name": "find-letter-game",
       "version": "0.1.0",
       "dependencies": {
+        "arktype": "^2.2.0",
         "idb-keyval": "^6.2.2",
         "learn-booster-kit": "*",
       },
