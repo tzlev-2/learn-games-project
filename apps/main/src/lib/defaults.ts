@@ -16,7 +16,7 @@ export const AVAILABLE_GAMES: AvailableGame[] = [
 		id: 'wordys',
 		category: 'reading',
 		status: 'available',
-		href: 'https://wordys-game.pages.dev',
+		href: '/games/wordys/',
 		devHref: 'https://dev.wordys-game.pages.dev',
 		appPath: 'apps/wordys-game',
 		icon: 'אב',
