@@ -63,6 +63,9 @@ export { default as BackspaceIcon } from "./ui/primitives/icons/BackspaceIcon.sv
 export { default as XIcon } from "./ui/primitives/icons/XIcon.svelte";
 export { default as PlayIcon } from "./ui/primitives/icons/PlayIcon.svelte";
 
+export { default as TrainIcon } from "./ui/primitives/icons/TrainIcon.svelte";
+export { default as BicepsIcon } from "./ui/primitives/icons/BicepsIcon.svelte";
+
 // === Primitives ===
 export { default as Button } from "./ui/primitives/Button.svelte";
 export { default as IconButton } from "./ui/primitives/IconButton.svelte";
