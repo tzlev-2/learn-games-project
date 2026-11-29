@@ -35,7 +35,7 @@ export const AVAILABLE_GAMES: AvailableGame[] = [
 		id: 'sortCards',
 		category: 'thinking',
 		status: 'available',
-		href: 'https://sort-cards-game.pages.dev',
+		href: '/games/sort-cards/',
 		appPath: 'apps/sort-cards-game',
 		icon: 'מיון',
 		accent: 'emerald'
