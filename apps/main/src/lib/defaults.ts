@@ -83,7 +83,7 @@ export const AVAILABLE_GAMES: AvailableGame[] = [
 		id: 'findLetter',
 		category: 'reading',
 		status: 'available',
-		href: 'https://find-letter-game.pages.dev',
+		href: '/games/find-letter/',
 		devHref: 'https://dev.find-letter-game.pages.dev',
 		appPath: 'apps/find-letter-game',
 		icon: 'בַּ',
