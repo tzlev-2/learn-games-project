@@ -257,7 +257,7 @@
 					value={progressInBatch}
 					max={batchSize}
 					orientation="horizontal"
-					label="עד המחזק"
+					label={language.untilReward}
 				/>
 			</div>
 		{/if}
@@ -279,7 +279,7 @@
 						value={progressInBatch}
 						max={batchSize}
 						orientation="vertical"
-						label="עד המחזק"
+						label={language.untilReward}
 					/>
 				</div>
 			{/if}
@@ -287,7 +287,6 @@
 			{#if currentWord}
 				<div
 					class="
-					{/* הקונטיינר הראשי של האלמנטים */ ''}
 					flex-1 w-full flex flex-col items-center
 					gap-4 transition-all duration-300 h-full
                     justify-center

@@ -78,3 +78,22 @@ body {
 .wd-completion-btn:hover {
 	transform: translateY(-0.25rem);
 }
+
+/* רוחב האימוג'י וקו הטקסט נשמרים בהחלפה לסמלי הקיט. רווח מפורש בתוך המעטפת
+   מונע את חיתוך הרווח שסביב snippet ב-Svelte. */
+.wd-ui-icon {
+	display: inline-flex;
+	width: 1.25em;
+	height: 1em;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	vertical-align: middle;
+}
+.wd-inline-label {
+	display: inline-flex;
+	vertical-align: top;
+	align-items: center;
+	justify-content: center;
+	gap: 0.25em;
+}

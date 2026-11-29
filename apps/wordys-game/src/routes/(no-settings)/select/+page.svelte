@@ -1,26 +1,29 @@
 <script lang="ts">
+	import { language } from '$lib/services/language';
+	import { BookOpenIcon } from 'learn-booster-kit';
+	import { base } from '$app/paths';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
 	import { fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { getShelfImage } from '$lib/utils/image-helpers';
 
 	function selectShelf(shelfId: string) {
-		goto(`/select/${shelfId}`);
+		goto(`${base}/select/${shelfId}`);
 	}
 </script>
 
 <div class="max-w-6xl mx-auto p-6" in:fade>
 	<div class="flex items-center justify-between mb-8">
-		<h1 class="text-3xl font-bold text-slate-800">בחר מדף</h1>
+		<h1 class="text-3xl font-bold text-slate-800">{language.selectShelf}</h1>
 	</div>
 
 	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
 		{#if shelvesStore.shelves.length === 0}
 			<div class="col-span-full text-center py-20 text-slate-500">
-				<p class="text-xl">אין עדיין מדפים. היכנס להגדרות כדי להוסיף.</p>
+				<p class="text-xl">{language.noShelves}</p>
 			</div>
 		{/if}
-		{#each shelvesStore.shelves as shelf}
+		{#each shelvesStore.shelves as shelf (shelf.id)}
 			<button
 				onclick={() => selectShelf(shelf.id)}
 				class="bg-white rounded-3xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all border-b-8 border-slate-100 group text-right overflow-hidden flex flex-col items-stretch h-64"
@@ -37,7 +40,7 @@
 							class="w-full h-full object-cover object-top"
 						/>
 					{:else}
-						<div class="text-4xl opacity-20">📚</div>
+						<div class="text-4xl opacity-20"><span class="wd-ui-icon"><BookOpenIcon size="1em" /></span></div>
 					{/if}
 					<div
 						class="absolute inset-0 bg-black/5 group-hover:bg-transparent transition-colors"
@@ -48,7 +51,7 @@
 					<h2 class="text-2xl font-bold text-slate-800 group-hover:text-orange-600 mb-1">
 						{shelf.name}
 					</h2>
-					<p class="text-slate-500 text-sm">{shelf.boxes.length} קופסאות</p>
+					<p class="text-slate-500 text-sm">{language.boxesCount(shelf.boxes.length)}</p>
 				</div>
 			</button>
 		{/each}

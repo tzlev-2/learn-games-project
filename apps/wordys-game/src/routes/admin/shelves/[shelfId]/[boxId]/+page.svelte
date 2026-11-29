@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { language } from '$lib/services/language';
+	import { PencilIcon, TrashIcon, StarIcon, ArrowRightIcon } from 'learn-booster-kit';
+	import { base } from '$app/paths';
+	import { page } from '$app/state';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
 	import { slide, fade } from 'svelte/transition';
 	import type { PageData } from './$types';
@@ -8,7 +11,7 @@
 	import { cardImageStore } from '$lib/services/card-images.svelte';
 
 	let { data }: { data: PageData } = $props();
-	let { shelfId, boxId } = $derived($page.params);
+	let { shelfId, boxId } = $derived(page.params);
 	let shelf = $derived(shelvesStore.shelves.find((s) => s.id === shelfId));
 	let box = $derived(shelf?.boxes.find((b) => b.id === boxId));
 
@@ -61,7 +64,7 @@
 				await cardImageStore.save(cardId, newCardImageFile);
 			} catch (e) {
 				console.error('Failed to save image to IndexedDB', e);
-				alert('שמירת התמונה נכשלה. ראה Console.');
+				alert(language.imageSaveFailed);
 			}
 		}
 
@@ -92,7 +95,7 @@
 
 	function handleDeleteCard(cardId: string) {
 		if (!shelfId || !boxId) return;
-		if (confirm('האם אתה בטוח שברצונך למחוק כרטיס זה?')) {
+		if (confirm(language.deleteCardConfirm)) {
 			shelvesStore.deleteCard(shelfId, boxId, cardId);
 			if (editingCardId === cardId) resetForm();
 		}
@@ -119,17 +122,17 @@
 	<!-- Header -->
 	<div class="flex items-center gap-4">
 		<a
-			href="/admin/shelves/{shelfId}"
+			href="{base}/admin/shelves/{shelfId}"
 			class="p-2 text-slate-500 hover:text-slate-700 bg-white rounded-lg shadow-sm"
 		>
-			➡️ חזרה
+			<span class="wd-inline-label"><span class="wd-ui-icon"><ArrowRightIcon size="1em" /></span>{language.backLabel}</span>
 		</a>
 		<h2 class="text-2xl font-bold text-slate-700">
 			{#if shelf && box}
-				כרטיסים בקופסה: <span class="text-orange-600">{box.name}</span>
-				<span class="text-sm font-normal text-slate-400">(במדף: {shelf.name})</span>
+				{language.cardsInBox} <span class="text-orange-600">{box.name}</span>
+				<span class="text-sm font-normal text-slate-400">{language.inShelf(shelf.name)}</span>
 			{:else}
-				קופסה לא נמצאת
+				{language.boxMissing}
 			{/if}
 		</h2>
 	</div>
@@ -139,27 +142,27 @@
 		<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
 			<h3 class="text-lg font-semibold text-slate-700">
 				{#if editingCardId}
-					עריכת כרטיס
+					{language.editCard}
 				{:else}
-					הוספת כרטיס חדש
+					{language.addNewCard}
 				{/if}
 			</h3>
 			<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
 				<!-- Word -->
 				<div class="space-y-2">
-					<label for="card-word" class="block text-sm font-medium text-slate-600">מילה</label>
+					<label for="card-word" class="block text-sm font-medium text-slate-600">{language.wordLabel}</label>
 					<input
 						id="card-word"
 						type="text"
 						bind:value={newCardWord}
-						placeholder="למשל: סוס"
+						placeholder={language.wordPlaceholder}
 						class="w-full px-4 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-orange-400 focus:border-orange-400 outline-none"
 					/>
 				</div>
 
 				<!-- Image -->
 				<div class="space-y-2">
-					<label for="card-image" class="block text-sm font-medium text-slate-600">תמונה</label>
+					<label for="card-image" class="block text-sm font-medium text-slate-600">{language.imageLabel}</label>
 					<input
 						id="card-image"
 						type="file"
@@ -173,15 +176,15 @@
 				<!-- Audio -->
 				<div class="space-y-2">
 					<label for="card-audio" class="block text-sm font-medium text-slate-600"
-						>שמע (מתוך static/sounds)</label
+						>{language.audioLabel}</label
 					>
 					<select
 						id="card-audio"
 						bind:value={newCardAudio}
 						class="w-full px-4 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-orange-400 outline-none bg-white"
 					>
-						<option value="">-- ללא שמע --</option>
-						{#each availableSounds as sound}
+						<option value="">{language.noAudio}</option>
+						{#each availableSounds as sound (sound)}
 							<option value={sound}>{sound}</option>
 						{/each}
 					</select>
@@ -199,9 +202,9 @@
 						class:hover:bg-blue-600={editingCardId}
 					>
 						{#if editingCardId}
-							עדכן
+							{language.update}
 						{:else}
-							הוסף
+							{language.add}
 						{/if}
 					</button>
 					{#if editingCardId}
@@ -209,7 +212,7 @@
 							onclick={resetForm}
 							class="px-4 py-2 bg-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-300 transition-all"
 						>
-							ביטול
+							{language.cancel}
 						</button>
 					{/if}
 				</div>
@@ -218,7 +221,7 @@
 			{#if previewUrl}
 				<div transition:slide class="mt-4">
 					<p class="text-sm text-slate-500 mb-2">
-						תצוגה מקדימה{newCardImageFile ? ' (קובץ חדש)' : ' (תמונה קיימת)'}:
+						{language.preview(!!newCardImageFile)}
 					</p>
 					<div class="flex items-center gap-4">
 						<img
@@ -227,7 +230,7 @@
 							class="h-24 w-24 object-cover rounded-xl border-2 border-orange-100 shadow-sm"
 						/>
 						{#if newCardAudio}
-							<audio controls src={`/sounds/${newCardAudio}`} class="h-10"></audio>
+							<audio controls src={`${base}/sounds/${newCardAudio}`} class="h-10"></audio>
 						{/if}
 					</div>
 				</div>
@@ -236,11 +239,11 @@
 
 		<!-- Cards List -->
 		<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-			<h3 class="text-lg font-semibold text-slate-700 mb-6">רשימת כרטיסים ({box.cards.length})</h3>
+			<h3 class="text-lg font-semibold text-slate-700 mb-6">{language.cardList(box.cards.length)}</h3>
 
 			{#if box.cards.length === 0}
 				<div class="text-center py-12 text-slate-400">
-					<p>אין כרטיסים בקופסה זו.</p>
+					<p>{language.emptyBox}</p>
 				</div>
 			{:else}
 				<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -270,29 +273,29 @@
 									class:text-yellow-400={box.coverCardId === card.id}
 									class:text-slate-300={box.coverCardId !== card.id}
 									title={box.coverCardId === card.id
-										? 'תמונת כיסוי לקופסה'
-										: 'הגדר כתמונת כיסוי לקופסה'}
+										? language.boxCover
+										: language.setBoxCover}
 								>
-									⭐
+									<span class="wd-ui-icon"><StarIcon size="1em" /></span>
 								</button>
 								<button
 									onclick={() => startEdit(card)}
 									class="p-2 bg-white/90 text-blue-500 rounded-full shadow-sm hover:bg-blue-50"
-									title="ערוך כרטיס"
+									title={language.editCardLabel}
 								>
-									✎
+									<span class="wd-ui-icon wd-pencil-icon"><PencilIcon size=".84em" /></span>
 								</button>
 								<button
 									onclick={() => handleDeleteCard(card.id)}
 									class="p-2 bg-white/90 text-red-500 rounded-full shadow-sm hover:bg-red-50"
-									title="מחק כרטיס"
+									title={language.deleteCard}
 								>
-									🗑️
+									<span class="wd-ui-icon"><TrashIcon size="1em" /></span>
 								</button>
 							</div>
 
 							{#if box.coverCardId === card.id}
-								<div class="absolute top-2 right-2 text-yellow-400 text-xl drop-shadow-md">⭐</div>
+								<div class="absolute top-2 right-2 text-yellow-400 text-xl drop-shadow-md"><span class="wd-ui-icon"><StarIcon size="1em" /></span></div>
 							{/if}
 						</div>
 					{/each}
@@ -301,3 +304,9 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	.wd-pencil-icon {
+		width: 0.84em;
+	}
+</style>

@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { AdminGate, IconButton, SettingsIcon } from 'learn-booster-kit';
+	import { base } from '$app/paths';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { language } from '$lib/services/language';
 
 	let { children } = $props();
 
 	const goToSettings = () => {
-		goto('/admin/settings');
+		goto(`${base}/settings?returnUrl=${encodeURIComponent(page.url.pathname + page.url.search)}`);
 	};
 </script>
 
