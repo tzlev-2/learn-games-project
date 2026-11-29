@@ -1,31 +1,40 @@
 <script lang="ts">
-	import './app.css';
-	import { onMount } from 'svelte';
-	import { language } from '$lib/services/language';
-	import { settings } from '$lib/stores/settings.svelte';
-	import { boosterService, BoosterContainer } from 'learn-booster-kit';
+  import "./app.css";
+  import { onMount } from "svelte";
+  import { language } from "$lib/services/language";
+  import { settingsSaveStatus } from "$lib/stores/settings.svelte";
+  import { initializeBooster } from "$lib/services/booster-init";
+  import { BoosterContainer } from "learn-booster-kit";
 
-	let { children } = $props();
+  let { children } = $props();
+  let ready = $state(false);
 
-	onMount(() => {
-		// אתחול שירות החיזוקים — טוען config מהשרת ומכין את התשתית
-		if (settings.boosterEnabled) {
-			boosterService.init().catch((err) => console.error('[booster] init failed:', err));
-		}
-	});
+  onMount(() => {
+    let mounted = true;
+    void initializeBooster()
+      .then(() => {
+        if (mounted) ready = true;
+      })
+      .catch((error) => console.error(language.initializationError, error));
+    return () => {
+      mounted = false;
+    };
+  });
 </script>
 
 <svelte:head>
-	<title>{language.pageTitle}</title>
+  <title>{language.pageTitle}</title>
 </svelte:head>
 
 <div
-	class="flex h-screen flex-col overflow-hidden bg-gradient-to-br from-amber-50 via-white to-orange-50"
+  class="flex h-screen flex-col overflow-hidden bg-gradient-to-br from-amber-50 via-white to-orange-50"
+  dir="rtl"
 >
-	{@render children()}
+  {#if settingsSaveStatus.error}<p role="alert">{language.saveError}</p>{/if}
+  {@render children()}
 </div>
 
 <!-- Container לחיזוקים — מציג סרטונים/אנימציות מעל המסך כשצריך -->
 <div class="relative z-[9999] pointer-events-none">
-	<BoosterContainer />
+  {#if ready}<BoosterContainer />{/if}
 </div>
