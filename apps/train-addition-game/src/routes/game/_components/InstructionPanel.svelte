@@ -83,7 +83,7 @@
         data-testid="instruction-text"
         class="text-lg font-bold text-slate-800 sm:text-xl md:text-2xl xl:text-4xl text-stroke"
       >
-        {instruction}{#if gameState.state === "FEEDBACK_CORRECT"} <span class="instruction-glyph"><PartyPopperIcon size="1em" /></span>{/if}
+        {instruction}{#if gameState.state === "FEEDBACK_CORRECT"}&nbsp;<span class="instruction-glyph"><PartyPopperIcon size="1em" /></span>{/if}
       </p>
 
       <!-- כפתור השמעה -->
@@ -108,7 +108,7 @@
 </div>
 
 <style type="text/postcss">
-  .instruction-glyph { display: inline-block; width: 1em; vertical-align: -0.1em; }
+  .instruction-glyph { display: inline-block; width: 1.25em; vertical-align: -0.1em; }
   /* הוספת קונטור עדין לטקסט לקריאות משופרת על רקע השמיים */
   .text-stroke {
     text-shadow:
