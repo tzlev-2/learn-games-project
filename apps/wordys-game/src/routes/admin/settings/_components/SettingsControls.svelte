@@ -5,6 +5,7 @@
 	import { language } from '$lib/services/language';
 	import BoosterSettings from './BoosterSettings.svelte';
 	import ToggleSettings from './ToggleSettings.svelte';
+	import SettingsSwitch from './SettingsSwitch.svelte';
 	const text = language.settings;
 	let message = $state('');
 	let drafts = $state({ hintDuration: '', hintCooldown: '' });
@@ -57,8 +58,7 @@
 		</label>
 		{#if settings.wordDisplayMode === 'hidden'}
 			<label class="setting-row"
-				><strong>{text.hintEnabled}</strong><input
-					type="checkbox"
+				><strong>{text.hintEnabled}</strong><SettingsSwitch
 					checked={settings.hintEnabled}
 					onchange={(event) => setSetting('hintEnabled', event.currentTarget.checked)}
 				/></label
@@ -94,9 +94,8 @@
 				value={settings.cardRepetitions}
 				onchange={(event) => selectSetting('cardRepetitions', event.currentTarget)}
 			>
-				{#each [1, 2, 3, 5, 10] as count (count)}<option value={count}>{count}</option>{/each}<option
-					value={0}>{text.unlimited}</option
-				>
+				{#each [1, 2, 3, 5, 10] as count (count)}<option value={count}>{count}</option
+					>{/each}<option value={0}>{text.unlimited}</option>
 			</select>
 		</label>
 		<label class="setting-row"
@@ -151,7 +150,7 @@
 		color: #64748b;
 		margin-block-start: 0.25rem;
 	}
-	:global(.settings-controls input),
+	:global(.settings-controls input:not([type='checkbox'])),
 	:global(.settings-controls select) {
 		min-block-size: 48px;
 		max-inline-size: 100%;
@@ -165,11 +164,9 @@
 	:global(.settings-controls select) {
 		inline-size: min(100%, 20rem);
 	}
-	:global(.settings-controls input[type='checkbox']) {
-		inline-size: 48px;
-		block-size: 48px;
-		accent-color: #2563eb;
-		flex-shrink: 0;
+	:global(.settings-controls .setting-row:has(.settings-switch)) {
+		min-block-size: 48px;
+		cursor: pointer;
 	}
 	:global(.settings-controls input[aria-invalid='true']) {
 		border: 2px solid #dc2626;

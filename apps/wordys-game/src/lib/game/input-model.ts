@@ -52,7 +52,7 @@ export function evaluateInput(
 }
 
 /** תווי המטרה מתווספים גם למקלדת מלאה, בלי לשנות את מצב המורה. */
-const HEBREW_KEYS = Array.from(language.game.keyboardCharacters);
+const HEBREW_KEYS = language.game.keyboardRows.flatMap((row) => Array.from(row));
 export function keyboardKeys(target: string, mode: 'full' | 'focused'): string[] {
 	const required = Array.from(target);
 	return [...new Set(mode === 'full' ? [...HEBREW_KEYS, ...required] : required)].filter(
