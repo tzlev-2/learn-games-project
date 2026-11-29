@@ -2,6 +2,8 @@
 	Overlay משוב - מציג תשובה נכונה או שגויה עם אנימציות מרשימות
 -->
 <script lang="ts">
+  import { language } from "$lib/services/language";
+  import { StarIcon, SparklesIcon, PartyPopperIcon, CheckIcon, XIcon, BicepsIcon } from "learn-booster-kit";
   import { gameState } from "$lib/stores/game-state.svelte";
 
   const isCorrect = $derived(gameState.state === "FEEDBACK_CORRECT");
@@ -22,34 +24,36 @@
       >
         <!-- כוכבים מסביב -->
         <div class="stars">
-          <span class="star">⭐</span>
-          <span class="star">✨</span>
-          <span class="star">🌟</span>
-          <span class="star">⭐</span>
+          <span class="star"><StarIcon size="1em" /></span>
+          <span class="star"><SparklesIcon size="1em" /></span>
+          <span class="star"><StarIcon size="1em" /></span>
+          <span class="star"><StarIcon size="1em" /></span>
         </div>
 
-        <div class="animate-bounce text-8xl">✓</div>
-        <div class="mt-4 text-4xl font-bold">נכון!</div>
-        <div class="mt-2 text-xl">כל הכבוד! 🎉</div>
+        <div class="animate-bounce text-8xl feedback-mark"><CheckIcon size="1em" /></div>
+        <div class="mt-4 text-4xl font-bold">{language.correct}</div>
+        <div class="mt-2 text-xl">{language.wellDone} <span class="inline-glyph"><PartyPopperIcon size="1em" /></span></div>
       </div>
     {:else if isWrong}
       <!-- משוב שגיאה עם אנימציית רעידה -->
       <div
         class="animate-shake rounded-3xl bg-gradient-to-br from-orange-400 to-orange-600 px-6 py-6 w-[90%] max-w-sm sm:w-auto sm:px-12 sm:py-8 text-center text-white shadow-2xl"
       >
-        <div class="text-7xl">✗</div>
-        <div class="mt-3 text-2xl font-bold">לא נכון</div>
+        <div class="text-7xl feedback-mark"><XIcon size="1em" /></div>
+        <div class="mt-3 text-2xl font-bold">{language.wrong}</div>
         <div class="mt-2 text-lg">
-          היו <span class="font-bold">{gameState.round.a}</span>
-          + הוספת <span class="font-bold">{gameState.round.b}</span>
+          {language.had} <span class="font-bold">{gameState.round.a}</span>
+          + {language.added} <span class="font-bold">{gameState.round.b}</span>
         </div>
-        <div class="mt-2 text-lg font-medium">נסה שוב! 💪</div>
+        <div class="mt-2 text-lg font-medium">{language.tryAgain} <span class="inline-glyph"><BicepsIcon size="1em" /></span></div>
       </div>
     {/if}
   </div>
 {/if}
 
 <style type="text/postcss">
+  .feedback-mark { display: flex; align-items: center; justify-content: center; height: 1em; }
+  .inline-glyph { display: inline-block; width: 1.25em; vertical-align: -0.1em; }
   /* אנימציית הצלחה */
   @keyframes success-pop {
     0% {
@@ -81,6 +85,9 @@
 
   .star {
     position: absolute;
+    display: inline-block;
+    width: 1.25em;
+    height: 1.5em;
     font-size: 2rem;
     animation: star-float 1s ease-out forwards;
   }
