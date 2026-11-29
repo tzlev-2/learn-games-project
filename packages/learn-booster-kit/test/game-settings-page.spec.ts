@@ -167,8 +167,8 @@ describe("GameSettingsPage", () => {
             management.querySelector('input[type="checkbox"]'),
         ).not.toBeNull();
         expect(management.querySelector("button")).toBeNull();
-        expect(document.querySelector("header h1")?.textContent).toContain(
-            settingsText.title,
+        expect(document.querySelector("header h1")?.textContent).toBe(
+            "Settings fixture",
         );
         expect(
             document.querySelector("header")?.classList.contains("card"),
