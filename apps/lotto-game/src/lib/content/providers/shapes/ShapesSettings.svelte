@@ -3,9 +3,10 @@
 	 * הגדרות ספק הצורות שאינן בחירת פריטים — מצב צבעים.
 	 * בחירת הצורות עצמה מוצגת ע"י AxisSelector של הקיט.
 	 */
+	import { RainbowIcon, CircleIcon } from 'learn-booster-kit';
 	import SegmentedControl from '$lib/components/SegmentedControl.svelte';
 	import type { ProviderSettingsProps } from '$lib/content/types';
-	import { language } from '$lib/language';
+	import { language } from '$lib/services/language';
 	import type { ShapesProviderSettings } from './index';
 
 	let { settings, onSettingsUpdate }: ProviderSettingsProps<ShapesProviderSettings> = $props();
@@ -18,8 +19,8 @@
 	<h3 class="title">{t.colorModeTitle}</h3>
 	<SegmentedControl
 		options={[
-			{ id: 'random', label: t.colorModeRandom, icon: '🌈' },
-			{ id: 'uniform', label: t.colorModeUniform, icon: '🔵' }
+			{ id: 'random', label: t.colorModeRandom, icon: RainbowIcon },
+			{ id: 'uniform', label: t.colorModeUniform, icon: CircleIcon }
 		]}
 		value={colorMode}
 		onchange={(id) => onSettingsUpdate({ colorMode: id as ShapesProviderSettings['colorMode'] })}

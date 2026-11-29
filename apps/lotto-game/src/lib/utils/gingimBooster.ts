@@ -1,13 +1,9 @@
 import { boosterService } from 'learn-booster-kit';
+import { initializeBooster } from '$lib/services/booster-init';
 
 export function initBooster() {
 	if (typeof window === 'undefined') return;
-
-	try {
-		boosterService.init().catch((err: any) => console.error('Failed to init booster:', err));
-	} catch (e) {
-		console.error('Error initializing booster service:', e);
-	}
+	return initializeBooster().catch((error) => console.error('Failed to init booster:', error));
 }
 
 export async function triggerReward() {

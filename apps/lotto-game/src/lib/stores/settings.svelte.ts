@@ -1,170 +1,99 @@
-import { browser } from '$app/environment';
-import type { ProviderSelection } from 'learn-booster-kit';
-import { lottoContent } from '$lib/content';
 import {
-	DEFAULT_SETTINGS,
-	LOTTO_SETTINGS_VERSION,
-	loadLottoSettings,
-	type GameMode,
-	type LoopMode,
-	type LottoSettingsData
-} from './settings-schema';
-
-const STORAGE_KEY = 'lotto-game-settings';
+	defineGameSettings,
+	type GameSettingsHandle,
+	type GameSettingsScope,
+	type ProviderSelection
+} from 'learn-booster-kit';
+import { lottoContent } from '$lib/content';
+import { DEFAULT_SETTINGS, settingsDefinition, type LottoSettingsData } from './settings-schema';
 
 export { DEFAULT_SETTINGS };
 export type LottoSettings = LottoSettingsData;
+export const settingsHandle = defineGameSettings(settingsDefinition);
 
-class SettingsStore {
-	gameMode = $state<GameMode>(DEFAULT_SETTINGS.gameMode);
-	pairCount = $state(DEFAULT_SETTINGS.pairCount);
-	contentProviderId = $state(DEFAULT_SETTINGS.contentProviderId);
-	/** providerId → בחירת המורה (ProviderSelection) */
-	contentSelections = $state<Record<string, ProviderSelection>>({});
-	/** providerId → הגדרות שאינן בחירה */
-	contentSettings = $state<Record<string, Record<string, unknown>>>({});
-	loopMode = $state<LoopMode>(DEFAULT_SETTINGS.loopMode);
-	totalRounds = $state(DEFAULT_SETTINGS.totalRounds);
-	boosterEnabled = $state(DEFAULT_SETTINGS.boosterEnabled);
-	autoBooster = $state(DEFAULT_SETTINGS.autoBooster);
-	enableDeselect = $state(DEFAULT_SETTINGS.enableDeselect);
-	hideMatchedCards = $state(DEFAULT_SETTINGS.hideMatchedCards);
-	feedbackDurationSec = $state(DEFAULT_SETTINGS.feedbackDurationSec);
-	autoNextRound = $state(DEFAULT_SETTINGS.autoNextRound);
+/** מתאם ריאקטיבי לקריאת המשחק; המינוי אינו כותב לאחסון. */
+export class SettingsStore {
+	private value = $state.raw<LottoSettingsData>(structuredClone(DEFAULT_SETTINGS));
+	private readonly handle: GameSettingsHandle<LottoSettingsData>;
+	private readonly unsubscribe: () => void;
 
-	constructor() {
-		if (browser) {
-			this.load();
-		}
-
-		$effect.root(() => {
-			$effect(() => {
-				this.toJSON(); // Track dependencies
-				this.save();
-			});
-		});
+	constructor(handle: GameSettingsHandle<LottoSettingsData> = settingsHandle) {
+		this.handle = handle;
+		this.unsubscribe = handle.subscribe((value) => { this.value = value; });
 	}
 
-	/** ה-provider הנוכחי (id לא מוכר → ברירת המחדל של המשחק) */
-	get currentProvider() {
-		return lottoContent.getProvider(this.contentProviderId);
+	get gameMode() { return this.value.gameMode; }
+	set gameMode(value: LottoSettingsData['gameMode']) { this.set({ gameMode: value }, 'general'); }
+	get pairCount() { return this.value.pairCount; }
+	set pairCount(value: LottoSettingsData['pairCount']) { this.set({ pairCount: value }, 'general'); }
+	get contentProviderId() { return this.value.contentProviderId; }
+	set contentProviderId(value: LottoSettingsData['contentProviderId']) { this.set({ contentProviderId: value }, 'general'); }
+	get contentSelections() { return this.value.contentSelections; }
+	set contentSelections(value: LottoSettingsData['contentSelections']) { this.set({ contentSelections: value }, 'general'); }
+	get contentSettings() { return this.value.contentSettings; }
+	set contentSettings(value: LottoSettingsData['contentSettings']) { this.set({ contentSettings: value }, 'general'); }
+	get loopMode() { return this.value.loopMode; }
+	set loopMode(value: LottoSettingsData['loopMode']) { this.set({ loopMode: value }, 'general'); }
+	get totalRounds() { return this.value.totalRounds; }
+	set totalRounds(value: LottoSettingsData['totalRounds']) { this.set({ totalRounds: value }, 'general'); }
+	get boosterEnabled() { return this.value.boosterEnabled; }
+	set boosterEnabled(value: LottoSettingsData['boosterEnabled']) { this.set({ boosterEnabled: value }, 'general'); }
+	get autoBooster() { return this.value.autoBooster; }
+	set autoBooster(value: LottoSettingsData['autoBooster']) { this.set({ autoBooster: value }, 'general'); }
+	get enableDeselect() { return this.value.enableDeselect; }
+	set enableDeselect(value: LottoSettingsData['enableDeselect']) { this.set({ enableDeselect: value }, 'general'); }
+	get hideMatchedCards() { return this.value.hideMatchedCards; }
+	set hideMatchedCards(value: LottoSettingsData['hideMatchedCards']) { this.set({ hideMatchedCards: value }, 'general'); }
+	get feedbackDurationSec() { return this.value.feedbackDurationSec; }
+	set feedbackDurationSec(value: LottoSettingsData['feedbackDurationSec']) { this.set({ feedbackDurationSec: value }, 'general'); }
+	get autoNextRound() { return this.value.autoNextRound; }
+	set autoNextRound(value: LottoSettingsData['autoNextRound']) { this.set({ autoNextRound: value }, 'general'); }
+
+	/** כתיבה מפורשת של שדות בלבד, בתחום המבוקש. */
+	set(patch: Partial<LottoSettingsData>, scope: GameSettingsScope) {
+		return this.handle.set(patch, scope);
 	}
 
-	/**
-	 * שליפת ההגדרות הספציפיות ל-provider הנוכחי (ברירות מחדל + שמורות)
-	 */
+	get currentProvider() { return lottoContent.getProvider(this.contentProviderId); }
+
 	getCurrentProviderSettings<T = unknown>(): T {
 		const provider = this.currentProvider;
-		const defaults = (provider.getDefaultSettings?.() ?? {}) as Record<string, unknown>;
-		return { ...defaults, ...this.contentSettings[provider.id] } as T;
+		return { ...provider.getDefaultSettings?.(), ...this.contentSettings[provider.id] } as T;
 	}
 
-	/**
-	 * שליפת בחירת המורה ל-provider הנוכחי (שמורה, או ברירת המחדל של ה-provider)
-	 */
 	getCurrentSelection(): ProviderSelection {
-		const provider = this.currentProvider;
-		return this.contentSelections[provider.id] ?? provider.getDefaultSelection();
+		return structuredClone(this.contentSelections[this.currentProvider.id] ?? this.currentProvider.getDefaultSelection());
 	}
 
-	/**
-	 * עדכון הגדרות ה-provider הנוכחי (מיזוג)
-	 */
-	updateProviderSettings(partial: Record<string, unknown>) {
-		const providerId = this.currentProvider.id;
-		this.contentSettings = {
-			...this.contentSettings,
-			[providerId]: { ...this.contentSettings[providerId], ...partial }
-		};
+	/** מתודות התאימות שומרות שדה עליון שלם, בלי להעתיק שדות אחרים. */
+	updateProviderSettings(partial: Record<string, unknown>, scope: GameSettingsScope = 'general') {
+		const values = scope === 'general' ? this.handle.getGeneral() : this.handle.get();
+		const id = lottoContent.getProvider(values.contentProviderId).id;
+		return this.set({ contentSettings: {
+			...values.contentSettings,
+			[id]: { ...values.contentSettings[id], ...partial }
+		} }, scope);
 	}
 
-	/**
-	 * עדכון בחירת המורה ל-provider הנוכחי
-	 */
-	updateSelection(selection: ProviderSelection) {
-		this.contentSelections = { ...this.contentSelections, [this.currentProvider.id]: selection };
+	updateSelection(selection: ProviderSelection, scope: GameSettingsScope = 'general') {
+		const values = scope === 'general' ? this.handle.getGeneral() : this.handle.get();
+		const id = lottoContent.getProvider(values.contentProviderId).id;
+		return this.set({ contentSelections: { ...values.contentSelections, [id]: selection } }, scope);
 	}
 
-	/**
-	 * החלפת provider — הבחירה וההגדרות של כל provider נשמרות בנפרד
-	 */
-	setProvider(providerId: string) {
-		this.contentProviderId = lottoContent.resolveProviderId(providerId);
+	setProvider(providerId: string, scope: GameSettingsScope = 'general') {
+		return this.set({ contentProviderId: lottoContent.resolveProviderId(providerId) }, scope);
 	}
 
-	private load() {
-		const saved = localStorage.getItem(STORAGE_KEY);
-		if (!saved) return;
+	/** צילום נתונים נקי ממתודות ומפרוקסי, מתאים לשכפול ולאחסון. */
+	toJSON(): LottoSettingsData { return structuredClone(this.value); }
 
-		let raw: unknown;
-		try {
-			raw = JSON.parse(saved);
-		} catch (e) {
-			console.error('Failed to parse settings', e);
-			return;
-		}
-
-		const result = loadLottoSettings(raw);
-		if (result.isErr()) {
-			console.error('Invalid lotto settings, using defaults:', result.error.summary);
-			return;
-		}
-		const { settings: data, invalidFields } = result.value;
-		if (invalidFields.length > 0) {
-			console.warn('Invalid lotto settings fields replaced with defaults:', invalidFields);
-		}
-		this.apply(data);
+	reset(scope: GameSettingsScope = 'general') {
+		const values = scope === 'general' ? this.handle.getGeneral() : this.handle.get();
+		return this.set({ ...DEFAULT_SETTINGS, contentProviderId: values.contentProviderId }, scope);
 	}
 
-	private apply(data: LottoSettingsData) {
-		this.gameMode = data.gameMode;
-		this.pairCount = data.pairCount;
-		this.contentProviderId = lottoContent.resolveProviderId(data.contentProviderId);
-		this.contentSelections = data.contentSelections;
-		this.contentSettings = data.contentSettings;
-		this.loopMode = data.loopMode;
-		this.totalRounds = data.totalRounds;
-		this.boosterEnabled = data.boosterEnabled;
-		this.autoBooster = data.autoBooster;
-		this.enableDeselect = data.enableDeselect;
-		this.hideMatchedCards = data.hideMatchedCards;
-		this.feedbackDurationSec = data.feedbackDurationSec;
-		this.autoNextRound = data.autoNextRound;
-	}
-
-	private save() {
-		if (!browser) return;
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(this.toJSON()));
-	}
-
-	toJSON(): LottoSettingsData {
-		return {
-			schemaVersion: LOTTO_SETTINGS_VERSION,
-			gameMode: this.gameMode,
-			pairCount: this.pairCount,
-			contentProviderId: this.contentProviderId,
-			contentSelections: this.contentSelections,
-			contentSettings: this.contentSettings,
-			loopMode: this.loopMode,
-			totalRounds: this.totalRounds,
-			boosterEnabled: this.boosterEnabled,
-			autoBooster: this.autoBooster,
-			enableDeselect: this.enableDeselect,
-			hideMatchedCards: this.hideMatchedCards,
-			feedbackDurationSec: this.feedbackDurationSec,
-			autoNextRound: this.autoNextRound
-		};
-	}
-
-	reset() {
-		// כמו קודם: ה-provider הנוכחי נשמר, הבחירה וההגדרות שלו חוזרות לברירת מחדל
-		this.apply({
-			...DEFAULT_SETTINGS,
-			contentProviderId: this.contentProviderId,
-			contentSelections: {},
-			contentSettings: {}
-		});
-	}
+	destroy() { this.unsubscribe(); }
 }
 
 export const settings = new SettingsStore();
