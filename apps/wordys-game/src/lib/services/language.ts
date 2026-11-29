@@ -31,7 +31,7 @@ export const language = {
 		typeWord: 'הקלד את המילה...',
 		inputLabel: 'הקלדת המילה',
 		keyboard: 'מקלדת מסך',
-		keyboardCharacters: "פםןוטארק'ףךלחיעכגדשץתצמנהבסז,.",
+		keyboardRows: ["פםןוטארק'", ',ףךלחיעכגדש', '.ץתצמנהבסז'],
 		delete: 'מחק',
 		space: 'רווח',
 		hint: 'רמז',

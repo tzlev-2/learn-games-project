@@ -10,81 +10,164 @@
 		disabled: boolean;
 	}
 	let { onKeyPress, onDelete, targetWord, mode, disabled }: Props = $props();
+	const rows = language.game.keyboardRows.map((row) => Array.from(row));
+	const baseKeys = rows.flat();
 	let keys = $derived(keyboardKeys(targetWord, mode));
+	let extraKeys = $derived(keys.filter((key) => !baseKeys.includes(key)));
 </script>
 
 <div class="keyboard" role="group" aria-label={language.game.keyboard} dir="rtl">
-	<div class="keys">
-		{#each keys as key (key)}
-			<button class="key-char" {disabled} aria-label={key} onclick={() => onKeyPress(key)}
-				>{key}</button
-			>
-		{/each}
+	{#each rows as row, index (index)}
+		<div class="keyboard-row">
+			{#if index === 0}
+				<div class="key-wrapper delete-wrapper">
+					<button class="key-delete" {disabled} onclick={onDelete} aria-label={language.game.delete}
+						><img src={backspace} alt="" /></button
+					>
+				</div>
+			{/if}
+			{#each row as key (key)}
+				{@const visible = keys.includes(key)}
+				<div class="key-wrapper">
+					<button
+						class="key-char"
+						class:is-hidden={!visible}
+						disabled={disabled || !visible}
+						aria-hidden={!visible}
+						aria-label={key}
+						onclick={() => onKeyPress(key)}>{key}</button
+					>
+				</div>
+			{/each}
+		</div>
+	{/each}
+	<div class="keyboard-row">
+		<div class="key-wrapper spacer" aria-hidden="true"></div>
+		<div class="key-wrapper space-wrapper">
+			<button
+				class="key-space"
+				{disabled}
+				onclick={() => onKeyPress(' ')}
+				aria-label={language.game.space}
+			></button>
+		</div>
+		<div class="key-wrapper spacer" aria-hidden="true"></div>
 	</div>
-	<div class="actions">
-		<button
-			class="key-space"
-			{disabled}
-			onclick={() => onKeyPress(' ')}
-			aria-label={language.game.space}>{language.game.space}</button
-		>
-		<button class="key-delete" {disabled} onclick={onDelete} aria-label={language.game.delete}
-			><img src={backspace} alt="" /></button
-		>
-	</div>
+	{#if extraKeys.length}
+		<div class="keyboard-row extra-keys">
+			{#each extraKeys as key (key)}
+				<div class="key-wrapper">
+					<button class="key-char" {disabled} aria-label={key} onclick={() => onKeyPress(key)}
+						>{key}</button
+					>
+				</div>
+			{/each}
+		</div>
+	{/if}
 </div>
 
 <style>
 	.keyboard {
 		inline-size: 100%;
-		padding: 0.75rem;
-		background: #e2e8f0;
-		border-block-start: 1px solid #cbd5e1;
-	}
-	.keys {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+		padding: 0.75rem 0.5rem;
+		display: flex;
+		flex-direction: column;
 		gap: 8px;
-		max-inline-size: 70rem;
-		margin-inline: auto;
+		background: #e2e8f0;
+		box-shadow: 0 -4px 6px -1px #0000001a;
+		user-select: none;
+	}
+	.keyboard-row {
+		display: flex;
+		justify-content: center;
+		gap: clamp(2px, 0.44vw, 6px);
+		inline-size: 100%;
+	}
+	.key-wrapper {
+		position: relative;
+		flex: 0 0 8%;
+		max-inline-size: 80px;
+		block-size: 48px;
+		container-type: size;
+	}
+	.delete-wrapper {
+		max-inline-size: none;
+	}
+	.space-wrapper {
+		flex-basis: 40%;
+		max-inline-size: 20rem;
 	}
 	button {
-		min-inline-size: 70px;
-		min-block-size: 70px;
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		inline-size: 100%;
+		block-size: 100%;
+		padding: 0;
 		border: 1px solid #cbd5e1;
 		border-block-end-width: 4px;
+		border-block-end-color: #94a3b8;
 		border-radius: 0.5rem;
 		background: white;
 		color: #1e293b;
+		box-shadow: 0 1px 2px #0000000d;
 		touch-action: manipulation;
 	}
 	.key-char {
-		font-size: 2rem;
-		font-weight: 600;
+		font-size: min(100cqw, 70cqh);
+		font-weight: 500;
+		line-height: 1;
+	}
+	button:hover:enabled {
+		background: #f8fafc;
 	}
 	button:active:enabled {
 		background: #f1f5f9;
 		border-block-end-width: 1px;
+		transform: translateY(3px);
 	}
-	button:disabled {
+	button:focus-visible {
+		outline: 3px solid #2563eb;
+		outline-offset: 2px;
+	}
+	button:disabled:not(.is-hidden) {
 		opacity: 0.5;
 	}
-	.actions {
-		display: flex;
-		justify-content: center;
-		gap: 8px;
-		margin-block-start: 8px;
+	.is-hidden {
+		background: #f8fafc;
+		color: transparent;
+		cursor: default;
 	}
-	.key-space {
-		inline-size: min(24rem, 65%);
-		font-size: 1.25rem;
+	.spacer {
+		border: 1px solid #cbd5e1;
+		border-block-end: 4px solid #94a3b8;
+		border-radius: 0.5rem;
+		background: white;
+		box-shadow: 0 1px 2px #0000000d;
 	}
 	.key-delete {
-		display: grid;
-		place-items: center;
+		border-color: #94a3b8;
+		border-block-end-color: #64748b;
+		background: #e2e8f0;
 	}
 	.key-delete img {
-		inline-size: 2rem;
-		block-size: 2rem;
+		inline-size: min(70%, 1.5rem);
+		block-size: min(70%, 1.5rem);
+	}
+	.extra-keys {
+		flex-wrap: wrap;
+		row-gap: 8px;
+	}
+	@media (min-width: 640px) {
+		.key-wrapper {
+			block-size: 56px;
+		}
+	}
+	@media (min-width: 768px) {
+		.key-wrapper {
+			block-size: 64px;
+		}
 	}
 </style>

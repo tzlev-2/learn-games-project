@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { settings } from '$lib/stores/settings.svelte';
 	import { language } from '$lib/services/language';
+	import SettingsSwitch from './SettingsSwitch.svelte';
 	const text = language.settings;
 	let message = $state('');
 	const toggles: {
@@ -31,8 +32,7 @@
 {#each toggles as toggle (toggle.key)}
 	<label class="setting-row">
 		<span><strong>{toggle.label}</strong><small>{toggle.description}</small></span>
-		<input
-			type="checkbox"
+		<SettingsSwitch
 			checked={settings.snapshot[toggle.key]}
 			aria-label={toggle.label}
 			onchange={(event) => {
