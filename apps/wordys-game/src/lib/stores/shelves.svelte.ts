@@ -1,177 +1,88 @@
 import { browser } from '$app/environment';
-import type { Shelf, Box, Card } from '$lib/types';
+import { err, type Result } from 'learn-booster-kit';
 import { defaultShelves } from '$lib/data/words';
-import { cardImageStore } from '$lib/services/card-images.svelte';
+import {
+	applyContentChange,
+	cloneShelves,
+	type ContentChange,
+	type Shelf
+} from '$lib/content/content-model';
+import {
+	createContentPersistence,
+	type ContentSnapshot,
+	type PersistenceError
+} from '$lib/content/persistence';
+
+const colors = [
+	'#FCA5A5',
+	'#FDBA74',
+	'#FDE047',
+	'#86EFAC',
+	'#93C5FD',
+	'#C4B5FD',
+	'#F9A8D4',
+	'#E2E8F0'
+];
 
 class ShelvesStore {
-	shelves = $state<Shelf[]>([]);
-
+	shelves = $state<Shelf[]>(cloneShelves(defaultShelves));
+	revision = $state(0);
+	error = $state<PersistenceError | null>(null);
+	private persistence = createContentPersistence(() => localStorage, defaultShelves);
 	constructor() {
-		if (browser) {
-			this.load();
-		} else {
-			// Server side initial state (empty or default)
-			this.shelves = this.getDefaultShelves();
-		}
+		if (browser) this.load();
 	}
-
-	private getDefaultShelves(): Shelf[] {
-		return defaultShelves;
+	private publish(snapshot: ContentSnapshot) {
+		this.shelves = snapshot.shelves;
+		this.revision = snapshot.revision;
+		this.error = null;
 	}
-
-	private load() {
-		const storedShelves = localStorage.getItem('wordys_shelves');
-
-		if (storedShelves) {
-			try {
-				this.shelves = JSON.parse(storedShelves);
-			} catch (e) {
-				console.error('Failed to parse shelves', e);
-				this.shelves = this.getDefaultShelves();
-			}
-		} else {
-			this.shelves = this.getDefaultShelves();
-			this.save();
-		}
+	/** קורא שוב בלי לדרוס raw פגום או עתידי. */
+	load() {
+		const result = this.persistence.load();
+		if (result.isOk()) this.publish(result.value);
+		else this.error = result.error;
+		return result;
 	}
-
-	save() {
-		if (browser) {
-			localStorage.setItem('wordys_shelves', JSON.stringify(this.shelves));
-		}
+	snapshot() {
+		return this.persistence.snapshot();
 	}
-
-	// --- Shelf Actions ---
+	check(expected: ContentSnapshot) {
+		return this.persistence.check(expected);
+	}
+	/** מפרסם רק תמונת מצב שנכתבה בהצלחה. */
+	commit(shelves: readonly Shelf[], expected: ContentSnapshot) {
+		const result = this.persistence.commit(shelves, expected);
+		if (result.isOk()) this.publish(result.value);
+		return result;
+	}
+	private change(change: ContentChange): Result<ContentSnapshot, PersistenceError> {
+		const snapshot = this.snapshot();
+		const candidate = applyContentChange(snapshot.shelves, change);
+		if (candidate.isErr()) return err(candidate.error);
+		return this.commit(candidate.value.shelves, snapshot);
+	}
 	addShelf(name: string) {
-		this.shelves.push({
-			id: crypto.randomUUID(),
-			name,
-			boxes: [],
-			color: this.getRandomColor()
+		return this.change({
+			kind: 'add-shelf',
+			shelf: { id: crypto.randomUUID(), name, boxes: [], color: this.randomColor() }
 		});
-		this.save();
 	}
-
-	updateShelf(id: string, name: string, color?: string, coverBoxId?: string) {
-		const shelf = this.shelves.find((s) => s.id === id);
-		if (shelf) {
-			shelf.name = name;
-			if (color) shelf.color = color;
-			if (coverBoxId !== undefined) shelf.coverBoxId = coverBoxId;
-			this.save();
-		}
+	updateShelf(shelfId: string, name: string, color?: string, coverBoxId?: string) {
+		return this.change({ kind: 'update-shelf', shelfId, name, color, coverBoxId });
 	}
-
-	deleteShelf(id: string) {
-		const shelf = this.shelves.find((s) => s.id === id);
-		// ניקוי תמונות מותאמות מ-IDB עבור כל הכרטיסים בכל הקופסאות במדף
-		if (shelf) {
-			for (const box of shelf.boxes) {
-				for (const card of box.cards) {
-					cardImageStore.remove(card.id).catch((e) => console.error(e));
-				}
-			}
-		}
-		this.shelves = this.shelves.filter((s) => s.id !== id);
-		this.save();
-	}
-
-	// --- Box Actions ---
 	addBox(shelfId: string, name: string) {
-		const shelf = this.shelves.find((s) => s.id === shelfId);
-		if (shelf) {
-			shelf.boxes.push({
-				id: crypto.randomUUID(),
-				name,
-				cards: [],
-				color: this.getRandomColor()
-			});
-			this.save();
-		}
+		return this.change({
+			kind: 'add-box',
+			shelfId,
+			box: { id: crypto.randomUUID(), name, cards: [], color: this.randomColor() }
+		});
 	}
-
 	updateBox(shelfId: string, boxId: string, name: string, color?: string, coverCardId?: string) {
-		const shelf = this.shelves.find((s) => s.id === shelfId);
-		if (shelf) {
-			const box = shelf.boxes.find((b) => b.id === boxId);
-			if (box) {
-				box.name = name;
-				if (color) box.color = color;
-				if (coverCardId !== undefined) box.coverCardId = coverCardId;
-				this.save();
-			}
-		}
+		return this.change({ kind: 'update-box', shelfId, boxId, name, color, coverCardId });
 	}
-
-	deleteBox(shelfId: string, boxId: string) {
-		const shelf = this.shelves.find((s) => s.id === shelfId);
-		if (shelf) {
-			const box = shelf.boxes.find((b) => b.id === boxId);
-			// ניקוי תמונות מותאמות מ-IDB עבור כל הכרטיסים בקופסה
-			if (box) {
-				for (const card of box.cards) {
-					cardImageStore.remove(card.id).catch((e) => console.error(e));
-				}
-			}
-			shelf.boxes = shelf.boxes.filter((b) => b.id !== boxId);
-			this.save();
-		}
-	}
-
-	// --- Card Actions ---
-	/** מוסיף כרטיס חדש ומחזיר את ה-id שנוצר (או מחרוזת ריקה אם נכשל). */
-	addCard(shelfId: string, boxId: string, cardData: { word: string }): string {
-		const shelf = this.shelves.find((s) => s.id === shelfId);
-		if (!shelf) return '';
-		const box = shelf.boxes.find((b) => b.id === boxId);
-		if (!box) return '';
-
-		const id = crypto.randomUUID();
-		box.cards.push({ id, ...cardData });
-		this.save();
-		return id;
-	}
-
-	updateCard(shelfId: string, boxId: string, cardId: string, data: { word: string }) {
-		const shelf = this.shelves.find((s) => s.id === shelfId);
-		if (shelf) {
-			const box = shelf.boxes.find((b) => b.id === boxId);
-			if (box) {
-				const card = box.cards.find((c) => c.id === cardId);
-				if (card) {
-					card.word = data.word;
-					this.save();
-				}
-			}
-		}
-	}
-
-	deleteCard(shelfId: string, boxId: string, cardId: string) {
-		const shelf = this.shelves.find((s) => s.id === shelfId);
-		if (shelf) {
-			const box = shelf.boxes.find((b) => b.id === boxId);
-			if (box) {
-				box.cards = box.cards.filter((c) => c.id !== cardId);
-				this.save();
-				// ניקוי התמונה המותאמת מ-IDB (אם קיימת)
-				cardImageStore.remove(cardId).catch((e) => console.error(e));
-			}
-		}
-	}
-
-	private getRandomColor(): string {
-		const colors = [
-			'#FCA5A5', // Red
-			'#FDBA74', // Orange
-			'#FDE047', // Yellow
-			'#86EFAC', // Green
-			'#93C5FD', // Blue
-			'#C4B5FD', // Purple
-			'#F9A8D4', // Pink
-			'#E2E8F0' // Slate
-		];
+	private randomColor() {
 		return colors[Math.floor(Math.random() * colors.length)];
 	}
 }
-
 export const shelvesStore = new ShelvesStore();

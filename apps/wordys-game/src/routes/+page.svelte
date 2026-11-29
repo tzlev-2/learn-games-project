@@ -1,21 +1,19 @@
 <script lang="ts">
-	import { fly } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { StartScreen } from 'learn-booster-kit';
 	import { language } from '$lib/services/language';
 
+	let navigationError = $state(false);
 	function startApp() {
-		goto('/select');
+		void goto('/select').catch(() => {
+			navigationError = true;
+		});
 	}
 </script>
 
-<div
-	class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-linear-to-br from-orange-400 to-yellow-300 p-6 text-center"
->
-	<div
-		class="max-w-2xl w-full bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl p-8 md:p-12"
-		in:fly={{ y: 50, duration: 800, delay: 200 }}
-	>
+<div class="splash bg-linear-to-br from-orange-400 to-yellow-300 text-center">
+	<div class="splash-card bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl">
+		{#if navigationError}<p role="alert">{language.game.navigationFailed}</p>{/if}
 		<!-- הכותרת (כתום, 900, ~96px) מגיעה מה-tokens של theme wordys -->
 		<StartScreen
 			title={language.gameTitle}
@@ -37,6 +35,27 @@
 </div>
 
 <style>
+	.splash {
+		min-block-size: 100svh;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: clamp(1rem, 3vw, 2rem);
+	}
+	.splash-card {
+		inline-size: 100%;
+		max-inline-size: 42rem;
+		min-inline-size: 0;
+		padding: clamp(1rem, 4vw, 3rem);
+	}
+	:global(.wd-splash) {
+		--theme-font-size-display: clamp(2.75rem, 12vw, 6rem);
+		max-inline-size: 100%;
+	}
+	:global(.wd-splash h1) {
+		overflow-wrap: anywhere;
+	}
+
 	/* הריווח של הכרטיס המקורי: mb-4 / mb-8 / mb-10 במקום gap-8 + px-6 של StartScreen */
 	:global(.wd-splash) {
 		padding-inline: 0;

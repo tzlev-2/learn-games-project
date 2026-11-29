@@ -1,60 +1,106 @@
 <script lang="ts">
-	import { page } from '$app/stores';
-	import { fade } from 'svelte/transition';
-
+	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
+	import { language } from '$lib/services/language';
+	import { useSession } from '$lib/game/session-context';
+	import { adminLink, parseReturnTarget } from '$lib/navigation/return-target';
+	import { useNavigation } from '$lib/navigation/navigation-context';
 	let { children } = $props();
-
-	let activeTab = $derived(
-		$page.url.pathname.includes('/admin/settings')
-			? 'settings'
-			: $page.url.pathname.includes('/admin/shelves')
-				? 'shelves'
-				: 'words'
+	const session = useSession();
+	const navigation = useNavigation();
+	let navigationError = $state(false);
+	let returnResult = $derived(
+		parseReturnTarget(
+			page.url.searchParams.get('returnUrl') ?? session.lastReturnTarget,
+			page.url.origin
+		)
 	);
+	let returnTarget = $derived(returnResult.isOk() ? returnResult.value : '/select');
+	let activeTab = $derived(
+		page.url.pathname.startsWith('/admin/settings') ? 'settings' : 'shelves'
+	);
+	afterNavigate(() => {
+		session.rememberReturn(returnTarget);
+		session.pause();
+	});
+	function returnToGame(event: MouseEvent) {
+		if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+			return;
+		event.preventDefault();
+		void navigation.go(returnTarget).then((result) => {
+			navigationError = result.isErr() && result.error.kind === 'failed';
+		});
+	}
 </script>
 
-<div class="min-h-screen bg-slate-50 p-8 font-sans" dir="rtl">
-	<div class="max-w-4xl mx-auto space-y-8">
-		<!-- Header -->
-		<div class="flex items-center justify-between">
-			<h1 class="text-3xl font-bold text-slate-800">ממשק ניהול</h1>
-			<a
-				href={$page.url.searchParams.get('returnUrl') || '/'}
-				class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 transition-colors"
+<div class="admin-shell" dir="rtl">
+	<div class="admin-content">
+		<header>
+			<h1>{language.admin.title}</h1>
+			<a class="admin-return" href={returnTarget} onclick={returnToGame}
+				>{language.admin.returnGame}</a
 			>
-				חזרה למשחק
-			</a>
-		</div>
-
-		<!-- Tabs -->
-		<div class="flex space-x-4 space-x-reverse border-b border-slate-200">
+		</header>
+		{#if returnResult.isErr()}<p role="alert">{language.game.returnInvalid}</p>{/if}
+		{#if navigationError}<p role="alert">{language.game.navigationFailed}</p>{/if}
+		<nav aria-label={language.admin.title}>
 			<a
-				href="/admin/shelves{$page.url.search.includes('returnUrl') ? $page.url.search : ''}"
-				class="px-4 py-2 font-medium transition-colors border-b-2"
-				class:text-orange-600={activeTab === 'shelves'}
-				class:border-orange-600={activeTab === 'shelves'}
-				class:text-slate-500={activeTab !== 'shelves'}
-				class:border-transparent={activeTab !== 'shelves'}
-				class:hover:text-slate-700={activeTab !== 'shelves'}
+				href={adminLink('/admin/shelves', returnTarget)}
+				aria-current={activeTab === 'shelves' ? 'page' : undefined}>{language.admin.shelves}</a
 			>
-				ניהול מדפים
-			</a>
 			<a
-				href="/admin/settings{$page.url.search.includes('returnUrl') ? $page.url.search : ''}"
-				class="px-4 py-2 font-medium transition-colors border-b-2"
-				class:text-orange-600={activeTab === 'settings'}
-				class:border-orange-600={activeTab === 'settings'}
-				class:text-slate-500={activeTab !== 'settings'}
-				class:border-transparent={activeTab !== 'settings'}
-				class:hover:text-slate-700={activeTab !== 'settings'}
+				href={adminLink('/admin/settings', returnTarget)}
+				aria-current={activeTab === 'settings' ? 'page' : undefined}>{language.admin.settings}</a
 			>
-				הגדרות משחק
-			</a>
-		</div>
-
-		<!-- Content -->
-		<div in:fade={{ duration: 200 }}>
-			{@render children()}
-		</div>
+		</nav>
+		{@render children()}
 	</div>
 </div>
+
+<style>
+	.admin-shell {
+		min-block-size: 100svh;
+		padding: clamp(1rem, 3vw, 2rem);
+		background: #f8fafc;
+	}
+	.admin-content {
+		max-inline-size: 56rem;
+		margin-inline: auto;
+		min-inline-size: 0;
+	}
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-block-end: 1.5rem;
+	}
+	h1 {
+		font-size: clamp(1.5rem, 4vw, 1.875rem);
+		font-weight: 700;
+		color: #1e293b;
+	}
+	a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: 48px;
+		padding: 0.75rem;
+		border-radius: 0.5rem;
+	}
+	.admin-return {
+		background: #e2e8f0;
+		color: #334155;
+	}
+	nav {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		border-block-end: 1px solid #e2e8f0;
+		margin-block-end: 1.5rem;
+	}
+	nav a[aria-current='page'] {
+		color: #ea580c;
+		border-block-end: 2px solid #ea580c;
+	}
+</style>

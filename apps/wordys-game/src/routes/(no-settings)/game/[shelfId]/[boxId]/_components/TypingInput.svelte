@@ -1,111 +1,96 @@
 <script lang="ts">
-	import { playError, playSuccess, speakLetter } from '$lib/utils/sound';
-	import { settings } from '$lib/stores/settings.svelte';
-
+	import { language } from '$lib/services/language';
 	interface Props {
-		targetWord: string;
-		onSuccess: () => void;
-		value?: string;
+		value: string;
+		disabled: boolean;
+		error: boolean;
+		virtual: boolean;
+		onEdit: (value: string, source: 'physical' | 'composition', letter?: string) => string;
 	}
-
-	let { targetWord, onSuccess, value = $bindable('') }: Props = $props();
-	let isError = $state(false);
-	let shakeTrigger = $state(0);
-	let inputRef: HTMLInputElement | undefined = $state();
-
-	$effect(() => {
-		inputRef?.focus();
-	});
-
-	let previousValue = '';
-
-	function handleInput(e: Event) {
-		const input = e.target as HTMLInputElement;
-		value = input.value;
+	let { value, disabled, error, virtual, onEdit }: Props = $props();
+	let composing = $state(false);
+	let compositionValue = $state('');
+	function focusInput(element: HTMLInputElement) {
+		if (!disabled) element.focus({ preventScroll: true });
 	}
-
-	/** מצב מתחילים: חסימת תווים שגויים ממקלדת פיזית */
-	function handleBeforeInput(e: InputEvent) {
-		if (!settings.beginnerMode) return;
-		if (e.inputType === 'deleteContentBackward' || e.inputType === 'deleteContentForward') return;
-		const newChar = e.data;
-		if (!newChar) return;
-		const nextExpected = targetWord[value.length];
-		if (newChar !== nextExpected) {
-			e.preventDefault();
-			playError();
-		}
+	function commit(element: HTMLInputElement, source: 'physical' | 'composition', letter?: string) {
+		const accepted = onEdit(element.value, source, letter);
+		// הדפדפן עלול לא לרנדר ערך שנדחה כי ה-prop נשאר זהה.
+		element.value = accepted;
 	}
-
-	/** הקראת אות ממקלדת פיזית — מושהית כדי לתת לצליל הצלחה/שגיאה לעבור קודם */
-	function handleKeydown(e: KeyboardEvent) {
-		if (settings.speakLetters && e.key.length === 1) {
-			setTimeout(() => speakLetter(e.key), 500);
-		}
-	}
-
-	$effect(() => {
-		if (value === previousValue) return;
-
-		const isDeletion = value.length < previousValue.length;
-		previousValue = value;
-
-		if (targetWord.startsWith(value)) {
-			isError = false;
-
-			// מצב מתחילים: צליל הצלחה על כל אות נכונה (לא על סיום מילה)
-			if (settings.beginnerMode && !isDeletion && value.length > 0 && value !== targetWord) {
-				playSuccess();
-			}
-
-			if (value === targetWord && value.length > 0) {
-				onSuccess();
-			}
-		} else {
-			if (settings.errorFeedback && !isDeletion && value.length > 0) {
-				playError();
-			}
-			isError = true;
-			shakeTrigger++;
-		}
-	});
 </script>
 
-<div class="flex justify-center p-4">
-	{#key shakeTrigger}
-		<input
-			bind:this={inputRef}
-			type="text"
-			inputmode={settings.virtualKeyboardMode !== 'none' ? 'none' : 'text'}
-			class="w-full text-center text-4xl p-4 rounded-xl border-4 outline-none transition-all duration-200
-            {isError
-				? 'border-red-500 bg-red-50 animate-shake'
-				: 'border-blue-400 focus:border-blue-600 bg-white'}"
-			placeholder="הקלד את המילה..."
-			{value}
-			oninput={handleInput}
-			onbeforeinput={handleBeforeInput}
-			onkeydown={handleKeydown}
-			dir="rtl"
-			style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;"
-		/>
-	{/key}
-</div>
-
-<style type="text/postcss">
-	@keyframes shake {
-		0%,
-		100% {
-			transform: translateX(0);
+<input
+	{@attach focusInput}
+	type="text"
+	inputmode={virtual ? 'none' : 'text'}
+	autocomplete="off"
+	autocapitalize="off"
+	spellcheck={false}
+	value={composing ? compositionValue : value}
+	{disabled}
+	aria-label={language.game.inputLabel}
+	aria-invalid={error}
+	placeholder={language.game.typeWord}
+	class={{ error }}
+	dir="rtl"
+	oncompositionstart={(event) => {
+		composing = true;
+		compositionValue = event.currentTarget.value;
+	}}
+	oncompositionend={(event) => {
+		composing = false;
+		commit(event.currentTarget, 'composition', event.data);
+	}}
+	oninput={(event) => {
+		if (composing || (event instanceof InputEvent && event.isComposing)) {
+			compositionValue = event.currentTarget.value;
+			return;
 		}
+		commit(
+			event.currentTarget,
+			'physical',
+			event instanceof InputEvent ? (event.data ?? undefined) : undefined
+		);
+	}}
+/>
+
+<style>
+	input {
+		box-sizing: border-box;
+		inline-size: 100%;
+		min-inline-size: 0;
+		min-block-size: 70px;
+		text-align: center;
+		font-size: clamp(1.5rem, 4vw, 2.5rem);
+		padding: 0.75rem;
+		border: 4px solid #60a5fa;
+		border-radius: 0.75rem;
+		background: white;
+	}
+	input:focus {
+		outline: 3px solid #2563eb;
+		outline-offset: 2px;
+	}
+	input:disabled {
+		opacity: 0.75;
+	}
+	input.error {
+		border-color: #ef4444;
+		background: #fef2f2;
+		animation: shake 0.2s ease-in-out;
+	}
+	@keyframes shake {
 		25% {
-			transform: translateX(-5px);
+			transform: translateX(-4px);
 		}
 		75% {
-			transform: translateX(5px);
+			transform: translateX(4px);
 		}
 	}
-	.animate-shake {
-		animation: shake 0.2s ease-in-out; /* Faster shake */
+	@media (prefers-reduced-motion: reduce) {
+		input.error {
+			animation: none;
+		}
 	}
 </style>

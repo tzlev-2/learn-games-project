@@ -1,28 +1,74 @@
-/**
- * סאונד והקראה — דרך כלי האודיו של הקיט.
- *
- * - צלילי המשוב נפתרים דרך ה-manifest (`getAssetUrl`) בזמן ההשמעה.
- * - ההקראה היא Web Speech בלבד (`useFully: false`), כמו שהיה במשחק.
- */
-import { getAssetUrl } from '$lib/services/assets';
+/** הקיט הוא מנוע השמע היחיד; תוצאת כשל מגיעה מהמנוע עצמו. */
+import { getAssetUrl, getCardAudioUrl } from '$lib/services/assets';
 import { language } from '$lib/services/language';
-import { createUiSounds, speakText } from 'learn-booster-kit';
+import {
+	playAudioResult,
+	speakTextResult,
+	type AudioCompletion,
+	type AudioError,
+	type Result
+} from 'learn-booster-kit';
+import type { Occurrence } from '$lib/game/session-types';
 
 export { playAudio } from 'learn-booster-kit';
-
-export const { playSuccess, playError } = createUiSounds({
-	success: { src: () => getAssetUrl('ui_sounds/success.mp3'), volume: 0.5 },
-	error: { src: () => getAssetUrl('ui_sounds/error.wav'), volume: 0.3 }
-});
-
-/**
- * הקראת שם האות בעברית (אָלֶף, בֵּית...)
- */
-export function speakLetter(char: string): void {
-	const name = language.letterNames[char] ?? char;
-	void speak(name, true);
+export function speak(text: string, interrupt = true) {
+	return speakTextResult(text, { interrupt, useFully: false });
+}
+export function speakLetter(char: string) {
+	return speak(language.letterNames[char] ?? char);
+}
+export function playSuccess() {
+	return playAudioResult(getAssetUrl('ui_sounds/success.mp3'), { volume: 0.5 });
+}
+export function playError() {
+	return playAudioResult(getAssetUrl('ui_sounds/error.wav'), { volume: 0.3 });
 }
 
-export function speak(text: string, interrupt = true): Promise<void> {
-	return speakText(text, { interrupt, useFully: false });
+export async function playWordResult(
+	occurrence: Occurrence,
+	signal: AbortSignal
+): Promise<Result<AudioCompletion, AudioError>> {
+	const src = getCardAudioUrl(occurrence.cardId, occurrence.targetWord);
+	if (src) {
+		const recorded = await playAudioResult(src, { signal });
+		if (recorded.isOk() || signal.aborted) return recorded;
+	}
+	return speakTextResult(occurrence.targetWord, { useFully: false, signal });
+}
+
+export async function playFeedbackResult(
+	occurrence: Occurrence,
+	signal: AbortSignal
+): Promise<Result<AudioCompletion, AudioError>> {
+	const success = await playAudioResult(getAssetUrl('ui_sounds/success.mp3'), {
+		volume: 0.5,
+		signal
+	});
+	if (signal.aborted) return success;
+	const word = await playWordResult(occurrence, signal);
+	if (signal.aborted) return word;
+	const praise = await speakTextResult(language.ttsWellDone, { useFully: false, signal });
+	return success.isErr() ? success : word.isErr() ? word : praise;
+}
+
+export async function playInputSoundResult(
+	sound: 'none' | 'error' | 'letter',
+	letter: string | undefined,
+	signal: AbortSignal
+): Promise<Result<AudioCompletion, AudioError>> {
+	if (sound === 'none')
+		return speakTextResult(letter ? (language.letterNames[letter] ?? letter) : '', {
+			useFully: false,
+			signal
+		});
+	const outcome = await playAudioResult(
+		getAssetUrl(sound === 'error' ? 'ui_sounds/error.wav' : 'ui_sounds/success.mp3'),
+		{ volume: sound === 'error' ? 0.3 : 0.5, signal }
+	);
+	if (!letter || signal.aborted) return outcome;
+	const spoken = await speakTextResult(language.letterNames[letter] ?? letter, {
+		useFully: false,
+		signal
+	});
+	return outcome.isErr() ? outcome : spoken;
 }

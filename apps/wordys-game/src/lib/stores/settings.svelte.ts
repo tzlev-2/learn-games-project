@@ -1,136 +1,189 @@
-/**
- * ⚠️ חשוב: יש לעדכן את CURRENT_VERSION לאחר כל שינוי במבנה ההגדרות (SettingsStore),
- * ולוודא שפונקציית ה-migrate מטפלת בגרסה הישנה ובערכי ברירת מחדל.
- */
-const CURRENT_VERSION = 4;
-const STORAGE_KEY = 'wordys-settings';
+import {
+	registerGameSchema,
+	runGameSettingsMigrations,
+	err,
+	ok,
+	type Result
+} from 'learn-booster-kit';
+import {
+	DEFAULT_SETTINGS,
+	SETTINGS_VERSION,
+	decodeWordysSettings,
+	parseSettingsEnvelope,
+	migrateWordysSettingsStep,
+	parseSettingsPatch,
+	type Settings,
+	type SettingsFailure,
+	type SettingsKey,
+	type SettingsWarning
+} from './settings-schema';
+export type { Settings } from './settings-schema';
 
-const DEFAULT_SETTINGS = {
-	wordDisplayMode: 'letters' as 'hidden' | 'letters' | 'word',
-	errorFeedback: true,
-	highlightCurrentChar: true,
-	cardRepetitions: 2,
-	virtualKeyboardMode: 'full' as 'none' | 'full' | 'focused',
-	boosterEnabled: true,
-	wordsPerBooster: 3,
-	autoBoosterLoop: false,
-	hintEnabled: true,
-	hintDuration: 1500,
-	hintCooldown: 0,
-	beginnerMode: false,
-	speakLetters: false
-} as const;
-
-export type Settings = typeof DEFAULT_SETTINGS;
-
-type SettingsKey = keyof Settings;
-
-type Ty = Settings;
-export class SettingsStore {
-	// גרסה של המבנה של ההגדרות
-	private schemaVersion = CURRENT_VERSION;
-
-	// מצב תצוגת המילה: 'hidden' (מוסתר), 'letters' (אותיות נפרדות), 'word' (מילה שלמה)
-	wordDisplayMode = $state<Ty['wordDisplayMode']>(DEFAULT_SETTINGS.wordDisplayMode);
-
-	// האם להציג חיווי (רעידה/צבע) בעת טעות
-	errorFeedback = $state<boolean>(DEFAULT_SETTINGS.errorFeedback);
-
-	// האם להדגיש את האות הנוכחית שצריך להקליד
-	highlightCurrentChar = $state<boolean>(DEFAULT_SETTINGS.highlightCurrentChar);
-
-	// מספר החזרות לכל כרטיס (0 = ללא הגבלה)
-	cardRepetitions = $state<number>(DEFAULT_SETTINGS.cardRepetitions);
-
-	// מצב המקלדת הוירטואלית: 'none' (ללא), 'full' (מלאה), 'focused' (רק אותיות רלוונטיות)
-	virtualKeyboardMode = $state<Ty['virtualKeyboardMode']>(DEFAULT_SETTINGS.virtualKeyboardMode);
-
-	// === הגדרות חיזוקים (Booster) ===
-
-	// האם מנגנון החיזוקים פעיל
-	boosterEnabled = $state<boolean>(DEFAULT_SETTINGS.boosterEnabled);
-
-	// מספר מילים שיש להשלים כדי לקבל חיזוק
-	wordsPerBooster = $state<number>(DEFAULT_SETTINGS.wordsPerBooster);
-
-	// האם לחזור אוטומטית למשחק לאחר סיום החיזוק (לולאה)
-	autoBoosterLoop = $state<boolean>(DEFAULT_SETTINGS.autoBoosterLoop);
-
-	// === הגדרות רמז (Hint) ===
-
-	// האם מנגנון הרמז פעיל (רלוונטי רק כשהמילה מוסתרת)
-	hintEnabled = $state<boolean>(DEFAULT_SETTINGS.hintEnabled);
-
-	// משך זמן הצגת הרמז במילי-שניות
-	hintDuration = $state<number>(DEFAULT_SETTINGS.hintDuration);
-
-	// זמן צינון (Cooldown) בין רמזים בשניות (0 = ללא הגבלה)
-	hintCooldown = $state<number>(DEFAULT_SETTINGS.hintCooldown);
-
-	// === מצב מתחילים ===
-
-	// טעויות לא נכתבות, חיווי על כל אות נכונה וטשטוש אותיות עתידיות
-	beginnerMode = $state<boolean>(DEFAULT_SETTINGS.beginnerMode);
-
-	// הקראת האות בעת לחיצה על מקש (TTS)
-	speakLetters = $state<boolean>(DEFAULT_SETTINGS.speakLetters);
-
-	constructor() {
-		// טעינה ראשונית
-		if (typeof globalThis?.localStorage?.getItem === 'function') {
-			this.load();
-		}
-
-		// האזנה לשינויים ושמירה
-		$effect.root(() => {
-			$effect(() => {
-				this.toJSON(); // Track all dependencies
-				this.save();
-			});
-		});
-	}
-
-	// פונקציה פרטית לטעינת ההגדרות
-	private load() {
-		const saved = localStorage.getItem(STORAGE_KEY);
-		if (saved) {
-			try {
-				const parsed = JSON.parse(saved);
-				this.migrate(parsed);
-			} catch (e) {
-				console.error('Failed to parse settings', e);
-			}
-		}
-	}
-
-	// החזרת אובייקט פשוט עם כל ההגדרות (מתוך הדיפולט)
-	public toJSON() {
-		const data: Record<string, any> = { schemaVersion: CURRENT_VERSION };
-		for (const key of Object.keys(DEFAULT_SETTINGS) as Array<SettingsKey>) {
-			data[key] = this[key];
-		}
-		return data;
-	}
-
-	// פונקציה פרטית לשמירת ההגדרות
-	private save() {
-		if (typeof window?.localStorage?.setItem !== 'function') return;
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(this.toJSON()));
-	}
-
-	// פונקציה לטיפול במיגרציה של הגדרות ישנות
-	private migrate(parsed: any) {
-		// מיגרציה מגרסה 0/ללא גרסה (showWord -> wordDisplayMode)
-		if (!parsed.wordDisplayMode && parsed.showWord !== undefined) {
-			parsed.wordDisplayMode = parsed.showWord ? 'letters' : 'hidden';
-		}
-
-		// עדכון דינמי של כל השדות מתוך ברירת המחדל
-		for (const key of Object.keys(DEFAULT_SETTINGS) as Array<keyof typeof DEFAULT_SETTINGS>) {
-			// @ts-ignore - access by key
-			this[key] = parsed[key] ?? DEFAULT_SETTINGS[key];
-		}
-	}
+export const SETTINGS_STORAGE_KEY = 'wordys-settings';
+export const SETTINGS_BACKUP_KEY = 'wordys-settings:backup:v5';
+export const WORDYS_GAME_ID = 'wordys-game';
+export interface SettingsStorage {
+	getItem(key: string): string | null;
+	setItem(key: string, value: string): void;
 }
+export type SettingsStoreError =
+	| SettingsFailure
+	| { kind: 'storage' | 'backup' | 'recovery' | 'conflict'; cause?: unknown };
 
-export const settings = new SettingsStore();
+/** מתאם אחסון מפורש: אין autosave של ערכים לא מאומתים. */
+export function createSettingsStore() {
+	let value = $state<Settings>({ ...DEFAULT_SETTINGS });
+	let error = $state<SettingsStoreError | null>(null);
+	let warnings = $state<SettingsWarning[]>([]);
+	let readOnly = $state(false);
+	let loaded = false;
+	let storage: SettingsStorage | null = null;
+	let lastRaw: string | null = null;
+	let extras: Record<string, unknown> = {};
+
+	function load(source?: SettingsStorage): Result<Settings, SettingsStoreError> {
+		if (loaded) return error ? err(error) : ok(value);
+		loaded = true;
+		registerGameSchema(WORDYS_GAME_ID, {
+			currentVersion: SETTINGS_VERSION,
+			migrate: migrateWordysSettingsStep
+		});
+		try {
+			storage = source ?? globalThis.localStorage;
+			lastRaw = storage.getItem(SETTINGS_STORAGE_KEY);
+			if (lastRaw === null) return ok(value);
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(lastRaw);
+			} catch (cause) {
+				error = { kind: 'validation', summary: 'invalid-json' };
+				readOnly = true;
+				return err(error);
+			}
+			const envelope = parseSettingsEnvelope(parsed);
+			if (envelope.isErr()) {
+				error = envelope.error;
+				readOnly = true;
+				return err(error);
+			}
+			extras = { ...envelope.value.data };
+			const migrated = runGameSettingsMigrations(WORDYS_GAME_ID, envelope.value);
+			const decoded = decodeWordysSettings(migrated.data);
+			if (decoded.isErr()) {
+				error = decoded.error;
+				readOnly = true;
+				return err(error);
+			}
+			warnings = decoded.value.warnings;
+			value = decoded.value.value;
+			const needsWrite = envelope.value.schemaVersion < SETTINGS_VERSION || decoded.value.migrated;
+			if (needsWrite) {
+				try {
+					storage.setItem(SETTINGS_BACKUP_KEY, lastRaw);
+				} catch (cause) {
+					error = { kind: 'backup', cause };
+					readOnly = true;
+					return err(error);
+				}
+				try {
+					const candidate = JSON.stringify({ ...extras, ...value });
+					storage.setItem(SETTINGS_STORAGE_KEY, candidate);
+					lastRaw = candidate;
+				} catch (cause) {
+					error = { kind: 'storage', cause };
+					return err(error);
+				}
+			}
+			return ok(value);
+		} catch (cause) {
+			error = { kind: 'storage', cause };
+			readOnly = true;
+			return err(error);
+		}
+	}
+
+	function patch(input: unknown): Result<Settings, SettingsStoreError> {
+		if (readOnly || !storage) {
+			error = { kind: 'recovery' };
+			return err(error);
+		}
+		const parsed = parseSettingsPatch(value, input);
+		if (parsed.isErr()) {
+			error = parsed.error;
+			return err(error);
+		}
+		try {
+			if (storage.getItem(SETTINGS_STORAGE_KEY) !== lastRaw) {
+				error = { kind: 'conflict' };
+				return err(error);
+			}
+			const candidate = JSON.stringify({ ...extras, ...parsed.value });
+			storage.setItem(SETTINGS_STORAGE_KEY, candidate);
+			lastRaw = candidate;
+			value = parsed.value;
+			error = null;
+			return ok(value);
+		} catch (cause) {
+			error = { kind: 'storage', cause };
+			return err(error);
+		}
+	}
+
+	return {
+		load,
+		patch,
+		set(key: SettingsKey, input: unknown) {
+			return patch({ [key]: input });
+		},
+		toJSON: () => ({ ...extras, ...value }),
+		get snapshot() {
+			return value;
+		},
+		get error() {
+			return error;
+		},
+		get warnings() {
+			return warnings;
+		},
+		get readOnly() {
+			return readOnly;
+		},
+		get wordDisplayMode() {
+			return value.wordDisplayMode;
+		},
+		get errorFeedback() {
+			return value.errorFeedback;
+		},
+		get highlightCurrentChar() {
+			return value.highlightCurrentChar;
+		},
+		get cardRepetitions() {
+			return value.cardRepetitions;
+		},
+		get virtualKeyboardMode() {
+			return value.virtualKeyboardMode;
+		},
+		get boosterEnabled() {
+			return value.boosterEnabled;
+		},
+		get autoBoosterLoop() {
+			return value.autoBoosterLoop;
+		},
+		get hintEnabled() {
+			return value.hintEnabled;
+		},
+		get hintDuration() {
+			return value.hintDuration;
+		},
+		get hintCooldown() {
+			return value.hintCooldown;
+		},
+		get beginnerMode() {
+			return value.beginnerMode;
+		},
+		get speakLetters() {
+			return value.speakLetters;
+		}
+	};
+}
+export const settings = createSettingsStore();

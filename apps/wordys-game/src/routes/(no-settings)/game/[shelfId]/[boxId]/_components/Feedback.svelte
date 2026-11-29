@@ -1,37 +1,26 @@
 <script lang="ts">
-	interface Props {
-		show: boolean;
-	}
-
-	let { show }: Props = $props();
+	import { language } from '$lib/services/language';
+	let { show } = $props<{ show: boolean }>();
 </script>
 
-{#if show}
-	<div class="fixed inset-0 flex items-center justify-center pointer-events-none z-50">
-		<div
-			class="bg-green-500 text-white text-6xl font-bold px-12 py-8 rounded-3xl shadow-2xl animate-bounce-in"
-		>
-			כל הכבוד! 🎉
-		</div>
-	</div>
-{/if}
+{#if show}<div class="feedback" role="status">{language.game.wellDone}</div>{/if}
 
-<style type="text/postcss">
-	@keyframes bounce-in {
-		0% {
-			transform: scale(0);
-			opacity: 0;
-		}
-		50% {
-			transform: scale(1.2);
-			opacity: 1;
-		}
-		100% {
-			transform: scale(1);
-			opacity: 1;
-		}
-	}
-	.animate-bounce-in {
-		animation: bounce-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+<style>
+	.feedback {
+		position: fixed;
+		inset-block-start: 5rem;
+		inset-inline: 1rem;
+		inline-size: fit-content;
+		max-inline-size: calc(100% - 2rem);
+		margin-inline: auto;
+		padding: 1rem 1.5rem;
+		background: #16a34a;
+		color: white;
+		font-size: clamp(1.5rem, 5vw, 3rem);
+		font-weight: 700;
+		border-radius: 1.5rem;
+		z-index: 30;
+		pointer-events: none;
+		text-align: center;
 	}
 </style>
