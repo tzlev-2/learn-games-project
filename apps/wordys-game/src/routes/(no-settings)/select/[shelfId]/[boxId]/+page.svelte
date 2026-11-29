@@ -91,23 +91,23 @@
 		<div
 			class="flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-2xl bg-white p-4 shadow-sm"
 		>
-			<div class="flex flex-wrap items-center gap-2">
+			<div class="selection-tools flex flex-wrap items-center gap-2 text-sm">
 				<button
 					onclick={() => box && choose(box.cards.map((card) => card.id))}
 					disabled={loadedKey !== key}
-					class="min-h-12 rounded px-3 font-bold text-blue-700">{text.selectAll}</button
+					class="rounded px-3 py-1 text-sm font-bold text-blue-700">{text.selectAll}</button
 				>
 				<button
 					onclick={() => choose([])}
 					disabled={loadedKey !== key}
-					class="min-h-12 rounded px-3 font-bold text-slate-600">{text.clearSelection}</button
+					class="rounded px-3 py-1 text-sm font-bold text-slate-600">{text.clearSelection}</button
 				>
 				<span>{text.selected}: {selected.length} · {text.readyForPractice}: {ready.length}</span>
 			</div>
 			<button
 				onclick={startGame}
 				disabled={ready.length === 0 || shelvesStore.error !== null}
-				class="min-h-[70px] rounded-xl bg-green-600 px-6 py-3 text-xl font-bold text-white disabled:opacity-50"
+				class="rounded-xl bg-green-600 px-5 py-2 text-lg font-bold text-white disabled:opacity-50"
 				>{language.startGameButton}</button
 			>
 		</div>

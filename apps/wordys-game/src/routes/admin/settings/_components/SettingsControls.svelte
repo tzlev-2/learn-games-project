@@ -11,8 +11,11 @@
 	let drafts = $state({ hintDuration: '', hintCooldown: '' });
 	let fieldErrors = $state({ hintDuration: '', hintCooldown: '' });
 	onMount(() => {
-		drafts.hintDuration = String(settings.hintDuration / 1000);
-		drafts.hintCooldown = String(settings.hintCooldown);
+		// הילד עולה לפני ה־layout; טעינה אידמפוטנטית קודמת לאתחול הטיוטות בלבד.
+		const loaded = settings.load();
+		const snapshot = loaded.isOk() ? loaded.value : settings.snapshot;
+		drafts.hintDuration = String(snapshot.hintDuration / 1000);
+		drafts.hintCooldown = String(snapshot.hintCooldown);
 	});
 	function setSetting(key: SettingsKey, input: unknown) {
 		const result = settings.set(key, input);
@@ -120,7 +123,7 @@
 	.settings-controls {
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
+		gap: 0.75rem;
 	}
 	:global(.settings-controls fieldset) {
 		min-inline-size: 0;
@@ -132,8 +135,8 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 1rem;
-		padding-block: 0.75rem;
+		gap: 0.75rem;
+		padding-block: 0.5rem;
 		border-block-end: 1px solid #f1f5f9;
 	}
 	:global(.settings-controls .setting-row > span) {
@@ -152,21 +155,36 @@
 	}
 	:global(.settings-controls input:not([type='checkbox'])),
 	:global(.settings-controls select) {
-		min-block-size: 48px;
 		max-inline-size: 100%;
 		min-inline-size: 0;
 		border: 1px solid #cbd5e1;
 		border-radius: 0.5rem;
-		padding: 0.5rem;
+		padding: 0.375rem 0.75rem;
+		font-size: 0.875rem;
+		line-height: 1.25rem;
 		background: #f8fafc;
 	}
 	:global(.settings-controls input:not([type='checkbox'])),
 	:global(.settings-controls select) {
+		inline-size: auto;
+	}
+	:global(.settings-controls input:not([type='checkbox'])) {
 		inline-size: min(100%, 20rem);
 	}
+	:global(.settings-controls input[inputmode]) {
+		inline-size: calc(8ch + 1.5rem + 2px);
+	}
 	:global(.settings-controls .setting-row:has(.settings-switch)) {
-		min-block-size: 48px;
 		cursor: pointer;
+	}
+	:global(.settings-controls .staff-preview) {
+		min-block-size: 0;
+		padding: 0.5rem 0.75rem;
+		font-size: 0.875rem;
+		font-weight: 500;
+		border-radius: 0.5rem;
+		background: #eff6ff;
+		color: #2563eb;
 	}
 	:global(.settings-controls input[aria-invalid='true']) {
 		border: 2px solid #dc2626;

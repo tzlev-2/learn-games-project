@@ -152,6 +152,8 @@
 				</p>{/if}
 			<RewardSourceSettings {config} {updateBooster} />
 		</fieldset>
-		<Button onclick={preview} disabled={pending || previewPending}>{text.example}</Button>
+		<Button size="sm" class="staff-preview" onclick={preview} disabled={pending || previewPending}
+			>{text.example}</Button
+		>
 	{:else if settings.boosterEnabled}<p role="status">{text.loading}</p>{/if}
 </div>

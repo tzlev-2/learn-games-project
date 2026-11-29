@@ -73,8 +73,8 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 1rem;
-		margin-block-end: 1.5rem;
+		gap: 0.75rem;
+		margin-block-end: 1rem;
 	}
 	h1 {
 		font-size: clamp(1.5rem, 4vw, 1.875rem);
@@ -84,8 +84,7 @@
 	a {
 		display: inline-flex;
 		align-items: center;
-		min-block-size: 48px;
-		padding: 0.75rem;
+		padding: 0.5rem 1rem;
 		border-radius: 0.5rem;
 	}
 	.admin-return {
@@ -97,7 +96,11 @@
 		flex-wrap: wrap;
 		gap: 0.5rem;
 		border-block-end: 1px solid #e2e8f0;
-		margin-block-end: 1.5rem;
+		margin-block-end: 1rem;
+	}
+	.admin-shell :global(:is(a, button, input, select):focus-visible) {
+		outline: 2px solid #ea580c;
+		outline-offset: 2px;
 	}
 	nav a[aria-current='page'] {
 		color: #ea580c;

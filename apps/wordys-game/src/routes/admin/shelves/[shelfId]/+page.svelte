@@ -73,9 +73,9 @@
 	}
 </script>
 
-<div class="min-w-0 space-y-6" dir="rtl">
+<div class="min-w-0 space-y-4" dir="rtl">
 	<div class="flex min-w-0 flex-wrap items-center gap-4">
-		<a href={href('/admin/shelves')} class="min-h-12 rounded-lg bg-white p-3 text-slate-600"
+		<a href={href('/admin/shelves')} class="rounded-lg bg-white px-3 py-2 text-sm text-slate-600"
 			>{text.back}</a
 		>
 		<h2 class="min-w-0 wrap-anywhere text-2xl font-bold text-slate-700">
@@ -100,11 +100,11 @@
 				aria-label={text.newBox}
 				placeholder={text.newBox}
 				disabled={blocked}
-				class="min-h-12 min-w-0 grow basis-44 rounded-lg border border-slate-300 px-4 py-2"
+				class="min-w-0 grow basis-44 rounded-lg border border-slate-300 px-4 py-2"
 			/>
 			<button
 				disabled={blocked || !newBoxName.trim()}
-				class="min-h-12 rounded-lg bg-orange-500 px-4 py-2 font-medium text-white disabled:opacity-50"
+				class="rounded-lg bg-orange-500 px-4 py-2 font-medium text-white disabled:opacity-50"
 				>{text.addBox}</button
 			>
 		</form>
@@ -118,32 +118,32 @@
 					style:border-block-start="8px solid {box.color || '#ccc'}"
 				>
 					<div class="h-28"><CardImage card={getBoxCoverCard(box)} /></div>
-					<div class="min-w-0 flex-1 space-y-3 p-4">
+					<div class="min-w-0 flex-1 space-y-2 p-4">
 						{#if editing === box.id}
 							<label class="block"
 								>{text.name}<input
 									bind:value={editName}
 									disabled={blocked}
-									class="min-h-12 w-full min-w-0 rounded border px-2"
+									class="w-full min-w-0 rounded border px-2 py-1"
 								/></label
 							>
-							<label class="flex min-h-12 items-center gap-2"
+							<label class="flex items-center gap-2"
 								>{text.color}<input
 									type="color"
 									bind:value={editColor}
 									disabled={blocked}
-									class="h-12 w-16"
+									class="h-8 w-16"
 								/></label
 							>
 							<div class="flex flex-wrap gap-2">
 								<button
 									onclick={() => saveEdit(box.id)}
 									disabled={blocked || !editName.trim()}
-									class="min-h-12 rounded bg-green-50 px-4 text-green-700">{text.save}</button
+									class="rounded bg-green-50 px-2 py-1 text-sm text-green-700">{text.save}</button
 								><button
 									onclick={() => (editing = null)}
 									disabled={pending}
-									class="min-h-12 rounded bg-slate-100 px-4">{text.cancel}</button
+									class="rounded bg-slate-100 px-2 py-1 text-sm">{text.cancel}</button
 								>
 							</div>
 						{:else}
@@ -157,21 +157,21 @@
 										? text.unsetShelfCover
 										: text.setShelfCover}
 									aria-pressed={shelf.coverBoxId === box.id}
-									class="min-h-12 min-w-12 rounded bg-slate-50">⭐</button
+									class="rounded p-1.5 text-sm bg-slate-50">⭐</button
 								>
 								<button
 									onclick={() => startEdit(box)}
 									disabled={blocked}
 									title={text.edit}
 									aria-label={text.edit}
-									class="min-h-12 min-w-12 rounded bg-slate-50">✎</button
+									class="rounded p-1.5 text-sm bg-slate-50">✎</button
 								>
 								<button
 									onclick={() => remove(box.id)}
 									disabled={blocked}
 									title={text.deleteBox}
 									aria-label={text.deleteBox}
-									class="min-h-12 min-w-12 rounded bg-slate-50">🗑️</button
+									class="rounded p-1.5 text-sm bg-slate-50">🗑️</button
 								>
 							</div>
 						{/if}
@@ -182,7 +182,7 @@
 						href={href(
 							`/admin/shelves/${encodeURIComponent(shelfId)}/${encodeURIComponent(box.id)}`
 						)}
-						class="min-h-12 bg-orange-50 p-3 text-center text-orange-700">{text.openBox}</a
+						class="bg-orange-50 px-3 py-2 text-sm text-center text-orange-700">{text.openBox}</a
 					>
 				</article>
 			{/each}

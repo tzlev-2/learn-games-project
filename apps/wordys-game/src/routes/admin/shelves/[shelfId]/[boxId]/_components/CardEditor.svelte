@@ -109,13 +109,13 @@
 
 <form
 	onsubmit={submit}
-	class="min-w-0 space-y-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6"
+	class="min-w-0 space-y-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
 	aria-busy={pending}
 >
 	<h3 class="text-lg font-semibold text-slate-700">{card ? text.editingCard : text.newCard}</h3>
 	<div class="grid min-w-0 grid-cols-1 items-end gap-4 md:grid-cols-2">
 		<div class="min-w-0 space-y-2">
-			<label for="card-word" class="block font-medium text-slate-600">{text.word}</label>
+			<label for="card-word" class="block text-sm font-medium text-slate-600">{text.word}</label>
 			<input
 				id="card-word"
 				type="text"
@@ -124,18 +124,18 @@
 				disabled={pending || !mounted}
 				aria-invalid={word.length > 0 && validDraft.isErr()}
 				aria-describedby="card-help"
-				class="min-h-12 w-full min-w-0 rounded-lg border border-slate-300 px-4 py-2"
+				class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-2"
 			/>
 		</div>
 		<div class="min-w-0 space-y-2">
-			<label for="card-image" class="block font-medium text-slate-600">{text.image}</label>
+			<label for="card-image" class="block text-sm font-medium text-slate-600">{text.image}</label>
 			<input
 				id="card-image"
 				type="file"
 				accept="image/*"
 				onchange={(event) => selectFile(event.currentTarget.files?.[0] ?? null)}
 				disabled={pending || !mounted}
-				class="min-h-12 w-full min-w-0 max-w-full text-sm file:me-2 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-3 file:text-orange-700"
+				class="w-full min-w-0 max-w-full text-sm file:me-2 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:text-orange-700"
 			/>
 		</div>
 	</div>
@@ -147,7 +147,7 @@
 	{#if preview || card}
 		<div class="space-y-2">
 			<p class="text-sm text-slate-600">{text.preview}</p>
-			<div class="h-32 w-32 overflow-hidden rounded-xl border border-slate-200">
+			<div class="h-24 w-24 overflow-hidden rounded-xl border border-slate-200">
 				{#if preview}<img
 						src={preview}
 						alt={text.preview}
@@ -164,14 +164,14 @@
 		<button
 			type="submit"
 			disabled={!canSubmit}
-			class="min-h-12 rounded-lg bg-orange-500 px-6 py-2 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+			class="rounded-lg bg-orange-500 px-4 py-2 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
 			>{pending ? text.saving : card ? text.update : text.add}</button
 		>
 		<button
 			type="button"
 			onclick={cancel}
 			disabled={pending || !mounted}
-			class="min-h-12 rounded-lg bg-slate-200 px-4 py-2 text-slate-700 disabled:opacity-50"
+			class="rounded-lg bg-slate-200 px-4 py-2 text-slate-700 disabled:opacity-50"
 			>{text.cancel}</button
 		>
 	</div>
