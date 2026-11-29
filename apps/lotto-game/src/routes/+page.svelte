@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { fade, scale } from 'svelte/transition';
 	import { goto } from '$app/navigation';
+	import { base } from '$app/paths';
+	import { initializeBooster } from '$lib/services/booster-init';
 	import { 
 		generateCards, 
 		contentMatches,
@@ -16,9 +18,10 @@
 		ScoreBadge,
 		IconButton,
 		Button,
-		SettingsIcon
+		SettingsIcon,
+		GiftIcon
 	} from 'learn-booster-kit';
-	import { language } from '$lib/language';
+	import { language } from '$lib/services/language';
 	import { settings } from '$lib/stores/settings.svelte';
 	import Confetti from './_components/Confetti.svelte';
 	import Board from './_components/Board.svelte';
@@ -43,9 +46,9 @@
 	// מונה ניסיונות (רלוונטי למצב זיכרון)
 	let attempts = $state(0);
 
-	onMount(async () => {
-
+	onMount(() => {
 		startNewGame();
+		void initializeBooster().catch((error) => console.error('Failed to initialize booster', error));
 	});
 
 	// Timer Effect
@@ -278,7 +281,7 @@
 						/>
 					{/if}
 
-					<AdminGate onUnlock={() => goto('/settings')}>
+					<AdminGate onUnlock={() => goto(`${base}/settings`)}>
 						<IconButton label={language.game.settingsLabel} variant="floating">
 							{#snippet icon()}<SettingsIcon size={22} />{/snippet}
 						</IconButton>
@@ -308,7 +311,7 @@
 						class="reward-button"
 						class:disabled={isRewardPending}
 					>
-						<span>🎁</span>
+						<span class="reward-icon"><GiftIcon size={24} /></span>
 						<span>{language.game.rewardButton}</span>
 					</button>
 					<div class="skip-wrapper">
@@ -469,6 +472,14 @@
 
 		/* Visual */
 		@apply text-2xl text-gray-600;
+	}
+
+	.reward-icon {
+		display: grid;
+		place-items: center;
+		inline-size: 30px;
+		block-size: 32px;
+		flex: none;
 	}
 
 	/* Reward Button */
