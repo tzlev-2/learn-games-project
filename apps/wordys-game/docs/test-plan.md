@@ -7,20 +7,40 @@
 > Playwright שמרנדרת קומפוננטה ולא מחילה `expect(consoleErrors).toEqual([])`
 > תפסיד באגים כאלה.
 
+## כיסוי מימוש הסשן וההגדרות
+
+המדיניות המאושרת היא P-HINT/P-END/P-PAUSE/P-FAILURE: הקלדה בזמן רמז בשתי המקלדות, ספירה פעם אחת למופע, סף מחזק מקונפיג הקיט בלבד, שימור יתרה בלולאה, מחזק ידני חד-פעמי ליתרה בסיום, ו-retry מפורש לאחר כשל. אין הבטחת שימור סשן אחרי סגירת הדפדפן.
+
+| קבלה                                         | בדיקות ממומשות                                                                                                                                                                         |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A01/A02 — replay, freeze, כפילות ותוצאה ישנה | `src/lib/game/session.spec.ts`: נעילה וספירה לפני פקודה, שני מופעים של אותו כרטיס, callbacks אחרי restart/exit/pause, הצלחה בזמן רמז                                                   |
+| A02/A04/A06 — מחזק והשהיה                    | `session-effects.spec.ts`: Promise דחוי מסתיים בזמן pause, נאסף פעם אחת בחזרה ללא הזנקה נוספת; תוצאת Err שומרת זכאות                                                                   |
+| A03 — קלט אחיד                               | `input-model.spec.ts`: prefix, paste/replace/delete, מתחילים, כיבוי חיווי, תווי מטרה במקלדת מלאה וממוקדת; `e2e/session-regression.test.ts`: composition מחויב רק בסיום ורמז מקבל הקלדה |
+| A04 — סף, לולאה וסיום                        | `session.spec.ts`: ספים 1/2/3 בסופי וברציף, רציף בגודל קבוע, יתרה, סוף סבב באותו סף, ידני וכשל+retry                                                                                   |
+| A05/A06 — הגדרות                             | `settings-schema.spec.ts` ו-`settings-persistence.spec.ts`: v0–v5 דרך registry הקיט, showWord, תיקון שדות נקודתי, גרסה עתידית/JSON פגום/מערך, כשל גיבוי וכתיבה וקונפליקט מטאב אחר      |
+| A05/A07 — ניווט                              | `return-target.spec.ts`: allowlist, query מלא, דחיית יעד חיצוני/ניהול/control/קידוד עוקף; E2E: recovery לעצמאות מ-id חסר, `cards=` אינו all                                            |
+| A07/A09 — חזרה ונגישות                       | E2E: Gate טבעי, שינוי checkbox ב-Space, ניווט shelf/box וחזרה כולל Back/Forward, קלט חלקי ומונה נשמרים; חזרות חדשות אינן מאפסות סבב                                                    |
+| A09/A10 — מסך צר                             | E2E: מקלדת מלאה ב-320px משלימה מקף/ספרה/רווח; draft מספרי פגום נשאר בטופס בלי לשנות אחסון; checkbox משוחזר ברענון                                                                      |
+
+הבדיקות היחידתיות ממומשות ב-Vitest server; ריצת הדפדפן משתמשת בפרופיל סינתטי מבודד. helper המדיה ב-E2E מדמה אירועי `ended`/`end` כדי לבדוק lifecycle; הוא אינו ראיה לאיכות שמע או למדיה חיה. בדיקת מחזק אמיתי ורגרסיית הקיט שייכות לאינטגרציה.
+
+קבלת פריסה: 1920×1080, 1366×768, 1097×685, 1024×768, 390×844, 844×390, 320×568; המילים תה/שוקולד/אנציקלופדיה/מודיעין עילית, שלושת מצבי התצוגה, full/focused/none, סוף סבב והגדרות. בודקים רוחב מסמך, גבולות קוביות, תמונה שימושית ב-contain, מקשים לפחות 70×70 ופעולות משניות לפחות 48×48, גלילה והגעה לפעולות. צילומים ומדידות בפועל נמסרים בדוח המימוש, ולא מסיקים סגירה מרשימת היעדים בלבד.
+
 ---
 
 ## 1. פירמידת הבדיקות וכלים
 
-| שכבה | כלי | מה מכוסה כאן | מהירות |
-|---|---|---|---|
-| Unit | Vitest (node env) | פונקציות טהורות: `assets.ts`, `image-helpers.ts`, סטור-כלים בלי DOM | מאוד מהיר |
-| Component | Vitest (browser provider, Playwright headless) | קומפוננטה אחת + state, ללא navigation | מהיר |
-| E2E | Playwright | flow מלא: ניווט בין מסכים, IndexedDB אמיתי, localStorage, אינטראקציה אנושית | איטי |
+| שכבה      | כלי                                            | מה מכוסה כאן                                                                | מהירות    |
+| --------- | ---------------------------------------------- | --------------------------------------------------------------------------- | --------- |
+| Unit      | Vitest (node env)                              | ליבת session/input, סכמות ומיגרציות, ניווט וטרנספורמציות תוכן               | מאוד מהיר |
+| Component | Vitest (browser provider, Playwright headless) | קומפוננטה אחת + state, ללא navigation                                       | מהיר      |
+| E2E       | Playwright                                     | flow מלא: ניווט בין מסכים, IndexedDB אמיתי, localStorage, אינטראקציה אנושית | איטי      |
 
 **הרבה תכלית — מה הולך איפה?**
-- *לוגיקה גרידא* (חישובי שורות ב-WordDisplay, derive, formatting): Unit.
-- *קומפוננטה עם state פנימי* (TypingInput, HintButton, VirtualKeyboard): Component.
-- *flow עם ניווט/אחסון/IDB* (משחק שלם, admin add/edit/delete): E2E.
+
+- _לוגיקה גרידא_ (חישובי שורות ב-WordDisplay, derive, formatting): Unit.
+- _קומפוננטה עם state פנימי_ (TypingInput, HintButton, VirtualKeyboard): Component.
+- _flow עם ניווט/אחסון/IDB_ (משחק שלם, admin add/edit/delete): E2E.
 
 ה-baseline הקיים: `playwright.config.ts` + `e2e/demo.test.ts` + Vitest configured ל-2 projects (client browser, server node) ב-`vite.config.ts`.
 
@@ -160,24 +180,24 @@
 
 - [ ] לחיצה על רמז → השמעת קבצי האודיו של הכרטיס + הצגת אותיות (`forceShow=true`) למשך `hintDuration`.
 - [ ] צינון לאחר רמז: כפתור disabled עם countdown של `hintCooldown`.
-- [ ] מקלדת חסומה בזמן רמז (`isHintActive` — כעת לא מטופל; אם נדרש — לבדוק).
+- [ ] הקלדה מותרת בזמן רמז בשתי המקלדות; הצלחה מבטלת את הרמז והטיימר, ו-callback ישן אינו משנה מופע חדש.
 
 #### F.7 חזרות (`cardRepetitions`)
 
 - [ ] `2` — playQueue באורך `cards.length × 2`, מעורבב.
-- [ ] `0` — אינסופי, queue מתמלא דינמית.
-- [ ] בסיום — אם `boosterEnabled && autoBoosterLoop` → reward ואז restart; אחרת → CompletionScreen.
+- [ ] `0` — רציף עם מופע יחיד בגודל קבוע; לכל בחירה מזהה מופע חדש.
+- [ ] בכל הצלחה בודקים `turnsPerReward` מהקיט. סוף סבב מתחת לסף אינו נותן פרס מוקדם; לולאה מתחילה סבב נוסף ושומרת יתרה. סף בסוף סבב מפעיל פרס אחד בלבד.
 
 #### F.8 חזרה מהגדרות (`game-session`)
 
 - [ ] התחל משחק → התקדם 3 כרטיסים → ⚙️ → חזור → המשחק ממשיך מהמילה ה-4 (לא מתחיל מההתחלה).
-- [ ] אם משנים `cardRepetitions` או סט הכרטיסים — מאפס.
+- [ ] שינוי `cardRepetitions` חל בסבב הבא; תצוגה ומשוב בחזרה. שינוי מילה מאפס רק את קלטה, ומחיקה עוברת למופע התקף הבא. אין הרחבה שקטה של בחירה.
 
 #### F.9 CompletionScreen
 
 - [ ] מופיע בסיום הסבב (כש-`!autoBoosterLoop`).
 - [ ] כפתור "שחק שוב" → restart.
-- [ ] כפתור "מחזק" → `boosterService.triggerReward` אם `boosterEnabled`. **כפתור disabled מיד אחרי לחיצה למניעת לחיצות כפולות** (regression test לבאג שתוקן).
+- [ ] מחזק ידני מופיע רק ליתרה כשמחזק מופעל. התחלה ננעלת מיד; הצלחה צורכת אותה פעם אחת. כשל מציג retry מפורש ושומר זכאות אחת, ללא retry מה-render.
 - [ ] כפתור "יציאה" → onExit.
 
 ### G. הגדרות (Settings) — E2E
@@ -214,7 +234,7 @@
   - `getAssetUrl('data:image/png;base64,...')` → as-is
   - `getAssetUrl('/cards/foo.png')` → `https://static.../cards/foo.png`
   - `getCardImageUrl('known-id')` → CDN URL
-  - `getCardImageUrl('unknown-id')` → placeholder URL
+  - `getCardImageUrl('unknown-id')` אינו מחזיר אובייקט לימודי מטעה; מוכנות לתרגול נקבעת לאחר decode
   - `getCardImage({id: 'x'})` כש-IDB ריק → CDN fallback (מצריך mock של `cardImageStore`)
 
 - `src/lib/utils/image-helpers.ts`
@@ -236,13 +256,13 @@
   - `currentIndex` שונה — האות הנכונה מודגשת.
   - `wordDisplayMode='hidden'` — האותיות לא מוצגות (אבל הקוביות קיימות).
   - `forceShow=true` (רמז) — כן מוצגות.
-  - `compact=true` — `--max-cube-w` מוקטן.
+  - קוביות מקבלות תקציב גובה מוגבל וזורמות לשורות; אין מינימום `max(40svh,100cqb)`.
   - `beginnerMode=true` + `currentIndex=3` — אותיות 0-2 ירוקות, 3 מודגשת, 4+ מטושטשות.
   - **regression**: עם 7 אותיות + container 400px — `aspect-ratio` נשמר + רוחב הקוביות ≤ container/7.
 
 - **`HintButton.svelte`**:
   - `disabled=false` — לחיצה מפעילה onClick.
-  - `cooldownRemaining > 0` — disabled, מציג countdown.
+  - deadline עתידי — disabled, מציג `CooldownRing` מהקיט; הליבה קובעת זכאות לרמז.
 
 - **`VirtualKeyboard.svelte`**:
   - `mode='full'` — כל האותיות.
@@ -252,12 +272,12 @@
 - **`TypingInput.svelte`**:
   - הקלדה תקינה — `value` מתעדכן.
   - הקלדה שגויה — animate shake.
-  - `targetWord === value` → `onSuccess` נקרא פעם אחת.
-  - `beginnerMode` → `beforeinput` חוסם תווים שגויים.
+  - עריכת השלמה עוברת ל-session; אין effect המפעיל הצלחה מהקומפוננטה.
+  - מצב מתחילים: אותה פונקציית הערכה דוחה תו שגוי בפיזי, וירטואלי, paste ו-composition.
 
 - **`ImageDisplay.svelte`**:
   - `src` עם `blob:` URL — מועבר as-is לתג `<img>`.
-  - `src` עם path יחסי — מומר ל-CDN.
+  - `src` מגיע מ-resolver ready; הכפתור והתמונה ממלאים מסגרת ב-contain.
   - לחיצה → `onclick` נקרא.
 
 ---
@@ -266,13 +286,13 @@
 
 חשוב להוסיף בדיקה לכל באג שתפסנו, כדי שלא יחזור.
 
-| באג | טסט |
-|---|---|
-| גלישת קוביות אותיות | E2E: viewport 770×950, מילה של 7 אותיות → `cube.boundingBox().width × 7 + gaps ≤ container.width`. |
-| `$state(new Map)` לא תגובתי | E2E: הוסף תמונה → רענן `/select/...` → `expect(img.src).toMatch(/^blob:/)`. **שילוב עם `expectNoConsoleErrors` כדי לתפוס גם `state_unsafe_mutation`**. |
-| לחיצות כפולות על כפתור מחזק | E2E: סיים סבב → דאבל-קליק על "מחזק" → triggerReward נקרא רק פעם. |
-| SSR error ב-`localStorage` | בדיקה: `curl /admin/settings` → status 200, אין `[500]` בלוגים. |
-| `state_unsafe_mutation` ב-`cardImageStore.get` | E2E: כל בדיקה עם `expectNoConsoleErrors`. ספציפית: רנדור של `/admin/shelves/[shelfId]/[boxId]` עם 3 כרטיסים → צבירת errors == []. |
+| באג                                            | טסט                                                                                                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| גלישת קוביות אותיות                            | E2E: viewport 770×950, מילה של 7 אותיות → `cube.boundingBox().width × 7 + gaps ≤ container.width`.                                                     |
+| `$state(new Map)` לא תגובתי                    | E2E: הוסף תמונה → רענן `/select/...` → `expect(img.src).toMatch(/^blob:/)`. **שילוב עם `expectNoConsoleErrors` כדי לתפוס גם `state_unsafe_mutation`**. |
+| לחיצות כפולות על כפתור מחזק                    | E2E: סיים סבב → דאבל-קליק על "מחזק" → triggerReward נקרא רק פעם.                                                                                       |
+| SSR error ב-`localStorage`                     | בדיקה: `curl /admin/settings` → status 200, אין `[500]` בלוגים.                                                                                        |
+| `state_unsafe_mutation` ב-`cardImageStore.get` | E2E: כל בדיקה עם `expectNoConsoleErrors`. ספציפית: רנדור של `/admin/shelves/[shelfId]/[boxId]` עם 3 כרטיסים → צבירת errors == [].                      |
 
 ---
 

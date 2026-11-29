@@ -20,8 +20,8 @@ test('מחיקת כרטיס מסירה את התמונה גם מ-IndexedDB', asy
 	// מחיקה: לוחצים על ה-🗑️ בכרטיס הספציפי שלנו
 	const ourCardContainer = page
 		.getByRole('heading', { level: 4, name: word })
-		.locator('xpath=../..');
-	await ourCardContainer.getByRole('button', { name: '🗑️' }).click();
+		.locator('xpath=ancestor::article[1]');
+	await ourCardContainer.getByRole('button', { name: 'מחק כרטיס' }).click();
 
 	// הכרטיס נעלם מהרשימה
 	await expect(page.getByRole('heading', { level: 4, name: word })).toHaveCount(0);

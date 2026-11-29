@@ -78,3 +78,9 @@ body {
 .wd-completion-btn:hover {
 	transform: translateY(-0.25rem);
 }
+
+html, body { margin: 0; min-inline-size: 0; min-block-size: 100%; }
+body { overflow-y: auto; }
+*, *::before, *::after { box-sizing: border-box; }
+
+.wd-navigation-button { min-inline-size: 48px; min-block-size: 48px; }

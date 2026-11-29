@@ -1,167 +1,158 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
-	import { fade } from 'svelte/transition';
-	import { getShelfImage } from '$lib/utils/image-helpers';
-
+	import { cardEditor } from '$lib/services/card-editor';
+	import { contentLanguage as text, contentErrorMessage } from '$lib/services/language';
+	import { getShelfCoverCard } from '$lib/utils/image-helpers';
+	import CardImage from '$lib/components/CardImage.svelte';
+	import type { Shelf } from '$lib/types';
 	let newShelfName = $state('');
-	let isEditing = $state<string | null>(null);
+	let editing = $state<string | null>(null);
 	let editName = $state('');
 	let editColor = $state('');
-
-	function handleAddShelf() {
-		if (!newShelfName.trim()) return;
-		shelvesStore.addShelf(newShelfName);
-		newShelfName = '';
+	let error = $state('');
+	let pending = $state(false);
+	const blocked = $derived(pending || shelvesStore.error !== null);
+	function href(path: string) {
+		const query = new URLSearchParams();
+		const target = page.url.searchParams.get('returnUrl');
+		if (target !== null) query.set('returnUrl', target);
+		return path + (query.size ? `?${query}` : '');
 	}
-
-	function startEdit(shelf: any) {
-		isEditing = shelf.id;
+	function addShelf() {
+		if (blocked) return;
+		const result = shelvesStore.addShelf(newShelfName);
+		if (result.isErr()) {
+			error = contentErrorMessage(result.error);
+			return;
+		}
+		newShelfName = '';
+		error = '';
+	}
+	function startEdit(shelf: Shelf) {
+		editing = shelf.id;
 		editName = shelf.name;
 		editColor = shelf.color || '#FDBA74';
 	}
-
 	function saveEdit(id: string) {
-		if (!editName.trim()) return;
-		shelvesStore.updateShelf(id, editName, editColor);
-		isEditing = null;
-	}
-
-	function handleDelete(id: string) {
-		if (confirm('האם אתה בטוח שברצונך למחוק מדף זה? כל הקופסאות והכרטיסים בתוכו יימחקו.')) {
-			shelvesStore.deleteShelf(id);
+		if (blocked) return;
+		const result = shelvesStore.updateShelf(id, editName, editColor);
+		if (result.isErr()) {
+			error = contentErrorMessage(result.error);
+			return;
 		}
+		editing = null;
+		error = '';
 	}
-
-	function focus(node: HTMLElement) {
-		node.focus();
+	async function remove(id: string) {
+		if (blocked || !confirm(text.confirmShelf)) return;
+		pending = true;
+		const result = await cardEditor.deleteContent({
+			kind: 'delete-shelf',
+			shelfId: id,
+			expectedRevision: shelvesStore.revision
+		});
+		pending = false;
+		error = result.isErr()
+			? contentErrorMessage(result.error) +
+				(result.error.kind === 'compensation' ? ` (${result.error.ids.join(', ')})` : '')
+			: '';
 	}
 </script>
 
-<div class="space-y-6">
-	<div class="flex items-center justify-between">
-		<h2 class="text-2xl font-bold text-slate-700">ניהול מדפים</h2>
-		<div class="flex gap-2">
-			<input
-				type="text"
-				bind:value={newShelfName}
-				placeholder="שם מדף חדש..."
-				class="px-4 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500"
-				onkeydown={(e) => e.key === 'Enter' && handleAddShelf()}
-			/>
-			<button
-				onclick={handleAddShelf}
-				class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors font-medium shadow-sm"
-				disabled={!newShelfName.trim()}
-			>
-				הוסף מדף
-			</button>
-		</div>
-	</div>
-
-	{#if shelvesStore.shelves.length === 0}
-		<div
-			class="text-center py-12 text-slate-500 bg-white rounded-xl shadow-sm border border-slate-100"
-			in:fade
+<div class="min-w-0 space-y-6" dir="rtl">
+	<h2 class="text-2xl font-bold text-slate-700">{text.manageShelves}</h2>
+	{#if shelvesStore.error}<p role="alert" class="rounded-lg bg-red-50 p-3 text-red-700">
+			{text.contentRecovery}
+		</p>{/if}
+	{#if error}<p role="alert" class="wrap-anywhere text-red-700">{error}</p>{/if}
+	<form
+		onsubmit={(event) => {
+			event.preventDefault();
+			addShelf();
+		}}
+		class="flex min-w-0 flex-wrap gap-2"
+	>
+		<input
+			type="text"
+			bind:value={newShelfName}
+			aria-label={text.newShelf}
+			placeholder={text.newShelf}
+			disabled={blocked}
+			class="min-h-12 min-w-0 grow basis-44 rounded-lg border border-slate-300 px-4 py-2"
+		/>
+		<button
+			disabled={blocked || !newShelfName.trim()}
+			class="min-h-12 rounded-lg bg-orange-500 px-4 py-2 font-medium text-white disabled:opacity-50"
+			>{text.addShelf}</button
 		>
-			<p class="text-lg">אין עדיין מדפים. צור את המדף הראשון!</p>
-		</div>
-	{:else}
-		<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-			{#each shelvesStore.shelves as shelf (shelf.id)}
-				<div
-					class="bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow border border-slate-200 overflow-hidden flex flex-col relative"
-					style="border-top: 8px solid {shelf.color ?? '#ccc'}"
-					in:fade
-				>
-					<!-- Cover Image Area -->
-					<div
-						class="h-32 w-full bg-slate-100 flex items-center justify-center overflow-hidden relative border-b border-slate-100"
-					>
-						{#if getShelfImage(shelf)}
-							<img
-								src={getShelfImage(shelf)}
-								alt={shelf.name}
-								class="w-full h-full object-cover object-top"
-							/>
-						{:else}
-							<div class="text-3xl opacity-20">📚</div>
-						{/if}
-					</div>
-
-					<div class="p-6 flex-1">
-						{#if isEditing === shelf.id}
-							<div class="flex flex-col gap-2 mb-4">
-								<input
-									type="text"
-									bind:value={editName}
-									class="w-full px-2 py-1 border rounded focus:outline-none focus:ring-1 focus:ring-orange-500"
-									use:focus
-									onkeydown={(e) => e.key === 'Enter' && saveEdit(shelf.id)}
-								/>
-								<div class="flex items-center gap-2">
-									<span class="text-sm text-slate-500">צבע:</span>
-									<input
-										type="color"
-										bind:value={editColor}
-										class="h-8 w-16 cursor-pointer border rounded"
-									/>
-								</div>
-								<div class="flex justify-end gap-2 mt-2">
-									<button
-										onclick={() => saveEdit(shelf.id)}
-										class="text-green-600 hover:text-green-700 font-bold bg-green-50 px-2 py-1 rounded"
-										>שמור</button
-									>
-									<button
-										onclick={() => (isEditing = null)}
-										class="text-red-500 hover:text-red-600 bg-red-50 px-2 py-1 rounded"
-										>ביטול</button
-									>
-								</div>
-							</div>
-						{:else}
-							<div class="flex justify-between items-start mb-4">
-								<h3 class="text-xl font-bold text-slate-800 break-words">{shelf.name}</h3>
-								<div class="flex gap-2">
-									<button
-										onclick={() => startEdit(shelf)}
-										class="p-1 text-slate-400 hover:text-blue-500 transition-colors"
-										title="ערוך שם וצבע"
-									>
-										✎
-									</button>
-									<button
-										onclick={() => handleDelete(shelf.id)}
-										class="p-1 text-slate-400 hover:text-red-500 transition-colors"
-										title="מחק מדף"
-									>
-										🗑️
-									</button>
-								</div>
-							</div>
-						{/if}
-
-						<div class="text-sm text-slate-500 mb-2">
-							{shelf.boxes.length} קופסאות
-						</div>
-
-						{#if shelf.coverBoxId}
-							<div
-								class="text-xs text-orange-500 font-medium bg-orange-50 inline-block px-2 py-1 rounded-full"
+	</form>
+	{#if shelvesStore.shelves.length === 0}<p
+			class="rounded-xl bg-white p-8 text-center text-slate-500"
+		>
+			{text.noShelves}
+		</p>{/if}
+	<div class="grid min-w-0 grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+		{#each shelvesStore.shelves as shelf (shelf.id)}
+			<article
+				class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+				style:border-block-start="8px solid {shelf.color || '#ccc'}"
+			>
+				<div class="h-32"><CardImage card={getShelfCoverCard(shelf)} /></div>
+				<div class="min-w-0 flex-1 space-y-3 p-4">
+					{#if editing === shelf.id}
+						<label class="block"
+							>{text.name}<input
+								bind:value={editName}
+								disabled={blocked}
+								class="min-h-12 w-full min-w-0 rounded border px-2"
+							/></label
+						>
+						<label class="flex min-h-12 items-center gap-2"
+							>{text.color}<input
+								type="color"
+								bind:value={editColor}
+								disabled={blocked}
+								class="h-12 w-16"
+							/></label
+						>
+						<div class="flex flex-wrap gap-2">
+							<button
+								onclick={() => saveEdit(shelf.id)}
+								disabled={blocked || !editName.trim()}
+								class="min-h-12 rounded bg-green-50 px-4 text-green-700">{text.save}</button
+							><button
+								onclick={() => (editing = null)}
+								disabled={pending}
+								class="min-h-12 rounded bg-slate-100 px-4">{text.cancel}</button
 							>
-								🌟 יש תמונת כיסוי
-							</div>
-						{/if}
-					</div>
-
-					<a
-						href="/admin/shelves/{shelf.id}"
-						class="block w-full py-3 bg-slate-50 text-center text-slate-600 font-medium hover:bg-slate-100 transition-colors border-t border-slate-100"
-					>
-						פתח מדף
-					</a>
+						</div>
+					{:else}
+						<h3 class="wrap-anywhere text-xl font-bold text-slate-800">{shelf.name}</h3>
+						<div class="flex flex-wrap gap-2">
+							<button
+								onclick={() => startEdit(shelf)}
+								disabled={blocked}
+								title={text.edit}
+								aria-label={text.edit}
+								class="min-h-12 min-w-12 rounded bg-slate-50">✎</button
+							><button
+								onclick={() => remove(shelf.id)}
+								disabled={blocked}
+								title={text.deleteShelf}
+								aria-label={text.deleteShelf}
+								class="min-h-12 min-w-12 rounded bg-slate-50">🗑️</button
+							>
+						</div>
+					{/if}
+					<p class="text-sm text-slate-500">{shelf.boxes.length} {text.boxes}</p>
+					{#if shelf.coverBoxId}<p class="text-sm text-orange-700">{text.cover}</p>{/if}
 				</div>
-			{/each}
-		</div>
-	{/if}
+				<a
+					href={href(`/admin/shelves/${encodeURIComponent(shelf.id)}`)}
+					class="min-h-12 bg-slate-50 p-3 text-center text-slate-700">{text.openShelf}</a
+				>
+			</article>
+		{/each}
+	</div>
 </div>
