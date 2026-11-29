@@ -3,6 +3,12 @@
     import type { Result } from "../../lib/result";
 
     const settingsSaveStatusKey = Symbol("game-settings-save-status");
+    const settingsScopeKey = Symbol("game-settings-scope");
+
+    /** תחום התצוגה בלבד; שורה עצמאית ממשיכה להציג את דריסת הפרופיל. */
+    export function useGameSettingsScope() {
+        return getContext<(() => "general" | "profile") | undefined>(settingsScopeKey) ?? (() => "profile" as const);
+    }
 
     /** מחבר תוצאת שמירה מפורשת לחיווי המסך, בלי כתיבה מתוך מינוי. */
     export function useGameSettingsSaveStatus() {
@@ -31,7 +37,6 @@
         getProfilesState,
     } from "../../lib/config/profile-manager";
     import { language } from "../language";
-    import SegmentedControl from "../primitives/SegmentedControl.svelte";
     import ProfileBar from "./ProfileBar.svelte";
     import SettingsForm from "./SettingsForm.svelte";
     import { overrideKeysStore } from "./override-keys-store";
@@ -82,6 +87,29 @@
         { value: "profile" as const, label: text.profile(activeName) },
     ]);
 
+    function moveScope(event: KeyboardEvent, index: number) {
+        if (
+            ![
+                "ArrowLeft",
+                "ArrowRight",
+                "ArrowUp",
+                "ArrowDown",
+                "Home",
+                "End",
+            ].includes(event.key)
+        )
+            return;
+        event.preventDefault();
+        const next =
+            event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - index;
+        selectedScope = scopeOptions[next].value;
+        const group =
+            event.currentTarget instanceof HTMLElement
+                ? event.currentTarget.parentElement
+                : null;
+        group?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
+    }
+
     function showSaved() {
         saved = true;
         clearTimeout(savedTimeout);
@@ -91,6 +119,7 @@
     }
 
     setContext(settingsSaveStatusKey, showSaved);
+    setContext(settingsScopeKey, () => scope);
 
     onMount(() => {
         profilesState = getProfilesState();
@@ -127,29 +156,40 @@
             onApply={(next) => form?.applyProfileConfig(next)}
             onSave={async () => (await form?.saveProfile()) ?? false}
         >
+            {#snippet selectionActions()}
+                {#if scope === "profile" && overrides.current.length > 0}
+                    <button type="button" class="clear-all" onclick={clearAll}
+                        >{text.clearAll}</button
+                    >
+                {/if}
+            {/snippet}
             {#snippet scopeControl()}
                 <div class="scope-control">
                     <p>{text.scope}</p>
-                    <SegmentedControl
-                        options={scopeOptions}
-                        value={scope}
-                        onchange={(value) => {
-                            selectedScope = value;
-                        }}
+                    <div
+                        class="scope-options"
+                        role="radiogroup"
                         aria-label={text.scope}
-                    />
+                    >
+                        {#each scopeOptions as option, index (option.value)}
+                            <button
+                                type="button"
+                                role="radio"
+                                aria-checked={scope === option.value}
+                                tabindex={scope === option.value ? 0 : -1}
+                                onclick={() => {
+                                    selectedScope = option.value;
+                                }}
+                                onkeydown={(event) => moveScope(event, index)}
+                                >{option.label}</button
+                            >
+                        {/each}
+                    </div>
                 </div>
             {/snippet}
             {#snippet layout(selection: Snippet, management: Snippet)}
                 {@render selection()}
                 <section class="game-section" aria-label={title}>
-                    {#if overrides.current.length > 0}
-                        <button
-                            type="button"
-                            class="clear-all"
-                            onclick={clearAll}>{text.clearAll}</button
-                        >
-                    {/if}
                     {#if resetError}<p role="alert">{text.resetError}</p>{/if}
                     {@render gameSection(scope)}
                 </section>
@@ -157,7 +197,7 @@
                     class="booster-section"
                     aria-labelledby={`${id}-booster`}
                 >
-                    <h2 id={`${id}-booster`}>
+                    <h2 id={`${id}-booster`} class="sr-only">
                         {profilesState.uiEnabled
                             ? text.boosterProfile(activeName)
                             : text.booster}
@@ -185,81 +225,105 @@
         min-height: 0;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 2rem;
+        padding: 32px 32px 40px;
+        scrollbar-color: #94a3b8 transparent;
         color: var(--theme-panel-text);
         font-family: var(--theme-font-body, sans-serif);
-        font-size: 1rem;
+        font-size: 14px;
+        line-height: 20px;
+        font-variant-numeric: tabular-nums;
     }
     .settings-panel {
         width: 100%;
-        max-width: 36rem;
+        max-width: 32rem;
         margin-inline: auto;
         display: grid;
         align-content: start;
-        gap: 0.75rem;
+        gap: 24px;
     }
     header {
+        position: relative;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.75rem;
-        margin-block-end: 0.75rem;
+        gap: 16px;
+        height: 40px;
     }
     h1 {
         margin: 0;
-        font-size: 28px;
-        font-weight: 700;
+        font-size: 30px;
+        line-height: 36px;
+        font-weight: 900;
         color: var(--theme-panel-text);
-    }
-    h2 {
-        margin-block: 0.5rem 0.75rem;
-        font-size: 1.125rem;
-        font-weight: 700;
-    }
-    .scope-control p {
-        margin-block: 0 0.5rem;
-        font-size: 0.875rem;
-        color: var(--theme-panel-text-muted);
-    }
-    .scope-control :global([role="radiogroup"]) {
-        display: flex;
-        background: var(--theme-panel-field-bg);
-        border-radius: 0.5rem;
-        padding: 0.25rem;
-    }
-    .scope-control :global([role="radio"]) {
-        flex: 1;
-        min-height: 44px;
-        padding: 0.5rem;
-        border: 0;
-        border-radius: 0.4rem;
-        background: transparent;
-        color: var(--theme-panel-field-text);
-        font-size: 1rem;
-        cursor: pointer;
-    }
-    .scope-control :global([aria-checked="true"]) {
-        background: var(--theme-brand-primary);
-        color: var(--theme-text-on-brand);
     }
     .saved {
         flex: 1;
         margin: 0;
-        font-size: 0.875rem;
+        font-size: 14px;
         color: var(--theme-panel-text-muted);
+    }
+    .scope-control p {
+        margin: 0 0 8px;
+        font-size: 14px;
+        line-height: 20px;
+        color: var(--theme-panel-text-muted);
+    }
+    .scope-options {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
     }
     button {
         min-height: 44px;
-        padding: 0.5rem 1rem;
-        border: 1px solid var(--theme-panel-card-border);
-        border-radius: 0.75rem;
-        background: var(--theme-panel-card-bg);
-        color: var(--theme-panel-text);
-        font-size: 1rem;
         cursor: pointer;
+        color: var(--theme-panel-text);
+        font: inherit;
+    }
+    .scope-options button {
+        min-width: 44px;
+        padding: 8px;
+        border: 0;
+        border-block-end: 2px solid transparent;
+        border-radius: 8px 8px 0 0;
+        background: transparent;
+        color: var(--theme-panel-text-muted);
+        font-size: 16px;
+        line-height: 24px;
+    }
+    .scope-options [aria-checked="true"] {
+        background: var(
+            --theme-panel-scope-selected-bg,
+            var(--theme-panel-card-bg)
+        );
+        border-block-end-color: var(--theme-brand-primary);
+        color: var(--theme-panel-text);
+    }
+    .back {
+        min-width: 64px;
+        padding: 8px 16px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--theme-panel-back-bg, var(--theme-panel-card-bg));
+        font-size: 16px;
+        line-height: 24px;
     }
     .clear-all {
-        margin-block-end: 0.75rem;
+        padding: 8px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--theme-panel-action-text, var(--theme-panel-text));
+        white-space: nowrap;
+    }
+    button:hover {
+        opacity: 0.8;
+    }
+    button:focus-visible {
+        outline: 2px solid var(--theme-brand-primary);
+        outline-offset: 2px;
+    }
+    .booster-section {
+        position: relative;
     }
     .booster-section :global(input) {
         accent-color: var(--theme-brand-primary);
@@ -267,9 +331,18 @@
     [role="alert"] {
         color: var(--theme-panel-text);
     }
-    @media (max-width: 600px) {
+    .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    @media (max-width: 620px) {
         .game-settings-page {
-            padding: 1rem;
+            padding: 24px 16px 32px;
         }
     }
 </style>

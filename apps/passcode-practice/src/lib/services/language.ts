@@ -4,7 +4,7 @@
  */
 
 export const language = {
-  pageTitle: "תרגול סיסמא",
+  pageTitle: "תרגול סיסמה",
 
   // === Header ===
   homeLabel: "חזרה לתפריט",
@@ -13,7 +13,11 @@ export const language = {
 
   // === משחק ===
   progressLabel: "לפרס",
-  cooldownSecondsLabel: "שניות להמתנה",
+  cooldownSecondsLabel: "שניות",
+  deleteDigit: "מחק ספרה אחרונה",
+  keypad: "לוח ספרות",
+  enteredDigits: (count: number, total: number) =>
+    `הסיסמה: ${count} מתוך ${total} ספרות הוכנסו`,
   feedback: {
     correct: "נכון!",
     praise: "כל הכבוד!",
@@ -21,45 +25,50 @@ export const language = {
     retry: "נסה שוב!",
   },
   hint: {
-    passcode: "הסיסמא לתרגול",
-    passcodeLabel: "רמז: הסיסמא לתרגול",
+    passcode: "הסיסמה לתרגול",
+    passcodeLabel: "רמז: הסיסמה לתרגול",
     label: "רמז",
     show: "הצג רמז",
+    nextHint: "רמז נוסף בעוד",
+    remaining: (seconds: number) => `${seconds} שניות`,
   },
 
   // === הקראה (TTS) ===
-  ttsSuccess: "כל הכבוד! הסיסמא נכונה!",
+  ttsSuccess: "כל הכבוד! הסיסמה נכונה!",
   ttsWrong: "לא נכון, נסה שוב",
 
   // === מסך הגדרות ===
-  settingsPageTitle: "הגדרות - תרגול סיסמא",
+  settingsPageTitle: "הגדרות - תרגול סיסמה",
   settingsHeading: "הגדרות",
   backLabel: "חזרה",
   settingsLoading: "טוען הגדרות...",
   initializationError: "טעינת ההגדרות נכשלה. יש לרענן את הדף ולנסות שוב.",
   gameSettings: {
-    passcode: "הסיסמא לתרגול",
+    passcode: "הסיסמה לתרגול",
     passcodeDescription: "הזן את קוד הגישה של האייפד (ספרות בלבד)",
-    hidePasscode: "הסתר סיסמא",
-    showPasscode: "הצג סיסמא",
-    invalidPasscode: "הסיסמא חייבת להכיל ספרה אחת לפחות וספרות בלבד",
-    passcodeLength: (length: number) => `אורך הסיסמא: ${length} ספרות`,
+    hidePasscode: "הסתר סיסמה",
+    showPasscode: "הצג סיסמה",
+    invalidPasscode: "הסיסמה חייבת להכיל ספרה אחת לפחות וספרות בלבד",
+    passcodeLength: (length: number) => `אורך הסיסמה: ${length} ספרות`,
     showHint: "הצג רמז מעל הלוח",
-    showHintDescription: "תצוגת הסיסמא לתרגול ראשוני עם הדגמה",
+    hintOnRequest: "הרמז יוצג לפי בקשה",
+    voiceGroup: "הקראה",
+    showHintDescription: "תצוגת הסיסמה לתרגול ראשוני עם הדגמה",
     voiceEnabled: "הקראת משוב",
     voiceDescription: 'הקראת "כל הכבוד" / "נסה שוב" בקול',
     speakDigits: "קריאת ספרות",
     speakDigitsDescription: "קריאת כל ספרה בעת לחיצה",
     boosterEnabled: "הפעלת חיזוקים",
-    boosterDescription: "הפעלת מנגנון חיזוקים לאחר הצלחה",
+    boosterDescription: "חיזוק לאחר הצלחה",
     cooldown: "זמן המתנה בטעות",
     cooldownDescription: "משך חסימת לוח הספרות לאחר טעות",
     hintVisible: "זמן הצגת רמז",
-    hintVisibleDescription: "שניות שהסיסמא גלויה במצב רמז",
+    hintVisibleDescription: "משך הצגת הסיסמה בשניות",
     hintCooldown: "המתנה בין רמזים",
-    hintCooldownDescription: "שניות לפני שאפשר לבקש רמז נוסף",
+    hintCooldownDescription: "שניות עד שאפשר לבקש רמז נוסף",
     seconds: (seconds: number) => `${seconds} שניות`,
     saveError: "שמירת הגדרות המשחק נכשלה. יש לבדוק את הערך ולנסות שוב.",
-    reset: "איפוס הגדרות המשחק לברירת המחדל בתחום הנבחר",
+    reset: "איפוס הגדרות המשחק",
+    resetLabel: "איפוס הגדרות המשחק לברירת המחדל בתחום הנבחר",
   },
 } as const;
