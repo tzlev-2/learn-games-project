@@ -6,14 +6,17 @@
     } from "../../src/lib/config/game-settings";
     import GameSettingsPage from "../../src/ui/components/GameSettingsPage.svelte";
     import GameSettingsControlsFixture from "./GameSettingsControlsFixture.svelte";
+    import SettingsIcon from "../../src/ui/primitives/icons/SettingsIcon.svelte";
     import GameShell from "../../src/ui/shell/GameShell.svelte";
 
     let {
         settings,
         config,
+        showTitleIcon = false,
     }: {
         settings: GameSettingsHandle<{ cooldownMs: number; choices: number }>;
         config: Config;
+        showTitleIcon?: boolean;
     } = $props();
 </script>
 
@@ -22,6 +25,7 @@
         <div style="height: 100%; display: flex; flex-direction: column">
             <GameSettingsPage
                 title="Settings fixture"
+                titleIcon={showTitleIcon ? headingIcon : undefined}
                 {settings}
                 {config}
                 onBack={() => {}}
@@ -34,3 +38,5 @@
         </div>
     </GameShell>
 </div>
+
+{#snippet headingIcon()}<SettingsIcon size="1em" />{/snippet}
