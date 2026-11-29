@@ -16,7 +16,9 @@
 		"test": "npm run test:unit -- --run && npm run test:e2e",
 		"test:e2e": "playwright test",
 		"types": "wrangler types",
-		"deploy": "vite build && wrangler pages deploy"
+		"deploy": "vite build && wrangler pages deploy",
+		"build:lg": "LG_BUILD=1 vite build",
+		"deploy:lg": "bun run build:lg && CLOUDFLARE_ACCOUNT_ID=a2681969546c8fbafdc45737bd367a6f bunx wrangler pages deploy .svelte-kit/cloudflare-lg --project-name lg-lotto --branch main"
 	},
 	"devDependencies": {
 		"@eslint/compat": "^1.4.0",
@@ -52,6 +54,7 @@
 	},
 	"dependencies": {
 		"@types/canvas-confetti": "^1.9.0",
+		"arktype": "^2.2.0",
 		"canvas-confetti": "^1.9.4",
 		"learn-booster-kit": "*"
 	}

@@ -25,3 +25,13 @@ vite.config.ts.timestamp-*
 
 # Cloudflare Types
 /worker-configuration.d.ts
+
+# תומכי הקריאה שכבר נצרכים במשחק — נדרשים גם לבנייה נקייה.
+!/static/reading-icons/aleph_pear.png
+!/static/reading-icons/bet_balloon.png
+!/static/reading-icons/gimel_wheel.png
+!/static/reading-icons/dalet_fish.png
+!/static/reading-icons/he_mountain.png
+!/static/reading-icons/vav_waffle.png
+!/static/reading-icons/zayin_beard.png
+!/static/reading-icons/het_window.png

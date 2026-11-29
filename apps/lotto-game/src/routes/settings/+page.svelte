@@ -1,72 +1,44 @@
 <script lang="ts">
-	import SettingsControls from './_components/SettingsControls.svelte';
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { Button } from 'learn-booster-kit';
-	import { language } from '$lib/language';
+	import { base } from '$app/paths';
+	import { GameSettingsPage, boosterService, configStore } from 'learn-booster-kit';
+	import { settingsHandle } from '$lib/stores/settings.svelte';
+	import { initializeBooster } from '$lib/services/booster-init';
+	import { language } from '$lib/services/language';
+	import SettingsControls from './_components/SettingsControls.svelte';
+
+	let ready = $state(false);
+	let initializationError = $state(false);
+	onMount(() => {
+		let mounted = true;
+		void initializeBooster().then(() => { if (mounted) ready = true; })
+			.catch(() => { if (mounted) initializationError = true; });
+		return () => { mounted = false; };
+	});
 </script>
 
-<div class="settings-page" dir="rtl">
-	<div class="settings-inner">
-		<!-- Header -->
-		<div class="header">
-			<h1 class="title">{language.settingsPage.title}</h1>
-			<Button color="secondary" class="lotto-back-button" onclick={() => goto('/')}>
-				{language.settingsPage.backToGame}
-			</Button>
-		</div>
-
-		<SettingsControls />
+{#if initializationError}
+	<p class="initialization-message" role="alert">{language.settingsPage.initializationError}</p>
+{:else if !ready}
+	<p class="initialization-message" role="status">{language.settingsPage.loading}</p>
+{:else}
+	<div class="settings-page">
+		<GameSettingsPage title={language.settingsPage.title}
+			onBack={() => void goto(`${base}/`)} settings={settingsHandle} config={$configStore}
+			handleShowVideo={(config) => void boosterService.triggerReward(undefined, config)}>
+			{#snippet gameSection(scope)}<SettingsControls {scope} />{/snippet}
+		</GameSettingsPage>
 	</div>
-</div>
+{/if}
 
-<style type="text/postcss">
-	@reference "tailwindcss";
-
-	.settings-page {
-		/* Layout */
-		@apply w-full flex-1 h-full;
-		@apply overflow-y-auto;
-		@apply font-sans;
-
-		/* Spacing */
-		@apply p-4 md:p-8;
-
-		/* Visual */
-		background-color: var(--theme-surface-base);
-	}
-
-	.settings-inner {
-		/* Layout */
-		@apply max-w-2xl mx-auto;
-		@apply flex flex-col;
-
-		/* Spacing */
-		@apply gap-6;
-	}
-
-	.header {
-		/* Layout */
-		@apply flex items-center justify-between;
-		@apply sticky top-0;
-		@apply z-10;
-
-		/* Spacing */
-		@apply py-4;
-
-		/* Visual */
-		@apply bg-slate-50/90 backdrop-blur-sm;
-	}
-
-	.title {
-		/* Visual */
-		@apply text-3xl font-bold text-slate-800;
-	}
-
-	/* Button של הקיט (secondary = ירוק ב-theme) — גודל וצל כמו הכפתור הקודם */
-	:global(.lotto-back-button) {
-		min-height: auto;
-		padding: 0.625rem 1.25rem;
-		border-radius: 0.75rem;
-		box-shadow: var(--theme-shadow-elevated);
-	}
+<style>
+	.settings-page { min-height: 0; height: 100%; overflow: hidden; background: var(--theme-surface-base); }
+	.settings-page :global(.settings-panel) { max-width: 42rem; }
+	.settings-page :global(.settings-panel > header h1) { font-size: 1.875rem; line-height: 2.25rem; font-weight: 700; color: #1e293b; }
+	.settings-page :global(.back) { background: var(--theme-brand-secondary); color: white; border-radius: 0.75rem; box-shadow: var(--theme-shadow-elevated); }
+	/* שורות הלוטו נשארות בשתי עמודות; סימון פרופיל עובר שורה בתוך התא. */
+	.settings-page :global(.settings-container .setting-row .heading) { flex-wrap: wrap; }
+	.settings-page :global(.settings-container .setting-row strong) { min-width: 0; flex: 1 1 auto; }
+	.initialization-message { padding: 1.5rem; text-align: center; color: var(--theme-text-primary); }
 </style>

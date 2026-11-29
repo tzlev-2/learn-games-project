@@ -13,7 +13,9 @@
  * `runGameSettingsMigrations` — כך שאותה מיגרציה תעבוד גם אם ההגדרות יעברו
  * בעתיד ל-`profile.gameSettings` של הקיט.
  */
+import { type } from 'arktype';
 import {
+	type GameSettingsDefinition,
 	err,
 	ok,
 	parseSelection,
@@ -27,28 +29,29 @@ import {
 export const LOTTO_GAME_ID = 'lotto-game';
 export const LOTTO_SETTINGS_VERSION = 3;
 
-export type GameMode = 'lotto' | 'memory';
-export type LoopMode = 'finite' | 'infinite';
+const finiteNumber = type('number').narrow(Number.isFinite);
 
-/** צורת ההגדרות השמורה (v3) */
-export interface LottoSettingsData {
-	schemaVersion: number;
-	gameMode: GameMode;
-	pairCount: number;
-	contentProviderId: string;
-	/** providerId → בחירת המורה (axisId → itemIds) */
-	contentSelections: Record<string, ProviderSelection>;
-	/** providerId → הגדרות שאינן בחירה (למשל `colorMode` של צורות) */
-	contentSettings: Record<string, Record<string, unknown>>;
-	loopMode: LoopMode;
-	totalRounds: number;
-	boosterEnabled: boolean;
-	autoBooster: boolean;
-	enableDeselect: boolean;
-	hideMatchedCards: boolean;
-	feedbackDurationSec: number;
-	autoNextRound: boolean;
-}
+export const LottoSettingsSchema = type({
+	schemaVersion: '3',
+	gameMode: "'lotto' | 'memory'",
+	pairCount: finiteNumber,
+	contentProviderId: 'string',
+	contentSelections: { '[string]': { '[string]': 'string[]' } },
+	contentSettings: { '[string]': { '[string]': 'unknown' } },
+	loopMode: "'finite' | 'infinite'",
+	totalRounds: finiteNumber,
+	boosterEnabled: 'boolean',
+	autoBooster: 'boolean',
+	enableDeselect: 'boolean',
+	hideMatchedCards: 'boolean',
+	feedbackDurationSec: finiteNumber,
+	autoNextRound: 'boolean'
+});
+
+/** הסכמה היא מקור הטיפוס, כולל הבחירות הרב-ציריות והגדרות כל ספק. */
+export type LottoSettingsData = typeof LottoSettingsSchema.infer;
+export type GameMode = LottoSettingsData['gameMode'];
+export type LoopMode = LottoSettingsData['loopMode'];
 
 export const DEFAULT_SETTINGS: LottoSettingsData = {
 	schemaVersion: LOTTO_SETTINGS_VERSION,
@@ -176,25 +179,11 @@ export interface ParsedLottoSettings {
 	invalidFields: string[];
 }
 
-type FieldGuard = (value: unknown) => boolean;
-
-const isNumber: FieldGuard = (v) => typeof v === 'number' && Number.isFinite(v);
-const isBoolean: FieldGuard = (v) => typeof v === 'boolean';
-const isString: FieldGuard = (v) => typeof v === 'string';
-
-const FIELD_GUARDS: Partial<Record<keyof LottoSettingsData, FieldGuard>> = {
-	gameMode: (v) => v === 'lotto' || v === 'memory',
-	pairCount: isNumber,
-	contentProviderId: isString,
-	loopMode: (v) => v === 'finite' || v === 'infinite',
-	totalRounds: isNumber,
-	boosterEnabled: isBoolean,
-	autoBooster: isBoolean,
-	enableDeselect: isBoolean,
-	hideMatchedCards: isBoolean,
-	feedbackDurationSec: isNumber,
-	autoNextRound: isBoolean
-};
+const PRIMITIVE_FIELDS = [
+	'gameMode', 'pairCount', 'contentProviderId', 'loopMode', 'totalRounds',
+	'boosterEnabled', 'autoBooster', 'enableDeselect', 'hideMatchedCards',
+	'feedbackDurationSec', 'autoNextRound'
+] as const satisfies readonly (keyof LottoSettingsData)[];
 
 /**
  * אימות הגדרות v3 (אחרי מיגרציה). שדה חסר → ברירת מחדל; שדה לא תקין →
@@ -211,10 +200,10 @@ export function parseLottoSettings(raw: unknown): Result<ParsedLottoSettings, Va
 	const settings: LottoSettingsData = { ...DEFAULT_SETTINGS, contentSelections: {}, contentSettings: {} };
 	const target = settings as unknown as RawSettings;
 
-	for (const [field, guard] of Object.entries(FIELD_GUARDS) as [keyof LottoSettingsData, FieldGuard][]) {
+	for (const field of PRIMITIVE_FIELDS) {
 		const value = data[field];
 		if (value === undefined) continue;
-		if (guard(value)) target[field] = value;
+		if (LottoSettingsSchema.get(field).allows(value)) target[field] = value;
 		else invalidFields.push(field);
 	}
 
@@ -256,3 +245,19 @@ export function loadLottoSettings(raw: unknown): Result<ParsedLottoSettings, Val
 	});
 	return parseLottoSettings(migrated.data);
 }
+
+/** שומר על טעינת v1/v2/v3 ועל תיקון שדה בודד לפי החוזה הוותיק. */
+export function migrateLegacySettings(raw: unknown): unknown {
+	const result = loadLottoSettings(raw);
+	return result.isOk() ? result.value.settings : raw;
+}
+
+export const settingsDefinition = {
+	gameId: LOTTO_GAME_ID,
+	defaults: DEFAULT_SETTINGS,
+	schema: LottoSettingsSchema,
+	currentVersion: LOTTO_SETTINGS_VERSION,
+	migrate: migrateLottoSettings,
+	legacyStorageKey: 'lotto-game-settings',
+	migrateLegacy: migrateLegacySettings
+} satisfies GameSettingsDefinition<LottoSettingsData>;
