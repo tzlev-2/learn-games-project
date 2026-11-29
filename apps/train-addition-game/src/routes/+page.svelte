@@ -1,12 +1,15 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { StartScreen } from "learn-booster-kit";
+  import { base } from "$app/paths";
+  import { initializeBooster } from "$lib/services/booster-init";
+  import { StartScreen, TrainIcon, GamepadIcon } from "learn-booster-kit";
   import { gameState } from "$lib/stores/game-state.svelte";
   import { language } from "$lib/services/language";
 
-  function handleStart() {
+  async function handleStart() {
+    await initializeBooster();
     gameState.startRound(); // Initialize state if needed
-    goto("/game");
+    goto(`${base}/game`);
   }
 </script>
 
@@ -18,6 +21,7 @@
 <!-- כותרת לבנה על השמיים: ה-theme (slate) מגדיר כותרת כהה, ומסך זה דורס מקומית (ta-start) -->
 <StartScreen
   title={language.gameTitle}
+  titleIcon={titleIcon}
   subtitle={language.startSubtitle}
   background="none"
   layout="fill"
@@ -31,11 +35,18 @@
   }}
 />
 
+{#snippet titleIcon()}
+  <span class="title-glyph" aria-hidden="true"><TrainIcon size="1em" /></span>
+{/snippet}
+
 {#snippet ctaIcon()}
-  <span aria-hidden="true">🎮</span>
+  <span class="cta-glyph" aria-hidden="true"><GamepadIcon size="1em" /></span>
 {/snippet}
 
 <style>
+  .title-glyph { display: inline-block; width: 1.25em; margin-inline-end: 0.25em; vertical-align: -0.1em; }
+  .cta-glyph { display: inline-flex; align-items: center; justify-content: center; width: 1em; height: 1lh; }
+
   @keyframes -global-ta-fade-in {
     from {
       opacity: 0;

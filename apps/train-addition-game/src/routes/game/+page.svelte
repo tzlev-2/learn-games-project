@@ -6,17 +6,21 @@
   import FeedbackOverlay from "./_components/FeedbackOverlay.svelte";
   import GameWorld from "./_components/GameWorld.svelte"; // [NEW]
   import { gameState } from "$lib/stores/game-state.svelte";
+  import { assets } from "$app/paths";
+  import { initializeBooster } from "$lib/services/booster-init";
   import { settings } from "$lib/stores/settings.svelte";
   import {
     boosterService,
     BoosterContainer,
     ProgressWidget,
     type Config,
+    PartyPopperIcon, GiftIcon, RefreshIcon,
   } from "learn-booster-kit";
   import { onDestroy, onMount } from "svelte";
   import { language } from "$lib/services/language";
 
   let config = $state<Config>();
+  let ready = $state(false);
   let unsubscribeConfig: (() => void) | undefined;
 
   // Extend Global Debug with game-specific actions
@@ -25,9 +29,11 @@
 
   onMount(() => {
     // onMount לא מחכה ל-Promise; פונקציית הניקוי חייבת לחזור סינכרונית
-    boosterService
-      .init()
+    let mounted = true;
+    initializeBooster()
       .then(() => {
+        if (!mounted) return;
+        ready = true;
         unsubscribeConfig = boosterService.config.subscribe((value) => {
           config = value;
         });
@@ -55,12 +61,13 @@
           : (gameState.state = "FEEDBACK_WRONG");
       },
       toggleBooster: (force?: boolean) => {
-        settings.boosterEnabled = force ?? !settings.boosterEnabled;
+        const result = settings.set({ boosterEnabled: force ?? !settings.boosterEnabled }, "general");
+        if (result.isErr()) console.warn(result.error.summary);
         console.log("Booster enabled:", settings.boosterEnabled);
       },
     };
 
-    return () => window.removeEventListener("resize", checkHeight);
+    return () => { mounted = false; window.removeEventListener("resize", checkHeight); };
   });
 
   onDestroy(() => {
@@ -70,6 +77,7 @@
   async function handleGetReward() {
     if (isRewardPending) return; // מניעת לחיצות כפולות
     isRewardPending = true;
+    await initializeBooster();
     await boosterService.triggerReward();
     gameState.completeReward();
   }
@@ -140,27 +148,27 @@
           <!-- Reward Screen -->
           <div class="mt-20 animate-fade-in text-center">
             <h2 class="mb-8 text-6xl font-black text-white drop-shadow-lg">
-              🎉 כל הכבוד! 🎉
+              <span class="reward-glyph"><PartyPopperIcon size="1em" /></span> {language.wellDone} <span class="reward-glyph"><PartyPopperIcon size="1em" /></span>
             </h2>
             <button
               onclick={handleGetReward}
               disabled={isRewardPending}
               class="group relative overflow-hidden rounded-3xl bg-gradient-to-br from-purple-500 to-purple-700 px-12 py-8 text-4xl font-bold text-white shadow-2xl transition-all duration-300 hover:scale-105 hover:shadow-purple-400/50 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100"
             >
-              <span class="flex items-center gap-4"> 🎁 קבל פרס </span>
+              <span class="flex items-center gap-4"> <span class="reward-glyph"><GiftIcon size="1em" /></span> {language.getReward} </span>
             </button>
           </div>
         {:else if gameState.state === "LEVEL_END"}
           <!-- Level End Screen (Play Again) -->
           <div class="mt-20 animate-fade-in text-center">
             <h2 class="mb-8 text-6xl font-black text-white drop-shadow-lg">
-              כל הכבוד! סיימת את השלב.
+              {language.levelComplete}
             </h2>
             <button
               onclick={() => gameState.nextRound()}
               class="group relative overflow-hidden rounded-3xl bg-gradient-to-br from-green-500 to-green-700 px-12 py-8 text-4xl font-bold text-white shadow-2xl transition-all duration-300 hover:scale-105 hover:shadow-green-400/50 active:scale-95"
             >
-              <span class="flex items-center gap-4"> 🔄 שחק שוב </span>
+              <span class="flex items-center gap-4"> <span class="reward-glyph"><RefreshIcon size="1em" /></span> {language.playAgain} </span>
             </button>
           </div>
         {:else}
@@ -209,7 +217,7 @@
     <div
       class="flex-shrink-0 w-full grass-bg z-10"
       style="
-            background-image: url('/assets/grassMid.png');
+            background-image: url('{assets}/assets/grassMid.png');
             background-repeat: repeat-x;
             background-size: 128px 128px;
             background-position: top center; 
@@ -221,10 +229,11 @@
 <!-- Overlays -->
 <FeedbackOverlay />
 <div class="relative z-[9999] pointer-events-none">
-  <BoosterContainer />
+  {#if ready}<BoosterContainer />{/if}
 </div>
 
 <style type="text/postcss">
+  .reward-glyph { display: inline-flex; width: 1em; height: 1em; align-items: center; justify-content: center; vertical-align: -0.1em; }
   .grass-bg {
     height: 50px;
   }

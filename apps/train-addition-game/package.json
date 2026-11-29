@@ -13,11 +13,14 @@
     "test:unit": "vitest",
     "test:e2e": "playwright test",
     "deploy": "bun run build && bunx wrangler pages deploy .svelte-kit/cloudflare --project-name train-addition-game",
-    "deploy:dev": "bun run build --sourcemap inline --mode dev && bunx wrangler pages deploy .svelte-kit/cloudflare --branch dev --project-name train-addition-game"
+    "deploy:dev": "bun run build --sourcemap inline --mode dev && bunx wrangler pages deploy .svelte-kit/cloudflare --branch dev --project-name train-addition-game",
+    "build:lg": "LG_BUILD=1 vite build",
+    "deploy:lg": "bun run build:lg && CLOUDFLARE_ACCOUNT_ID=a2681969546c8fbafdc45737bd367a6f bunx wrangler pages deploy .svelte-kit/cloudflare-lg --project-name lg-train-addition --branch main"
   },
   "dependencies": {
     "dotenv": "^17.2.3",
-    "learn-booster-kit": "*"
+    "learn-booster-kit": "*",
+    "arktype": "^2.2.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",
