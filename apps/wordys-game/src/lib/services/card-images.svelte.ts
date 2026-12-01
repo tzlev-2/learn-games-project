@@ -79,6 +79,7 @@ async function dbDelete(cardId: string): Promise<void> {
 /** מצב פנימי של הקאש (תגובתי דרך SvelteMap). */
 const cache = new SvelteMap<string, string | null>();
 const inFlight = new SvelteSet<string>();
+let cacheGeneration = 0;
 
 function revoke(cardId: string) {
 	const url = cache.get(cardId);
@@ -109,10 +110,12 @@ export const cardImageStore = {
 		// לכן דוחים את כל המוטציות ל-microtask הבא — ה-render יסיים קודם.
 		queueMicrotask(() => {
 			if (cache.has(cardId)) return; // קרה תוך כדי — לא לטעון שוב
+			const generation = cacheGeneration;
 			inFlight.add(cardId);
 
 			dbGet(cardId)
 				.then((blob) => {
+					if (generation !== cacheGeneration) return;
 					if (blob) {
 						cache.set(cardId, URL.createObjectURL(blob));
 					} else {
@@ -121,10 +124,13 @@ export const cardImageStore = {
 					}
 				})
 				.catch((e) => {
+					if (generation !== cacheGeneration) return;
 					console.error(`Failed to load custom image for card ${cardId}`, e);
 					cache.set(cardId, null);
 				})
-				.finally(() => inFlight.delete(cardId));
+				.finally(() => {
+					if (generation === cacheGeneration) inFlight.delete(cardId);
+				});
 		});
 
 		return null;
@@ -156,5 +162,12 @@ export const cardImageStore = {
 	 */
 	hasCached(cardId: string): boolean {
 		return cache.get(cardId) != null;
+	},
+
+	/** מבטל תמונות וממתינים ישנים אחרי החלפת תוכן מוצלחת. */
+	invalidateAll(): void {
+		cacheGeneration++;
+		for (const cardId of cache.keys()) revoke(cardId);
+		inFlight.clear();
 	}
 };
