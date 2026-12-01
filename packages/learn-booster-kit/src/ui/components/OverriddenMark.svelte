@@ -7,7 +7,7 @@
     import { fromStore } from "svelte/store";
     import type { GameSettingsHandle } from "../../lib/config/game-settings";
     import { useGameSettingsSaveStatus, useGameSettingsScope } from "./GameSettingsPage.svelte";
-    import { language } from "../language";
+    import { getProfileDisplayName, language } from "../language";
     import { overrideKeysStore } from "./override-keys-store";
 
     let {
@@ -23,10 +23,12 @@
     let resetError = $state(false);
     let profilesState = $state(getProfilesState());
     const activeName = $derived(
-        profilesState.activeProfileId
-            ? (profilesState.profiles[profilesState.activeProfileId]?.name ??
-                  "")
-            : "",
+        getProfileDisplayName(
+            profilesState.activeProfileId
+                ? (profilesState.profiles[profilesState.activeProfileId]?.name ??
+                      "")
+                : "",
+        ),
     );
     onMount(() =>
         addProfilesListener((next) => {
