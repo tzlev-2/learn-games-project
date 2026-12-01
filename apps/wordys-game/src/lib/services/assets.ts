@@ -5,7 +5,7 @@ import type { Card } from '$lib/types';
 // קונפיגורציה שניתן לשנות בעתיד בקלות
 const STORAGE_CONFIG = {
 	provider: 'cloudflare_r2',
-	baseUrl: 'https://static.wordys-game.tzlev.ovh',
+	baseUrl: 'https://static.tzlev.ovh/apps/learn-games/wordys-game',
 	localFallback: '/static'
 };
 
