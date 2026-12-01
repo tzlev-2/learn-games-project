@@ -14,6 +14,7 @@ import { type } from "arktype";
 import { ok, err, type Result, type ValidationError } from '../result';
 import { asSettingsRecord, diffSettings } from './game-settings-core';
 import { readLegacyBoosterConfig, migrateLegacyBoosterStorage } from './legacy-config';
+import { language } from '../../ui/language';
 
 import type {
     BoosterConfig, Profile,
@@ -22,7 +23,8 @@ import type {
 
 const OLD_STORAGE_KEY = 'gingim-booster-profiles:v1';
 const STORAGE_KEY = 'learn-booster-profiles:v1';
-const DEFAULT_PROFILE_NAME = 'Default Profile';
+// גיבוי לשמות חסרים בנתונים ישנים נשמר לתאימות.
+const LEGACY_DEFAULT_PROFILE_NAME = 'Default Profile';
 
 type ProfilesListener = (state: ProfilesState) => void;
 
@@ -55,7 +57,7 @@ export function hydrateProfiles(initialConfig: BoosterConfig = getDefaultBooster
             config = legacy.config;
             legacyBackup = legacy.invalidRaw === undefined ? undefined : { raw: legacy.invalidRaw };
         }
-        const profile = buildProfile({ name: DEFAULT_PROFILE_NAME, boosterConfig: config });
+        const profile = buildProfile({ name: language.profiles.defaultName, boosterConfig: config });
         state.profiles[profile.id] = profile;
         state.order = [profile.id];
         state.activeProfileId = profile.id;
@@ -467,7 +469,7 @@ function normalizeState(value: Partial<ProfilesState>): ProfilesState {
             if (!profile) continue;
             normalized.profiles[id] = buildProfile({
                 id: profile.id,
-                name: profile.name ?? DEFAULT_PROFILE_NAME,
+                name: profile.name ?? LEGACY_DEFAULT_PROFILE_NAME,
                 color: profile.color,
                 tags: profile.tags,
                 boosterConfig: profile.boosterConfig ?? (value.dirtyBoosterConfig ?? buildFallbackBoosterConfig()),
@@ -529,7 +531,7 @@ function buildProfile(options: {
 
     const profile: Profile = {
         id: options.id ?? createProfileId(),
-        name: options.name || DEFAULT_PROFILE_NAME,
+        name: options.name || LEGACY_DEFAULT_PROFILE_NAME,
         boosterConfig: cloneBoosterConfig(options.boosterConfig),
         meta: {
             createdAt,
