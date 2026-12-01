@@ -49,6 +49,7 @@
         gameSection,
         config,
         handleShowVideo,
+        hideTurnsPerReward = false,
     }: {
         title: string;
         titleIcon?: Snippet;
@@ -57,6 +58,7 @@
         gameSection: Snippet<[GameSettingsScope]>;
         config: Config;
         handleShowVideo: (newConfig: Config) => void;
+        hideTurnsPerReward?: boolean;
     } = $props();
     const text = language.settings;
     const id = $props.id();
@@ -211,6 +213,7 @@
                         config={boosterConfig}
                         {handleShowVideo}
                         embedded={true}
+                        {hideTurnsPerReward}
                         showProfiles={false}
                         onSaved={showSaved}
                     />

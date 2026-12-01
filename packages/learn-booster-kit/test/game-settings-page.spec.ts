@@ -86,7 +86,7 @@ afterEach(async () => {
 });
 
 describe("GameSettingsPage", () => {
-    function renderPage(showTitleIcon = false) {
+    function renderPage(showTitleIcon = false, hideTurnsPerReward?: boolean) {
         const settings = defineGameSettings({
             gameId: "settings-page-test",
             defaults: { cooldownMs: 3000, choices: 4 },
@@ -96,11 +96,126 @@ describe("GameSettingsPage", () => {
         });
         instance = mount(GameSettingsPageFixture, {
             target: target(),
-            props: { settings, config: structuredClone(config), showTitleIcon },
+            props: {
+                settings,
+                config: structuredClone(config),
+                showTitleIcon,
+                hideTurnsPerReward,
+            },
         });
         flushSync();
         return settings;
     }
+
+    it.each([undefined, false])(
+        "keeps turns editable and persisted when hideTurnsPerReward is %s",
+        async (hideTurnsPerReward) => {
+            renderPage(false, hideTurnsPerReward);
+            expect(
+                document.querySelector('label[for="turnsPerVideo"]')
+                    ?.textContent,
+            ).toBe(language.booster.turns);
+            changeInput("#turnsPerVideo", "7");
+            await vi.waitFor(
+                () => {
+                    expect(
+                        profiles.getActiveProfile()?.boosterConfig
+                            .turnsPerReward,
+                    ).toBe(7);
+                },
+                { timeout: 2000 },
+            );
+            const stored = JSON.parse(
+                localStorage.getItem("learn-booster-profiles:v1")!,
+            );
+            expect(
+                stored.profiles[stored.activeProfileId].boosterConfig
+                    .turnsPerReward,
+            ).toBe(7);
+        },
+    );
+
+    it("hides only the turns field without writing or clearing the saved booster config", async () => {
+        profiles.updateProfile(profiles.getActiveProfile()!.id, {
+            boosterConfig: { ...structuredClone(config), turnsPerReward: 9 },
+        });
+        const stored = localStorage.getItem("learn-booster-profiles:v1");
+        const writes = vi.spyOn(Storage.prototype, "setItem");
+        renderPage(false, true);
+        await settle();
+        expect(document.querySelector("#turnsPerVideo")).toBeNull();
+        expect(document.querySelector('label[for="turnsPerVideo"]')).toBeNull();
+        expect(document.body.textContent).not.toContain(
+            language.booster.turnsHelp,
+        );
+        expect(document.querySelector("#displayTime")).not.toBeNull();
+        expect(document.querySelector("#mode")).not.toBeNull();
+        expect(document.querySelector("#boosterUrl")).not.toBeNull();
+        expect(profiles.getActiveProfile()?.boosterConfig.turnsPerReward).toBe(
+            9,
+        );
+        expect(localStorage.getItem("learn-booster-profiles:v1")).toBe(stored);
+        expect(writes).not.toHaveBeenCalled();
+    });
+
+    it("retains each profile's hidden turns across duration saves, switching and reopening with the default form", async () => {
+        const firstId = profiles.getActiveProfile()!.id;
+        profiles.updateProfile(firstId, {
+            boosterConfig: { ...structuredClone(config), turnsPerReward: 9 },
+        });
+        const other = profiles.createProfile({
+            name: "Second",
+            boosterConfig: { ...structuredClone(config), turnsPerReward: 13 },
+        });
+        profiles.setProfilesUiEnabled(true);
+        renderPage(false, true);
+        changeInput("#displayTime", "37");
+        await vi.waitFor(
+            () => {
+                expect(
+                    profiles.getActiveProfile()?.boosterConfig
+                        .rewardDisplayDurationMs,
+                ).toBe(37000);
+            },
+            { timeout: 2000 },
+        );
+        selectProfile(other.id);
+        await settle();
+        expect(profiles.getProfilesState().activeProfileId).toBe(other.id);
+        expect(document.querySelector("#turnsPerVideo")).toBeNull();
+        changeInput("#displayTime", "43");
+        await vi.waitFor(
+            () => {
+                expect(
+                    profiles.getActiveProfile()?.boosterConfig
+                        .rewardDisplayDurationMs,
+                ).toBe(43000);
+            },
+            { timeout: 2000 },
+        );
+        const stored = JSON.parse(
+            localStorage.getItem("learn-booster-profiles:v1")!,
+        );
+        expect(stored.profiles[firstId].boosterConfig.turnsPerReward).toBe(9);
+        expect(
+            stored.profiles[firstId].boosterConfig.rewardDisplayDurationMs,
+        ).toBe(37000);
+        expect(stored.profiles[other.id].boosterConfig.turnsPerReward).toBe(13);
+        expect(
+            stored.profiles[other.id].boosterConfig.rewardDisplayDurationMs,
+        ).toBe(43000);
+
+        await unmount(instance!);
+        profiles._resetProfilesStateForTesting();
+        profiles.hydrateProfiles(config);
+        renderPage();
+        expect(
+            document.querySelector<HTMLInputElement>("#turnsPerVideo")?.value,
+        ).toBe("13");
+        expect(
+            document.querySelector<HTMLInputElement>("#displayTime")?.value,
+        ).toBe("43");
+    });
 
     it.each([
         ["Default Profile", text.defaultName],
@@ -671,6 +786,37 @@ describe("GameSettingsPage", () => {
 });
 
 describe("legacy Settings and SettingsForm profile controls", () => {
+    it.each([
+        [true, undefined, true],
+        [true, false, true],
+        [true, true, false],
+        [false, undefined, true],
+        [false, false, true],
+        [false, true, true],
+    ] as const)(
+        "shows the turns field with embedded=%s and hideTurnsPerReward=%s only when expected (%s)",
+        (embedded, hideTurnsPerReward, visible) => {
+            instance = mount(SettingsForm, {
+                target: target(),
+                props: {
+                    config: structuredClone(config),
+                    handleShowVideo: () => {},
+                    embedded,
+                    hideTurnsPerReward,
+                },
+            });
+            flushSync();
+            expect(document.querySelector("#turnsPerVideo") !== null).toBe(
+                visible,
+            );
+            expect(
+                document.querySelector('label[for="turnsPerVideo"]') !== null,
+            ).toBe(visible);
+            expect(document.querySelector("#displayTime")).not.toBeNull();
+            expect(document.querySelector("#mode")).not.toBeNull();
+        },
+    );
+
     it("translates the legacy selector and deletion prompt without changing stored names", async () => {
         const legacyId = profiles.getActiveProfile()!.id;
         profiles.updateProfile(legacyId, { name: "Default Profile" });
@@ -725,6 +871,7 @@ describe("legacy Settings and SettingsForm profile controls", () => {
         expect(document.querySelectorAll(".profile-bar")).toHaveLength(1);
         expect(document.querySelector(".settings-form.embedded")).toBeNull();
         expect(document.querySelector(".profile-bar.panel")).toBeNull();
+        expect(document.querySelector("#turnsPerVideo")).not.toBeNull();
         changeInput("#displayTime", "37");
         expect(
             profiles.getProfilesState().dirtyBoosterConfig

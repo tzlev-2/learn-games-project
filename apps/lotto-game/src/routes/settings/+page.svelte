@@ -25,6 +25,7 @@
 {:else}
 	<div class="settings-page">
 		<GameSettingsPage title={language.settingsPage.title}
+			hideTurnsPerReward={true}
 			onBack={() => void goto(`${base}/`)} settings={settingsHandle} config={$configStore}
 			handleShowVideo={(config) => void boosterService.triggerReward(undefined, config)}>
 			{#snippet gameSection(scope)}<SettingsControls {scope} />{/snippet}
