@@ -28,7 +28,7 @@ function getStore() {
 }
 
 function getStaticBaseUrl(): string {
-	return import.meta.env?.VITE_STATIC_BASE_URL || '';
+	return import.meta.env?.VITE_STATIC_BASE_URL || 'https://static.tzlev.ovh';
 }
 
 // ===== שליפת אודיו מ-CDN =====
