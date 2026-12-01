@@ -36,7 +36,7 @@
         addProfilesListener,
         getProfilesState,
     } from "../../lib/config/profile-manager";
-    import { language } from "../language";
+    import { getProfileDisplayName, language } from "../language";
     import ProfileBar from "./ProfileBar.svelte";
     import SettingsForm from "./SettingsForm.svelte";
     import { overrideKeysStore } from "./override-keys-store";
@@ -72,10 +72,12 @@
         profilesState.uiEnabled ? selectedScope : "general",
     );
     const activeName = $derived(
-        profilesState.activeProfileId
-            ? (profilesState.profiles[profilesState.activeProfileId]?.name ??
-                  "")
-            : "",
+        getProfileDisplayName(
+            profilesState.activeProfileId
+                ? (profilesState.profiles[profilesState.activeProfileId]?.name ??
+                      "")
+                : "",
+        ),
     );
     // הפרופיל נטען לפני init; מאגר המחזק עשוי עדיין להכיל ברירות מחדל.
     const boosterConfig = $derived(

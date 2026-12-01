@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { getDefaultConfig } from '../src/lib/config/default-config';
+import { getProfileDisplayName, language } from '../src/ui/language';
 
 // profile-manager שומר state ברמת המודול (isInitialized).
 // כל test מקבל instance טרי על-ידי resetModules + dynamic import.
@@ -20,6 +21,10 @@ describe('initializeProfiles', () => {
     const state = await pm.initializeProfiles(baseConfig);
     expect(state.order).toHaveLength(1);
     expect(state.activeProfileId).toBeTruthy();
+    expect(state.profiles[state.activeProfileId!].name).toBe(language.profiles.defaultName);
+    expect(pm.getActiveProfile()!.name).toBe(language.profiles.defaultName);
+    expect(pm.exportProfiles().profiles[0].name).toBe(language.profiles.defaultName);
+    expect(JSON.parse(localStorage.getItem('learn-booster-profiles:v1')!)).toEqual(state);
   });
 
   it('קריאה חוזרת מחזירה אותו state (idempotent)', async () => {
@@ -131,5 +136,40 @@ describe('exportProfiles / importProfiles', () => {
   it('importProfiles עם schemaVersion שגוי זורק שגיאה', () => {
     const exported = pm.exportProfiles();
     expect(() => pm.importProfiles({ ...exported, schemaVersion: 999 })).toThrow();
+  });
+
+  it('טעינה ותצוגה של שם ברירת המחדל הישן משאירות את האחסון והייצוא זהים', async () => {
+    pm.updateProfile(pm.getActiveProfile()!.id, { name: 'Default Profile' });
+    const stored = localStorage.getItem('learn-booster-profiles:v1');
+    const snapshot = pm.getProfilesState();
+    const exported = pm.exportProfiles();
+
+    pm._resetProfilesStateForTesting();
+    await pm.initializeProfiles(baseConfig);
+    expect(getProfileDisplayName(pm.getActiveProfile()!.name)).toBe(language.profiles.defaultName);
+    expect(pm.getActiveProfile()!.name).toBe('Default Profile');
+    expect(pm.getProfilesState()).toEqual(snapshot);
+    expect(pm.exportProfiles()).toEqual(exported);
+    expect(localStorage.getItem('learn-booster-profiles:v1')).toBe(stored);
+  });
+
+  it('ייבוא וייצוא שומרים את השם הישן ואת השמות המותאמים ללא תרגום הנתונים', () => {
+    const names = ['Default Profile', 'Default Profile copy', 'default profile', language.profiles.suggestedName(2)];
+    const exported = pm.exportProfiles();
+    const template = exported.profiles[0];
+    const payload = {
+      ...exported,
+      profiles: names.map((name, index) => ({ ...template, id: `imported-${index}`, name })),
+      activeProfileId: 'imported-0',
+    };
+
+    const imported = pm.importProfiles(payload, { replace: true });
+    expect(imported.order.map(id => imported.profiles[id].name)).toEqual(names);
+    expect(pm.exportProfiles()).toEqual(payload);
+    expect(JSON.parse(localStorage.getItem('learn-booster-profiles:v1')!)).toEqual(imported);
+    expect(imported.order.map(id => getProfileDisplayName(imported.profiles[id].name))).toEqual([
+      language.profiles.defaultName, ...names.slice(1),
+    ]);
+    expect(pm.exportProfiles()).toEqual(payload);
   });
 });

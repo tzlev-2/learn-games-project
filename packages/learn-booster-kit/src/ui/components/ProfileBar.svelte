@@ -10,7 +10,7 @@
         setActiveProfile,
         setProfilesUiEnabled,
     } from "../../lib/config/profile-manager";
-    import { language } from "../language";
+    import { getProfileDisplayName, language } from "../language";
     import CheckIcon from "../primitives/icons/CheckIcon.svelte";
 
     interface Props {
@@ -132,7 +132,11 @@
     async function remove() {
         if (!canDelete || !selectedProfile) return;
         const removing = selectedProfile;
-        if (!window.confirm(text.confirmDelete(removing.name))) return;
+        if (
+            !window.confirm(
+                text.confirmDelete(getProfileDisplayName(removing.name)),
+            )
+        ) return;
         if (immediate) {
             const replacement = orderedProfiles.find(
                 (profile) => profile.id !== removing.id,
@@ -167,7 +171,9 @@
                     }}
                 >
                     {#each orderedProfiles as profile (profile.id)}
-                        <option value={profile.id}>{profile.name}</option>
+                        <option value={profile.id}
+                            >{getProfileDisplayName(profile.name)}</option
+                        >
                     {:else}
                         <option value="">{text.empty}</option>
                     {/each}
@@ -269,7 +275,7 @@
             >
                 {#each orderedProfiles as profile (profile.id)}
                     <option value={profile.id}
-                        >{profile.name}{profile.id ===
+                        >{getProfileDisplayName(profile.name)}{profile.id ===
                         profilesState.activeProfileId
                             ? text.active
                             : ""}</option
