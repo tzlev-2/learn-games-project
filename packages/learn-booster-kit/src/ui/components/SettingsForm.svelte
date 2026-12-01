@@ -25,6 +25,8 @@
         handleShowVideo: (newConfig: Config) => void;
         onClose?: () => void;
         embedded?: boolean;
+        /** מסתיר את שדה סף המחזק בתצוגה המשובצת בלבד, בלי לשנות את ערכו. */
+        hideTurnsPerReward?: boolean;
         showProfiles?: boolean;
         onSaved?: () => void;
     }
@@ -35,6 +37,7 @@
         handleShowVideo,
         onClose,
         embedded = false,
+        hideTurnsPerReward = false,
         showProfiles = true,
         onSaved,
     }: Props = $props();
@@ -279,7 +282,7 @@
 
     {#if embedded}
         <EmbeddedBoosterFields bind:config={newConfig} bind:displayTime={videoDisplayTime}
-            {showProfiles} {isNotFullyKiosk} {disabledAppMode} {appListPromise}
+            {showProfiles} {hideTurnsPerReward} {isNotFullyKiosk} {disabledAppMode} {appListPromise}
             getConfig={getProfileConfig} onApply={applyProfileConfig} onSave={saveProfile} {showVideo} />
     {:else}
     <div class="space-y-4 md:space-y-5">

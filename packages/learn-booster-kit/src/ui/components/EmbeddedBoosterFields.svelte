@@ -9,6 +9,7 @@
         config = $bindable(),
         displayTime = $bindable(),
         showProfiles,
+        hideTurnsPerReward = false,
         isNotFullyKiosk,
         disabledAppMode,
         appListPromise,
@@ -20,6 +21,7 @@
         config: Config;
         displayTime: number;
         showProfiles: boolean;
+        hideTurnsPerReward?: boolean;
         isNotFullyKiosk: boolean;
         disabledAppMode: boolean;
         appListPromise: Promise<AppListItem[]>;
@@ -52,17 +54,19 @@
             <p class="field-help">{text.rewardHelp}</p>
         </div>
         <div class="field-pair">
-            <div class="form-field">
-                <label for="turnsPerVideo">{text.turns}</label>
-                <input
-                    id="turnsPerVideo"
-                    type="number"
-                    bind:value={config.turnsPerReward}
-                    min="1"
-                    dir="ltr"
-                />
-                <p class="field-help">{text.turnsHelp}</p>
-            </div>
+            {#if !hideTurnsPerReward}
+                <div class="form-field">
+                    <label for="turnsPerVideo">{text.turns}</label>
+                    <input
+                        id="turnsPerVideo"
+                        type="number"
+                        bind:value={config.turnsPerReward}
+                        min="1"
+                        dir="ltr"
+                    />
+                    <p class="field-help">{text.turnsHelp}</p>
+                </div>
+            {/if}
             <div class="form-field">
                 <label for="displayTime">{text.duration}</label>
                 <input
