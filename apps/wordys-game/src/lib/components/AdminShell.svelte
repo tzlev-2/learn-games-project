@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { base } from '$app/paths';
+	import { base, resolve } from '$app/paths';
 	import { language } from '$lib/services/language';
 	import { page } from '$app/state';
 	import { fade } from 'svelte/transition';
@@ -12,7 +12,7 @@
 			? 'settings'
 			: page.url.pathname.includes('/admin/shelves')
 				? 'shelves'
-				: 'words'
+				: 'content'
 	);
 </script>
 
@@ -30,7 +30,7 @@
 		</div>
 
 		<!-- Tabs -->
-		<div class="flex space-x-4 space-x-reverse border-b border-slate-200">
+		<div class="flex space-x-4 space-x-reverse overflow-x-auto border-b border-slate-200">
 			<a
 				href="{base}/admin/shelves{page.url.search.includes('returnUrl') ? page.url.search : ''}"
 				class="px-4 py-2 font-medium transition-colors border-b-2"
@@ -53,6 +53,20 @@
 			>
 				{language.gameSettings}
 			</a>
+			<!-- הנתיב נפתר לפני צירוף השאילתה; טיפוסי הגרסה הנוכחית אינם מקבלים שאילתה ב-resolve. -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -->
+			<a
+				href={resolve('/admin') + (page.url.search.includes('returnUrl') ? page.url.search : '')}
+				class="px-4 py-2 font-medium transition-colors border-b-2"
+				class:text-orange-600={activeTab === 'content'}
+				class:border-orange-600={activeTab === 'content'}
+				class:text-slate-500={activeTab !== 'content'}
+				class:border-transparent={activeTab !== 'content'}
+				class:hover:text-slate-700={activeTab !== 'content'}
+			>
+				{language.contentTransfer.title}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</div>
 
 		<!-- Content -->
