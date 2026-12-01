@@ -102,6 +102,46 @@ describe("GameSettingsPage", () => {
         return settings;
     }
 
+    it.each([
+        ["Default Profile", text.defaultName],
+        [text.defaultName, text.defaultName],
+        ["Imported student", "Imported student"],
+    ])("displays %s consistently without renaming or persisting the profile", async (name, displayName) => {
+        profiles.updateProfile(profiles.getActiveProfile()!.id, { name });
+        profiles.setProfilesUiEnabled(true);
+        const settings = renderPage();
+        await settle();
+        settings.set({ cooldownMs: 8000 }, "profile");
+        flushSync();
+        const snapshot = profiles.getProfilesState();
+        const exported = profiles.exportProfiles();
+        const stored = localStorage.getItem("learn-booster-profiles:v1");
+        const writes = vi.spyOn(Storage.prototype, "setItem");
+
+        button(settingsText.profile(displayName)).click();
+        await settle();
+        const option = document.querySelector<HTMLOptionElement>(
+            ".selection-panel option",
+        )!;
+        expect(option.value).toBe(snapshot.activeProfileId);
+        expect(option.textContent).toBe(displayName);
+        expect(
+            document.querySelector(".booster-section h2")?.textContent?.trim(),
+        ).toBe(
+            settingsText.boosterProfile(displayName),
+        );
+        expect(document.querySelector(".mark span")?.textContent).toBe(
+            settingsText.overriddenProfile(displayName),
+        );
+        if (name === "Default Profile") {
+            expect(document.body.textContent).not.toContain("Default Profile");
+        }
+        expect(profiles.getProfilesState()).toEqual(snapshot);
+        expect(profiles.exportProfiles()).toEqual(exported);
+        expect(localStorage.getItem("learn-booster-profiles:v1")).toBe(stored);
+        expect(writes).not.toHaveBeenCalled();
+    });
+
     it("keeps an optional decorative icon in the existing heading without changing its accessible title", async () => {
         renderPage(true);
         await settle();
@@ -142,7 +182,7 @@ describe("GameSettingsPage", () => {
         const before = JSON.stringify(
             profiles.getProfilesState().generalGameSettings,
         );
-        button(settingsText.profile("Default Profile")).click();
+        button(settingsText.profile(text.defaultName)).click();
         flushSync();
         expect(document.querySelector("[data-scope]")?.textContent).toBe(
             "profile",
@@ -233,7 +273,7 @@ describe("GameSettingsPage", () => {
         flushSync();
         expect(document.querySelector(".mark")).toBeNull();
         expect(document.querySelector(".clear-all")).toBeNull();
-        button(settingsText.profile("Default Profile")).click();
+        button(settingsText.profile(text.defaultName)).click();
         flushSync();
         button(settingsText.clearField).click();
         flushSync();
@@ -250,7 +290,7 @@ describe("GameSettingsPage", () => {
         toggleProfiles(true);
         await settle();
         settings.set({ cooldownMs: 8000 }, "profile");
-        button(settingsText.profile("Default Profile")).click();
+        button(settingsText.profile(text.defaultName)).click();
         flushSync();
         expect(document.querySelector(".mark")).not.toBeNull();
         expect(document.querySelector(".clear-all")).not.toBeNull();
@@ -519,7 +559,7 @@ describe("GameSettingsPage", () => {
             name: "Second",
             boosterConfig: structuredClone(config),
         });
-        button(settingsText.profile("Default Profile")).click();
+        button(settingsText.profile(text.defaultName)).click();
         flushSync();
         expect(document.querySelector(".saved")?.textContent).toBe("");
         selectProfile(other.id);
@@ -541,7 +581,7 @@ describe("GameSettingsPage", () => {
             document.querySelector('.profile-bar [role="radiogroup"]'),
         ).not.toBeNull();
         changeInput("#turnsPerVideo", "7");
-        button(settingsText.profile("Default Profile")).click();
+        button(settingsText.profile(text.defaultName)).click();
         flushSync();
         await vi.waitFor(
             () =>
@@ -631,6 +671,47 @@ describe("GameSettingsPage", () => {
 });
 
 describe("legacy Settings and SettingsForm profile controls", () => {
+    it("translates the legacy selector and deletion prompt without changing stored names", async () => {
+        const legacyId = profiles.getActiveProfile()!.id;
+        profiles.updateProfile(legacyId, { name: "Default Profile" });
+        const other = profiles.createProfile({ name: "Imported student" });
+        profiles.setActiveProfile(other.id);
+        profiles.setProfilesUiEnabled(true);
+        instance = mount(SettingsForm, {
+            target: target(),
+            props: {
+                config: structuredClone(config),
+                handleShowVideo: () => {},
+            },
+        });
+        flushSync();
+        await settle();
+        const select = document.querySelector<HTMLSelectElement>(
+            ".profile-bar select",
+        )!;
+        expect(
+            [...select.options].map((option) => [option.value, option.textContent]),
+        ).toEqual([
+            [legacyId, text.defaultName],
+            [other.id, `Imported student${text.active}`],
+        ]);
+        const stored = localStorage.getItem("learn-booster-profiles:v1");
+        const snapshot = profiles.getProfilesState();
+        const exported = profiles.exportProfiles();
+        const writes = vi.spyOn(Storage.prototype, "setItem");
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+        selectProfile(legacyId);
+        button(text.delete).click();
+        await settle();
+        expect(confirm).toHaveBeenCalledWith(text.confirmDelete(text.defaultName));
+        expect(document.body.textContent).not.toContain("Default Profile");
+        expect(profiles.getProfilesState()).toEqual(snapshot);
+        expect(profiles.exportProfiles()).toEqual(exported);
+        expect(localStorage.getItem("learn-booster-profiles:v1")).toBe(stored);
+        expect(writes).not.toHaveBeenCalled();
+    });
+
     it("shows profiles by default, saves duration drafts, creates and deletes profiles", async () => {
         profiles.setProfilesUiEnabled(true);
         instance = mount(Settings, {

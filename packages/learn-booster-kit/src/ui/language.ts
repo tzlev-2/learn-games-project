@@ -53,6 +53,7 @@ export const language = {
         version: "גרסה",
     },
     profiles: {
+        defaultName: "פרופיל ברירת מחדל",
         title: "ניהול פרופילים",
         description: "שמרו והחילו הגדרות שונות לכל תלמיד או תרחיש.",
         immediateDescription: "המחזק נשמר תמיד לפרופיל הפעיל.",
@@ -79,3 +80,8 @@ export const language = {
         error: "פעולת הפרופיל נכשלה. נסו שוב.",
     },
 } as const;
+
+/** מתרגם רק את שם ברירת המחדל הישן בתצוגה, בלי לשנות את הפרופיל השמור. */
+export function getProfileDisplayName(name: string): string {
+    return name === "Default Profile" ? language.profiles.defaultName : name;
+}
