@@ -1,5 +1,911 @@
 # יומן פיתוח (Walkthrough)
 
+## 2026-12-03 01:23 IST — שילוב תיקוני Wordys בענף הפלטפורמה
+
+מוזגו עבודות `7097ff5` (כולל 29.11) על בסיס `dev` ‏`4d81556`, תוך שימור profiles v3, הגדרות כלליות ודריסות פרופיל, `defineGameSettings`, מסך `/settings` של הקיט והפניית `/admin/settings`. מפתח המראה והטופס הפרטי לא הוחזרו. שתי היסטוריות היומן נשמרות בהמשך כרשומות של ענפי המקור.
+
+- שמירת המחזק מחזירה Result ואינה טוענת סרטונים. החלפת מקור/תיקייה מנקה `video.videos`; בדיקת וידאו נפרדת ומבטלת תשובות ישנות. הודעת המדיה "הסרטונים לא נטענו. שגיאה: …" נפרדת מחיווי השמירה, שמבחין בין validation, conflict ו־storage.
+- הועברו בדיקת expected raw לפני כתיבה, גיבוי raw לפני מיגרציה, שמירת קלט פגום/עתידי ללא דריסה ופיצוי IO. לא הועברו loader/writer מקבילים לפרופילים v2 ולמפתח המראה. שחזור מלא בממשק, טרנזקציה לכל פעולות CRUD ונעילה אטומית חוצת טאבים נשארו כחוב; אין טענת crash atomicity. חוזה dev של טיוטת הגדרות משחק בזיכרון אחרי כשל נשמר.
+- TTS שנקטע מחזיר `cancelled` ואינו מוצג כשגיאת משחק. תיקון האימות מנע כפל cancel באותו מנוע, בלי שינוי בדיקת הרכבת המקורית. ערכי DEV החסרים ב־Bun מנורמלים ל־boolean, בלי שינוי ציפיות sort-cards.
+- נשמרו `hideTurnsPerReward`, חזרה לפורטל במסך מורה בלבד, שמות פרופילים בעברית ו־overlay לפי `screen.height`. `ProgressWidget` המשותף נשאר מ־dev; תיאור variant compact בהיסטוריה להלן הוא גרסת ביניים, ו־Wordys משתמש ב־RewardProgress ייעודי.
+
+אימות רציף עם nice, לכל היותר 2 workers ביחידה ו־worker אחד ב־Playwright: מטריצה32/32; קיט647 עברו (1 skipped ו־9 todo קיימים); יחידות המשחקים passcode6/find-letter56/lotto141/sort-cards13/train36/Wordys158; client14; proxy11. check ושתי בניות בכל ששת המשחקים ובניית פורטל עברו; לפורטל תצורת בנייה אחת. אחרי תיקון CSS מקומי לטופס Wordys צר (398→390px) עברו שוב check ושתי הבניות. E2E: ‏62/66 בתוצאת הריצה המלאה והמעקב הממוקד; 4 כשלים רק בתרחישי הבסיס המותרים (מתג1, מספרי1, staff CRUD×2). ציפיות הניווט והפריסה נשמרו; selectors הותאמו ל־SVG, לפקד combobox ולכתיבה המושהית של מסך dev.
+
+נפרסו רק ששת lg-* והפורטל בענף integration. Fully אמיתי ב־10.90.90.9: ‏14/14 — Drive200; שמירה ללא בקשה חדשה; Drive403 מבוקר עם הודעת מדיה נפרדת וערכים שנשמרו אחרי reload; חזרה לפורטל בטאב1; משחק2 מילים ופס0→1→2/3; בקשות אותיות ושבח `?v=danit-2`; תמונה מעל מילה לאורך ללא גלילה. חמש תמונות נפתחו בפועל. localStorage והסיבוב שוחזרו; אין טענת שמיעה בחומרה. 15 כתובות ייצור נשארו זהות ל־S0 ולפני הפריסה. `main` נשאר `70a07cb`; אין פריסת ייצור.
+
+ראיות מפורטות: `/home/user/projects/orchestrator-tasks/wordys-merge-into-dev-20261202/` — `artifacts/validation.json`, `validation-mobile.json`, `e2e-disposition.json`, `deployment.json`, `native/qa.json`, `native/visual-review.json`, `production-after.json`. קוד המועמד קפוא ב־`source-candidate.json`; רשומה זו היא תיעוד post-QA.
+
+
+## רשומות מענף תיקוני Wordys — היסטוריית המיזוג
+
+
+מסמך זה מתעד שינויים **חוצי פרויקטים** ותשתית כללית במונוריפו.
+
+לתיעוד ספציפי של כל פרויקט, ראה את קובץ `docs/walkthrough.md` בתוך תיקיית הפרויקט.
+
+---
+
+## 2026-12-02 20:32 — הקיט: שמירת הגדרות בלי טעינת סרטונים, וקטיעת הקראה אינה כשל
+
+- `config-manager.ts`: `updateConfigResult` כבר לא טוען סרטונים לפני שמירה. כשל Drive חסם עד עכשיו כל שמירה, גם של "כל כמה מילים", והוצג כ"לא ניתן לשמור". החלפת מקור או תיקייה מאפסת את רשימת הסרטונים השמורה; המחזק והנגן טוענים אותה כשהם מופעלים, כפי שכבר עשו. `preparePreviewConfigResult` (תצוגה מקדימה) עדיין טוען.
+- `tts.ts`: אירוע `interrupted`/`canceled` של הדפדפן מוחזר כ־`cancelled` ולא כ־`playback`.
+- חל על כל המשחקים שמשתמשים בקיט. בדיקת ההתנגשות בזמן טעינת מדיה הוחלפה בבדיקה שהשמירה מסתיימת לפני כתיבת פרופיל מאוחרת, כי אין יותר חלון טעינה. נוספו בדיקות לשמירה כש־Drive מחזיר 403 ולקטיעת הקראה. פרטי Wordys ביומן האפליקציה.
+
+## 2026-12-02 17:09 — Wordys והקיט: מסגרת משחק והתקדמות בפס העליון
+
+- Wordys משתמש ב־`GameShell` וב־`HeaderBar` המשותפים למסך בעל תקציב גובה מוגדר: ניווט והתקדמות בפס, תרגול גמיש ומקלדת עברית בתחתית. `fitWordLayout` מחשב קוביות ריבועיות מתוך השטח הפנוי; הפרטים ורשת בדיקות הקבלה ביומן Wordys.
+- לקיט נוסף `ProgressWidget variant="compact"` ללא שינוי של ברירת המחדל. בדיקת רכיב בצרכן מכסה את שתי התצוגות; check של שתי החבילות, 113 בדיקות Wordys ו־520 בדיקות קיט עברו. תוצאות אימות המסך הסופי מצורפות ביומן האפליקציה.
+- אין מיזוג או פריסה קבועה; התוצר נבדק בתצוגה הזמנית ובנתוני QA מבודדים. אין שינוי בממשק הצוות או במדיניות הסשן/המחזק.
+
+## 2026-11-29 17:46 — נחתם אימות מימוש Wordys והקיט
+
+- הושלמו תיקוני רצף המשחק, סף המחזק, התוכן וההגדרות ב-`learn-games-project` לפי המדיניות המאושרת. Wordys: 104 יחידה/דפדפן, 22 production E2E ו-14 זרימות עם מנועי השמע והמחזק המקוריים; קיט: 520 יחידה (1 skipped ו-9 todo קיימים) ו-47 בדיקות UI. בדיקות check בחבילות שהשתנו ובניית Wordys עברו. חתימות 41 מקורות Svelte הסופיים תואמות לבדיקת MCP ללא issues.
+- פריסת הממשק: 259 מקרי משחק ו-42 admin בשבע מידות; 126 צילומי viewport בממדים מדויקים נבדקו חזותית. שבע בדיקות סיום כיסו שלוש פעולות וצריכת יתרה ידנית פעם אחת. במלאי 112 כרטיסים נמצאו 43 תמונות CDN מפוענחות ו-69 חסרות; CONTENT-01 מותן בלבד. לא נוצרו או הועלו נכסים.
+- נבדק שימוש ממשי ב-find-letter, lotto, sort-cards, train-addition, passcode, jigsaw v2 ו-kit-test-screen: הגדרות, מקור מחזק מקומי וחזרה; בחירת Provider נשמרה בצרכניו. jigsaw בדק גרירה שהזיזה חתיכה ותצוגת מחזק לדוגמה; לא הורכב פאזל שלם. מגבלות הבסיס מתועדות בנפרד: 6 שגיאות Fully types בכל גרסת jigsaw, ו-unhandled init בטסט train הקיים.
+- מאמת Cursor עצמאי סקר את המקור הסופי `fc2dc2f`, הריץ 47 UI ובדק Wordys עם 404 ואז retry ל-200: אירוע playing מפוענח, שני request IDs בלבד, null בסיום וללא זכאות כפולה. שגיאות רתמה מוקדמות נשמרו ותוקנו; ההכרעה מבוססת על פעולות ומדידות שהושלמו.
+- הדוח המלא, מפת 24 הממצאים, A01–A12 והוראות שחזור הנתונים נמצאים ב-`orchestrator-tasks/wordys-fix-20261129/IMPLEMENTATION-REPORT.md` מחוץ לריפו. סוכני הביצוע והמאמת נסגרו לאחר אימות; עצי העבודה שלהם, שרתי QA ופרופיל Chrome פרטי נוקו. עץ המתזמר והארכיונים נשמרו למסירה. לא בוצעו מיזוג, פריסה, שינוי מכשירים או בדיקת Fully, Drive חי ואיכות TTS.
+
+
+## 2026-11-29 17:36 — בידוד אירועי וידאו בין בקשות לאותו מקור
+
+- רגרסיית DOM הראתה ש-`playing` מאלמנט בקשה A יכול היה להתחיל timer ולדווח הצלחה לבקשה B שהשתמשה באותו URL. `VideoMain` מצלם כעת בעלות source/revision/request עם המקור שנטען, וה-dialog נוצר מחדש רק עבור בעלות מקור חדשה. callbacks וטעינות אסינכרוניות נבדקים מול הבעלות העדכנית.
+- `VideoDialog` מסנן event של אלמנט או בעלות ישנים, גם ב-playing/waiting/ended ובתוצאת play מאוחרת. decode/load/error של המקור התקף ממשיכים לעבוד לפני show; רק אירועי הפעלה וטיימר דורשים visible. אין שינוי חתימת השירות או מדיניות משך הפרס.
+- בדיקת הרגרסיה החדשה הפעילה וידאו אמיתי בלחיצה, החליפה A→B באותו URL ואז הזריקה אירועים לאלמנט הישן ומיד אחרי hide. היא נכשלה לפני התיקון ועוברת אחריו; כל47 בדיקות ה-UI,520 בדיקות הקיט,Wordys104 ו-check/build המשולבים עברו. Svelte MCP: שני הרכיבים הסופיים ללא issues. הריצה הראשונה של התיקון תפסה timeout במקום media ב-decode נסתר; ה-guard תוקן וה-oracle המקורי נשמר.
+
+
+## 2026-11-29 17:18 — ריכוז תווי המקלדת ואימות viewport סופי
+
+- סדר התווים של המקלדת המלאה הועבר מ-`input-model.ts` ל-`language.game.keyboardCharacters`, ללא שינוי תווים או סדר. הליבה נשארת ללא IO.
+- תרחישי production עם Audio/TTS המקוריים עברו14/14, כולל ספים1/2/3, pause ושמירת זכאות אחרי כשל→תיקון מקור→retry. בדיקת lifecycle נפרדת לאתר מקומי עברה duration/סגירה→פירוק→ניווט, ללא pageerror ובלי iframe נוסף. T-01 נשאר תצפית נפרדת ממפת24.
+- מטריצת259 משחק ו-42 admin עברה בשבע מידות. fixture96×96 גלוי ומפוענח נבדק ב-admin. צילומי viewport בממדים מדויקים נפתחו לעין, כולל ראש/אמצע/סוף במסכים הנגללים; צילומי fullPage קודמים שסבלו מקיצוץ scrollbar נשמרו כראיה היסטורית בלבד. מילים סינתטיות במטריצת פריסה אינן הוכחת התאמה סמנטית של תמונות.
+- 22 production E2E עברו שוב על build משולב. הביקורת העצמאית עוד משלימה שימוש jigsaw/showcase ותרחיש פרס; הדוח החיצוני של המשימה הוא מקור תוצאות המסירה.
+
+
+## 2026-11-29 17:07
+
+### Wordys: ליבת session ותוכן עקבי על חוזי הקיט
+
+- הוחלפו ניהול תור וקלט מקומיים בליבה טהורה עם מופעים, נעילה לפני IO ופקודות במעטפת root. יתרת הצלחות, סף הקיט, רמז, pause ו-retry פועלים לפי המדיניות המאושרת. תוכן והגדרות עוברים schemas ומסלולי שמירה עם תוצאות כשל מפורשות.
+- תיקוני תמונה חסרה, עריכת CDN/IDB, בעלות URLs, ניווט ושחזור, labels ו-RTL מפורטים ביומן Wordys. נוספה תלות ArkType ישירה עם lock תואם; לא נוסף engine או Result מקביל.
+- האינטגרציה עברה Wordys check, 104 בדיקות יחידה/דפדפן, 22 production E2E ו-build. משחק בפועל בחמשת הצרכנים find-letter/lotto/sort-cards/train-addition/passcode בדק מחזק אתר אחד, חזרה, שער Enter ועריכת מקור; כולם עברו לאחר תיקון מועמד Proxy בקיט, ובשני צרכני Provider נשמרה הבחירה.
+- מלאי Wordys נבדק מול CDN: 43/112 תמונות מפוענחות ו-69 חסרות, ללא עוגייה או מחיקת תוכן; ההשלמה הגרפית נפרדת. בדיקות הפריסה הסופיות והביקורת העצמאית בתהליך; מגבלות בסיס מאומתות: 6 שגיאות Fully types בכל גרסת jigsaw, ו-unhandled init בטסט train הקיים. אין שינוי קוד במשחקים אלה.
+
+---
+
+## 2026-11-29 17:04
+
+### אמינות חוזי הקיט: הגדרות, תוצאות מדיה ושער ניהול
+
+#### מה בוצע?
+
+- נוסף מסלול Result אמיתי לאחסון קונפיג, שמע, טעינת וידאו ומחזק בשירות הקיים. APIs הוותיקים נשמרו כמתאמים; schema מחזק v2 מאמת סף שלם ומשך תקף, ומיגרציות/פרופילים/import מגבים raw לפני שינוי שמצריך migration או repair. כשל כתיבה אינו מפרסם מועמד, ופיצוי נכשל מדווח במפורש.
+- בקשת מחזק מצלמת קונפיג ומזהה; הנגנים מאמתים בעלות מקור ואירועים, preview override נשמר, ו-hide מפרק iframe כדי למנוע טעינה מוסתרת נוספת. הועבר native disabled, ושער הניהול משתמש במיקוד הילד הטבעי גם ב-Enter וב-Space.
+- `kit-test-screen` כולל בדיקות וידאו מקומי, כשלי decode, בעלות blob/בקשה, HTTP אמיתי עבור טעינות iframe, כפתורים ושער. ה-fixture לשרת פעיל רק ב-serve. אין שינויי פריסה.
+- רגרסיית משחקים בפועל חשפה מועמד Svelte Proxy שנדחה ב-clone; המיזוג הפרטי תוקן ונבדק בלי לשנות את חוזה `deepMerge` או את משחקי הצרכנים.
+
+#### בדיקות ומגבלות
+
+קיט: 520 בדיקות עברו (1 skipped ו-9 todo קיימים); kit-test-screen: 46 בדיקות דפדפן עברו. בדיקת Svelte MCP הרשמית לא העלתה issues במקורות Svelte המשולבים. תוצאות הצרכנים ובדיקות Wordys נרשמות ברשומת האינטגרציה ובדוח `orchestrator-tasks/wordys-fix-20261129/IMPLEMENTATION-REPORT.md` מחוץ לריפו. מכשיר Fully, Drive חי ואיכות TTS דורשים אימות נפרד לפני שחרור.
+
+---
+
+## 2026-11-25 11:56
+
+### כפתור ההגדרות אחיד בכל המשחקים — `IconButton variant="floating"`
+
+אבי ראה בתצוגה המקדימה שכפתור ההגדרות נראה אחרת בכל משחק: אפור על עיגול בהיר ב"איפה האות?", סגול עם צל בלוטו, ולבן על עיגול כהה במשחקים עם הפס העליון הכהה. הגלגל עצמו כבר היה אותו `SettingsIcon`. ההבדל הגיע מה-theme של כל משחק ומעיצוב פרטי בלוטו וב-Wordy's. גם ב-`dev` הכפתור לא היה אחיד: ארבעה מימושים שונים.
+
+#### מה בוצע?
+
+- **קיט** — ל-`IconButton` נוסף `variant="floating"`: עיגול לבן חצי-שקוף, blur, צל, אייקון `slate-600`. המראה קבוע ולא תלוי ב-theme, ונלקח מהכפתור הצף של Wordy's (`wd-float-btn`).
+- **משחקים** — כפתור ההגדרות ב-find-letter (מסך פתיחה ומסך משחק), בלוטו, בתרגול סיסמה, במיון כרטיסים, ברכבת החיבור וב-Wordy's עבר ל-`floating`, עם אייקון בגודל 22. כפתור ה"בית" שליד ההגדרות בפס העליון של תרגול סיסמה, מיון כרטיסים ורכבת החיבור עבר גם הוא, כדי ששני הכפתורים בפס ייראו אותו דבר.
+- **נמחקו** העיצובים הפרטיים `lotto-settings-button` (לוטו) ו-`wd-float-btn` (Wordy's).
+- **בדיקה** — `apps/kit-test-screen/src/lib/primitives/IconButton.svelte.test.ts`: מקרה ל-`floating`.
+
+#### בדיקות
+
+- `bun run check` — 0 שגיאות בקיט, בשישת המשחקים וב-`kit-test-screen`.
+- build של ששת המשחקים עבר; צילום הפינה העליונה במשחקים — הכפתור זהה בכולם.
+- בדיקת ה-browser החדשה **לא רצה**: הדפדפן של Playwright (`chromium_headless_shell-1208`) לא מותקן במכונה.
+
+---
+
+## 2026-11-20 15:10
+
+### קיט: theme "lotto" — הלוטו על קומפוננטות ה-shell
+
+- `packages/learn-booster-kit/src/ui/theme/themes/lotto.css` — theme חדש שממופה מצבעי הלוטו (אינדיגו/סגול, ירוק ל"המשך", גופן המערכת). radius נשאר 4/8/16px — מה שהמשחק קיבל לפניו — כדי שאף `rounded-*` במשחק לא ישתנה.
+- `styles.css` מייבא אותו; `apps/kit-test-screen` — אפשרות "Lotto" בבורר.
+- הלוטו (`app.html`: `data-theme="lotto"`) עובר ל-`GameShell` / `HeaderBar` / `ScoreBadge` / `IconButton` / `Button` — פירוט ב-`apps/lotto-game/docs/walkthrough.md`.
+
+---
+
+## 2026-11-20 14:35
+
+### שלבים 3-4 בתכנית הפלטפורמה — Provider משותף "אותיות וניקוד", find-letter והלוטו עליו
+
+"תוכן אחד, כמה משחקים": המאגר של find-letter (אותיות, ניקוד, צירופים, דמיון, מיפוי TTS) יצא מהמשחק ל-Provider משותף בקיט, ושני משחקים צורכים אותו.
+
+#### מה בוצע?
+
+- **קיט** — `src/content/providers/hebrew-letters/` (subpath `learn-booster-kit/content/hebrew-letters`): `hebrewLettersProvider`, צירים `letters` (26, מינימום 2) × `vowels` (10, מינימום 1), deck קרטזי מסונן ב-`isValidCombination`, `getSpeakText`, `areItemsSimilar`, `LetterPairContent`. `AxisSelector` קיבל `enforceMinSelected` / `defaultSelection` (additive). אייקון ייחודי לבורר סוג התוכן.
+- **find-letter** — המשחק גנרי מעל ה-Provider; הגדרות v6 (`contentProviderId` + `contentSelections`) רשומות ב-`registerGameSchema` עם מיגרציה (סוגר את §9.1).
+- **לוטו** — `hebrew-letters` נרשם כ-Provider רביעי לצד `letters`/`shapes`/`reading`; אין שינוי בצורת ההגדרות השמורות.
+- **תיעוד** — `docs/platform-plan.md` §6.4: איפה ה-Provider המשותף יושב ולמה; `packages/learn-booster-kit/docs/content-provider.md` §7.
+
+#### החלטות ארכיטקטורה
+
+- **התוכן המשותף בקיט ולא ב-package נפרד** — בלי תלות חדשה ובלי שינוי lockfile; subpath נפרד שומר את ה-root export נקי. מעבר ל-`packages/content-*` כשיהיו כמה חבילות תוכן.
+
+## 2026-11-19 11:04
+
+### קיט: `wordys` — tokens תצוגה לכותרת מסך הפתיחה
+
+`wordys.css` מגדיר את ה-tokens האופציונליים של `StartScreen`: ‏`--theme-text-heading` כתום
+(`#ea580c`, ה-brand-primary), ‏`--theme-font-size-display` ‏`clamp(3.75rem, 10vw, 6rem)` ומשקל 900 —
+כמו `text-6xl md:text-8xl font-black text-orange-600` במסך הפתיחה של wordys-game. היום רק
+ה-showcase של `kit-test-screen` משתמש ב-`wordys`.
+
+#### בעיה פתוחה שנמדדה — `rounded-sm/md/lg` של Tailwind ממופים ל-radius של ה-theme
+
+`tokens.css` ממפה `--radius-sm/md/lg` ל-`--theme-radius-*`, ולכן כל `rounded-lg` בקוד של
+אפליקציה משתנה עם ה-theme. ב-wordys (שייבא את הסגנונות של הקיט בלי `data-theme`)
+הערכים היו 4/8/16px של `default`; עם `data-theme="wordys"` הם 12/20/32px והמקשים במקלדת
+התעגלו. wordys נועץ את הערכים הקודמים ב-`layout.css` שלו. ב-sort-cards / train-addition /
+passcode ה-build השני של Tailwind (דרך `SiteBoosterMain` → `ui/app.css`) דורס בפועל את
+`--radius-lg` ל-`.5rem` — כך שגם `Card` של הקיט יוצא שם 8px. שתי הבעיות מפורטות בדוח P5.
+
+---
+
+## 2026-11-19 10:51
+
+### קיט: `slate` — גודל כותרת התצוגה לפי רוחב המסך
+
+`--theme-font-size-display` של `slate` שונה מ-`clamp(3rem, 7vmin, 3.75rem)` ל-`clamp(3rem, 6vw, 3.75rem)`.
+במשחקים הכותרת היא `text-5xl md:text-6xl` — תלויה ברוחב, ולכן 60px גם במסך נמוך כמו
+1097×685 (עם `vmin` יצא 48px). נמדד בצילומי sort-cards ו-train-addition.
+
+---
+
+## 2026-11-19 10:46
+
+### קיט: תיקונים — header כהה של `slate`, גדלי `CooldownRing`, טיפוס ב-`tts`
+
+- **`slate.css` — ה-header הכהה לא עבד.** הבלוק `[data-theme='slate'] header.lbk-header-bar`
+  דרס רק `--theme-*`, אבל ה-utilities (`bg-surface-sunken`, `text-text-secondary`…) קוראים
+  `--color-*`, ש-Tailwind מגדיר ב-`:root` כ-`var(--theme-*)` — והערך נפתר פעם אחת ב-`:root`.
+  נמדד ב-sort-cards: כפתור ב-header קיבל `rgb(254, 243, 199)` (ה-sunken הבהיר) במקום
+  `rgba(255,255,255,0.12)`. התיקון דורס באותו בלוק גם את ה-aliases `--color-*`.
+- **`CooldownRing` — ברירות המחדל של הגודל עברו ל-CSS של הקומפוננטה ב-`@layer components`.**
+  `SiteBoosterMain` / `SettingsMain` של הקיט מייבאים את `ui/app.css`, שמריץ build שני של
+  Tailwind (סורק רק את האפליקציה). ה-chunk הזה נטען אחרי ה-CSS של האפליקציה ומגדיר
+  שוב `.text-xl` באותו layer, כך ש-`sm:text-3xl` של הטבעת "נדרס" (נמדד: 20px במקום 30px
+  ב-1024px). ‏`ringClass` / `numberClass` / `messageClass` ריקים כברירת מחדל ו-utilities
+  של הצרכן עדיין גוברות. (ה-build הכפול עצמו נשאר — ראה בעיות פתוחות בדוח P5.)
+- **`tts.ts`** — cast מפורש של `SpeechSynthesisUtterance` ל-`UtteranceLike`; ה-tsconfig
+  הקפדני של האפליקציות דחה את ההשמה (`onend` עם פרמטר צר יותר).
+
+---
+
+## 2026-11-19 10:43
+
+### קיט: `StartScreen` — `layout="fill"`, תוכן בין הכותרת לכפתור, ו-tokens תצוגה ל-`slate`
+
+מסך הפתיחה של sort-cards יושב מתחת ל-header ויש בו בורר נושא ברוחב `max-w-lg`
+בין הכותרת לכפתור. כדי להעביר אותו ל-`StartScreen` נוספו props תוספתיים:
+
+- **`layout: 'screen' | 'fill'`** (ברירת מחדל `screen` — `min-h-screen` כמו קודם).
+  ‏`fill` ממלא את ההורה (`h-full`), גולל בתוכו ומרכז ב-`justify-center-safe`, כך שתוכן
+  גבוה מהמסך מתחיל מלמעלה ולא נחתך משני הצדדים.
+- **`children`** — snippet בין הכותרת לכפתור, מחוץ לעמודת הכפתור (`max-w-xs`).
+- **`class`** — classes נוספים לעטיפה (ריווח, אנימציית כניסה).
+- **`slate.css`** — הוגדרו ה-tokens האופציונליים של הכותרת (`--theme-text-heading`
+  slate-800, ‏`--theme-font-size-display` ‏`clamp(3rem, 7vmin, 3.75rem)`, משקל 900),
+  כמו `text-5xl md:text-6xl font-black` במשחקים. היום רק ה-showcase של
+  `kit-test-screen` משתמש ב-`slate`.
+- טסטים: 3 טסטים נוספים ב-`test/ui/shell/shell-ssr.spec.ts`.
+
+---
+
+## 2026-11-19 10:40
+
+### קיט: `CooldownRing` ו-`HomeIcon`
+
+- **`CooldownRing`** (`src/ui/primitives/`) — טבעת ספירה לאחור **inline**, בתוך זרימת הדף.
+  ב-sort-cards וב-train-addition הטבעת יושבת מתחת לכרטיס / לכפתורי התשובה והתוכן
+  נשאר גלוי, כך ש-`CooldownOverlay` (שחוסם את המסך) לא מתאים. ‏props: `untilTs`,
+  `durationMs`, `message`, `reserveSpace` (ברירת מחדל `true` — שקופה אבל תופסת מקום,
+  כמו במשחקים), `onComplete`, ו-`ringClass` / `numberClass` / `messageClass` עם ברירות
+  מחדל שמשחזרות את הגדלים של המשחקים. צבעים מה-theme: `feedback-error` לקשת ולמספר,
+  `border-subtle` למסלול.
+- **`HomeIcon`** — אייקון בית (Feather), אותו API כמו שאר האייקונים. מחליף את
+  `home.svg` המקומי בכפתורי הבית של ה-header.
+- טסטים: `test/ui/primitives/cooldown-ring-ssr.spec.ts` (7, node).
+
+---
+
+## 2026-11-19 10:33
+
+### קיט: כלי אודיו משותפים — `sound`, `tts`, הקלטות קוליות, ו-`shuffleArray` ב-index
+
+שלב 5 בתוכנית הפלטפורמה (`docs/platform-plan.md` §9.2) מחלץ את הכפילויות של
+`sound.ts` ו-`tts.ts` מהמשחקים לקיט. המודול החדש `src/lib/audio/` מיוצא מ-`index.ts`
+בבלוק אחד (יחד עם `shuffleArray`, `CooldownRing`, `HomeIcon`).
+
+#### מה בוצע?
+
+- **`sound.ts`** — `createUiSounds({ success, error, win })` מחזיר `playSuccess` /
+  `playError` / `playWin` (no-op כשלא הוגדר). כל צליל הוא `{ src, volume }`; ‏`src`
+  יכול להיות פונקציה שנפתרת בזמן ההשמעה (למשל lookup ב-manifest של wordys).
+  גם `createSoundPlayer` לשמות חופשיים ו-`playAudio(url)` שמתממש בסוף ההשמעה.
+  הנתיבים נשארים אצל כל משחק — הקיט לא קובע איפה הקבצים יושבים.
+- **`tts.ts`** — `speakText(text, options)`: ‏Fully Kiosk → Web Speech (`he-IL`, 0.9,
+  `cancel()` לפני הקראה) → שקט. ב-Fully ה-Promise מתממש אחרי 800ms (Fully לא מדווח
+  סיום). `useFully: false` למשחק שהקריא רק ב-Web Speech (wordys).
+- **`voice-assets.ts`** — `createVoiceAssetPlayer({ assets, baseUrl })`: הקלטות MP3
+  שנטענות ומפוענחות פעם אחת לזיכרון (Web Audio), עם fallback ל-TTS מהטקסט של הנכס
+  כשהקובץ עוד לא נטען. חולץ מ-train-addition.
+- **`shuffleArray`** — היה קיים בקיט אבל לא יוצא מ-`index.ts`; עכשיו מיוצא.
+- **טסטים** — `test/audio/{sound,tts,voice-assets}.spec.ts` (31 טסטים, node). הסביבה
+  (`Audio`, `speechSynthesis`, `fully`, `fetch`, `AudioContext`) מוזרקת דרך options.
+
+#### החלטות
+
+- **סוג `FullyTts` מינימלי** — העותקים המקומיים הצהירו `declare global { Window.fully }`
+  עם interface חלקי, וזה התנגש בהצהרה של הקיט (6 שגיאות `svelte-check` ב-sort-cards,
+  train-addition ו-passcode). המודול של הקיט לא מצהיר על `Window` — הוא קורא את
+  `window.fully` דרך cast מקומי.
+- **התנהגות זהה לעותקים** — `Audio` חדש בכל השמעה, כשלים ב-`console.warn` בלבד,
+  Promise שתמיד מתממש.
+
+---
+
+## 2026-11-19 10:45
+
+### שלב 2 בתכנית הפלטפורמה — ContentProvider רב-צירי בקיט, הלוטו עבר אליו
+
+חוזה ה-ContentProvider יצא מהלוטו ל-`learn-booster-kit` והורחב לצירי בחירה (`docs/platform-plan.md` §5), כהכנה ל-find-letter עם אותיות × ניקוד (שלב 3).
+
+#### מה בוצע?
+
+**1. הקיט — `packages/learn-booster-kit/src/content/`**
+
+- `SelectionAxis`, `ProviderSelection`, `ContentProvider<TSettings, TItem>` (`selectionAxes`, `generateDeck`, `isValidCombination`, `getDefaultSelection`...).
+- פונקציות טהורות לבחירה ול-deck, כולל מכפלה קרטזית עם סינון; `validateSelection` / `parseSelection` מחזירים `Result`.
+- `createContentRegistry` + `resolveGameContent` (הצהרת משחק), `legacyToMultiAxis` (§5.5), `AxisSelector` (§5.6).
+- 94 בדיקות חדשות (303 בקיט). מדריך: `packages/learn-booster-kit/docs/content-provider.md`.
+
+**2. הלוטו — `apps/lotto-game`**
+
+- שלושת ה-Providers הומרו ל-Providers טבעיים עם ציר יחיד; מסך הבחירה הוא `AxisSelector` של הקיט.
+- הגדרות שמורות v2 → v3 (`contentSelections` / `contentSettings` לכל provider) דרך `registerGameSchema` + `runGameSettingsMigrations` של הקיט.
+- 125 בדיקות server עוברות; build עובר.
+
+**3. תיעוד**
+
+- `docs/platform-plan.md` — §4 שלב 3 סעיף 1 סומן כבוצע; §6.4 — החלטת ה-registry.
+
+#### החלטות ארכיטקטורה
+
+- **Registry ב-kit כ-factory + הצהרת משחק** (פירוט ב-platform-plan §6.4).
+- **הבחירה מחוץ ל-settings של ה-Provider** — `ProviderSelection` אחיד לכל המשחקים.
+- find-letter ו-sort-cards לא נגעו (שלב 3 בהמשך).
+
+## 2026-11-19 10:25
+
+### קיט: `PlayIcon`
+
+אייקון ▶ מלא (`fill="currentColor"`) נוסף ל-`src/ui/primitives/icons/` ומיוצא מ-`index.ts`,
+באותו API כמו שאר האייקונים (`size`, `class`). ‏"איפה האות?" משתמש בו בכפתור
+ההתחלה של מסך הפתיחה. טסט: `test/ui/primitives/play-icon-ssr.spec.ts`.
+
+---
+
+## 2026-11-19 10:20
+
+### קיט: הרחבות תוספתיות ל-shell ול-CooldownOverlay לקראת מיגרציית find-letter
+
+שלב 1 בתוכנית הפלטפורמה (`docs/platform-plan.md`) מעביר את "איפה האות?"
+לקומפוננטות של הקיט. כדי לשמור על המראה של המשחק, נוספו לקומפוננטות props
+עם ברירות מחדל שלא משנות את ההתנהגות הקיימת.
+
+#### מה בוצע?
+
+- **`GameShell`** — `background: 'none'` (שקוף, כשהאפליקציה מציירת gradient משלה)
+  ו-`layout: 'page' | 'fill'`. ‏`fill` ממלא את ההורה (`h-full`) ונותן ל-`<main>`
+  גובה מוגדר, כך שלוח שמחשב את גודלו מ-`height: 100%` לא חורג מהמסך.
+- **`HeaderBar`** — `balanced` (ברירת מחדל `false`). כש-`true` לשני הצדדים יש
+  רוחב שווה והמרכז ממורכז ביחס ל-header כולו.
+- **`StartScreen`** — `background: 'none'`; ל-`primaryAction` נוספו `color`,
+  `icon` (snippet מוביל, לפני ה-label) ו-`class`. הכותרת קוראת tokens אופציונליים.
+- **`CooldownOverlay`** — `position: 'fixed' | 'absolute'` (ברירת מחדל `fixed`)
+  ו-`ariaLabel` ל-alertdialog.
+- **Theme** — tokens אופציונליים חדשים: `--theme-text-heading`,
+  `--theme-font-size-display` ו-`--theme-font-weight-display`. רק `find-letter.css`
+  מגדיר אותם; בשאר ה-themes הקומפוננטה נופלת לברירות המחדל הקודמות. הרשימה
+  מתועדת בראש `tokens.css`.
+- **טסטים** — `test/ui/shell/shell-ssr.spec.ts` ו-`test/ui/primitives/cooldown-overlay-ssr.spec.ts`
+  (14 טסטים, `svelte/server` ב-node; לא דורשים דפדפן).
+
+#### החלטות
+
+- **SSR tests בקיט** — טסטי ה-browser של הקומפוננטות ב-`apps/kit-test-screen` דורשים
+  Playwright browser. בדיקות ה-props החדשים רצות ב-node דרך `render` של `svelte/server`
+  על ה-HTML שנוצר.
+- **tokens אופציונליים עם fallback** — במקום להוסיף token חובה לכל 8 ה-themes.
+
+
+---
+
+## 2026-05-28 00:00
+
+### סדר בתיעוד — ארכיון, AGENTS.md לכל apps, תוכנית עבודה
+
+סקירת כוללת של כל מסמכי הפרויקט. חמישה מסמכי spec שהסתיימו הועברו לארכיון,
+פקודת יצירת app נשמרה, AGENTS.md נוצרו לכל 9 האפליקציות שחסרו,
+ותוכנית עבודה כוללת נכתבה לכל הפתוחים.
+
+#### מה בוצע?
+
+**1. ארכיון — `docs/archive/` (5 קבצים)**
+
+- `component-system-spec.md` — spec לבניית component system, בוצע (30 קומיטים)
+- `find-letter-config-migration.md` — POC spec, מוזג ולא פעיל
+- `migration-system-spec.md` — spec מיגרציות, הושלם (19/19 DoD items)
+- `migration-system-verification-report.md` — דוח verification ללא פריטים פתוחים
+- `sv-create.md` — פקודה קצרה, לא מסמך
+
+**2. `docs/coding-conventions.md` — הוספת §12**
+
+- פקודת `sv create` המלאה (מ-sv-create.md) נשמרה תחת "יצירת App חדש"
+
+**3. `AGENTS.md` לכל 9 האפליקציות שחסרו**
+
+- נוצרו עם Svelte MCP instructions + הערת סטטוס ייחודית לכל app:
+  `find-letter-game`, `jigsaw-puzzle-game`, `kit-test-screen`, `learn-booster`,
+  `main`, `passcode-practice`, `read-faster`, `sort-cards-game`, `train-addition-game`
+- `wordys-game/AGENTS.md` עודכן — הוסרו כללים ישנים שסתרו את root
+  (בעיקר: `&&` מותר vs. האיסור שב-root)
+
+**4. `docs/platform-plan.md` — הוספת §9: משימות פתוחות**
+
+- קריטי/חוב-טכני: `registerGameSchema` ל-find-letter, בדיקת `updateGameSettings` → Result, Svelte warnings
+- DRY לא טופל: `sound.ts` ×6, `tts.ts` ×3, `shuffle` שכבר בkit אבל לא בשימוש
+- עמידה בכללים: hardcoded Hebrew ב-~8 אפליקציות
+- רספונסיביות: טבלת 6 viewports מ-`design-specs.md` + רשימת משחקים לבדיקה
+- החלטות ממתינות: `read-faster`, `jigsaw-v1`, `learn-booster`
+
+#### החלטות ארכיטקטורה
+
+- **`design-specs.md` נשאר פעיל** — נמצא שהוא מכיל דרישות viewport שלא הושלמו לכל המשחקים. לא הועבר לארכיון.
+- **AGENTS.md של app = דק** — רק Svelte MCP + הפניה ל-root + סטטוס. הכללים המלאים ב-root AGENTS.md.
+
+---
+
+## 2026-05-17 12:30
+
+### Pilot מיגרציה ראשון: find-letter-game משתמש ב-configManager של הקיט
+
+POC להוכחה שהמכניזם של `gameSettings` בפרופיל (שבנה הסוכן המקביל
+בקיט) עובד בפועל על משחק חי. הניסוי בוצע על branch ניסיוני
+(`experiment/find-letter-config-manager`) ומוזג ל-dev אחרי בדיקה
+ידנית מקיפה בדפדפן.
+
+#### מה בוצע?
+
+**1. הרחבת ה-API של הקיט — namespace `configManager`** (1 שורה, additive)
+
+ב-`packages/learn-booster-kit/src/index.ts` נוסף:
+```ts
+export * as configManager from './lib/config/config-manager';
+```
+
+מאפשר ל-consumers לייבא `configManager.X()` במקום named imports
+בודדים. ה-flat exports הקיימים נשמרו ל-tree-shaking.
+
+**2. מיגרציית `SettingsStore` של find-letter ל-configManager**
+
+הקובץ `apps/find-letter-game/src/lib/stores/settings.svelte.ts` עבר
+שכתוב משמעותי:
+
+- `class SettingsStore` הוסר → `export const settings = $state({...})`
+- מקור-אמת יחיד: `makeDefaults()` + `type = ReturnType<typeof makeDefaults>`
+- Derivations (`totalCellsInGrid` וכו') נשארות כ-reactive getters
+- Echo cancellation דרך `JSON.stringify` compare (אין flag stateful)
+- Fast-path: קריאה ישירה מ-`learn-booster-profiles:v1` ב-localStorage,
+  כדי שה-settings יופיעו מיד בלי להמתין ל-`boosterService.init` (שטוען
+  Google Drive — איטי)
+- מיגרציה חד-פעמית מהמפתח legacy `find-letter-game-settings`
+- Filter ל-intermediate notifications מהקיט (cache stale)
+- **אפס שינוי בקומפוננטות צרכניות** — אותו API ל-`settings.gridSize` וכו'
+
+**3. 6 regression tests חדשים**
+
+`settings.regression.test.ts` מגן מ-3 הבאגים שזוהו בבדיקה:
+- toJSON בתוך $state יוצר state_snapshot_uncloneable
+- DataCloneError ב-cloneConfig של הקיט מונע sync לפרופיל
+- selectedLetterIds כ-proxy שובר structuredClone
+
+**4. מסמכים תכנוניים**
+
+- `docs/find-letter-config-migration.md` — ה-spec ההיסטורי של הניסוי
+- `docs/component-system-spec.md` — spec של מערכת הקומפוננטות
+  המשותפת (4 חלקים, 30 קומיטים, נכתב ע"י Opus ובוצע ע"י Sonnet
+  במהלך אותו סשן)
+
+#### החלטות ארכיטקטורה
+
+- **Adapter pattern, לא Reactive Wrapper בקיט** (אופציה A מתוך 2-3
+  שנשקלו): נשאר ה-SettingsStore כ-reactive layer ב-find-letter,
+  רק ה-storage backend עבר ל-configManager. הקיט לא ידע על Svelte
+  reactivity, וכל משחק עתידי שירצה adapter יעתיק את הקובץ הזה
+  ויתאים. אם נמיגר 3+ משחקים — אז שווה להוציא ל-factory בקיט.
+
+- **`learn-booster-profiles:v1` הוא ה-source of truth, לא
+  `learn-booster-config`**: ה-cache של הקיט עלול להיות stale
+  (מ-buggy $effect שרץ לפני init). הfilter בקובץ שלנו מסתמך על
+  הפרופיל הישיר.
+
+- **$state אובייקט יחיד עם getters, לא class עם 9 שדות**: דרישה
+  של המשתמש לאיחוד ה-DRY (9 שדות פעם אחת ב-`makeDefaults()`,
+  לא 5×9=45). ה-API לצרכן זהה לחלוטין ל-class הישן.
+
+#### מעקפים ופתרונות
+
+- **`$state.snapshot()` לא מכבד `toJSON` ב-object literal**: נכתב
+  ב-learnings.md הגלובלי. הפתרון: helper `dataSnapshot()` עצמאי
+  שבונה plain object מ-DATA_KEYS.
+
+- **`subscribeGameSettings` יורה סינכרונית מיד עם הרישום**: יוצר
+  אתגר ל-init order. הפתרון: ב-callback עם `s === undefined`,
+  לאתחל את `lastSyncedJson` ל-snapshot של ה-state הנוכחי, כך
+  שה-$effect הראשון יראה "אותו דבר" וידלג.
+
+#### מצב אחרי merge ל-dev
+
+- 3 קומיטים נוספו לdev (`d192770`, `1ebc02f`, `8d6cce4`)
+- branch ניסיוני נמחק לאחר merge מוצלח
+- production build נבדק בדפדפן (`musicode-find-letter-exp.nue.tuns.sh`)
+- אם יש להגר משחקים נוספים — הקובץ של find-letter הוא ה-template
+
+---
+
+## 2026-05-16 16:30
+
+### כללי קוד מאוחדים — `AGENTS.md` + `coding-conventions.md` + `functional-programming.md`
+
+איחוד כללי הקוד למסמכים מרכזיים בעקבות זיהוי פיזור: היו כללים ב-`GEMINI.md` של ה-root, ב-`AGENTS.md` של חלק מה-apps (wordys-game היחיד מפורט, השאר רק Svelte MCP), וב-`apps/read-faster/ללא כותרת.md` (שכלל את החלק המפורט ביותר על FP ו-Result type).
+
+#### מה בוצע?
+
+**1. `AGENTS.md` בשורש (חדש)** — entry point רזה
+
+- תקציר של הכללים הקריטיים (שפה, stack, FP, תהליך עבודה, files)
+- 7 "חוקי זהב" חיוביים (החזר Result, השתמש ב-language.ts, וכו')
+- הפניות ל-5 מסמכי תיעוד עיקריים
+- מבנה הפרויקט בקיצור
+
+**2. `docs/coding-conventions.md` (חדש)** — 11 פרקים על קוד
+
+- שפה ותקשורת (עברית למשתמש, אנגלית לשמות)
+- Stack (SvelteKit 5, Tailwind 4, Bun, ArkType)
+- TypeScript + Svelte 5 (runes, snippets, onclick, $bindable)
+- שמות קבצים (PascalCase / kebab-case / `.svelte.ts`)
+- מבנה תיקיות עם co-location
+- **תיעוד פר-app** — מסומן כ"בתהליך" (~5/12 apps מכילים `AGENTS.md` עדיין)
+- תהליך עבודה עם **3 מודלי אישור לקומיטים**:
+  - מודל א — Per-commit (ברירת מחדל)
+  - מודל ב — Batch approval (כמה קומיטים יחד עם אישור גלובלי)
+  - מודל ג — Session-level autonomous (לסשנים ללא השגחה, ברשות מפורשת)
+- בדיקות (עברית מומלץ, אנגלית מקובל, עקביות בקובץ)
+
+**3. `docs/functional-programming.md` (חדש)** — כללי FP
+
+- "Functional Core, Imperative Shell" כעיקרון מנחה
+- מה כן: pure functions בלוגיקה (migrate, validate, shuffle, score)
+- מה לא: FP אגרסיבי ב-UI / על Svelte runes
+- `Result<T, E>` במקום `throw` ב-public API
+- ❌ לא Effect.ts / fp-ts / monads
+- Composition over inheritance
+- Checklist לפני כל פונקציה חדשה
+- מצב הפרויקט נכון לעכשיו + יעדי המרה
+
+**4. מחיקת `GEMINI.md` בשורש**
+
+- הוסר. הוא הכיל "Project Rules for Wordy's Game" שעלו עכשיו כפילות עם `AGENTS.md` החדש.
+- Gemini CLI יקרא `AGENTS.md` אם `GEMINI.md` לא קיים.
+
+#### החלטות ארכיטקטורה
+
+- **מבנה היברידי: AGENTS.md רזה + מסמכים מפורטים**: בחירה בין מסמך-יחיד גדול לבין AGENTS.md + מסמכים מודולריים. בחרנו במודולרי כי כל מסמך מתחזק את עצמו בקצב משלו (game-design-rules ו-functional-programming השונים בעולמם), וה-AGENTS.md משמש כ-index.
+
+- **FP חכם ולא קנאי**: לא Effect.ts/fp-ts. בעיקר Result type ו-pure helpers. Svelte 5 runes נשארים native (mutable). ה-tradeoff: לא port-able ל-Go (לא יעד פה), אבל גם לא נלחמים ב-framework.
+
+- **ArkType ולא Zod**: הקיט כבר משתמש ב-ArkType. read-faster המליץ Zod, אבל הוא חריג. במונוריפו — ArkType סטנדרט.
+
+- **אסור `&&` באופן מלא**: סתירה בין `GEMINI.md` הישן (התיר `&&`) לבין סקיל `commit` (אסר). הכרענו ל"אסור" כי הוא מאפשר בדיקת פלט בין פקודות.
+
+- **3 מודלי אישור**: per-commit לעבודה בליווי, batch לעבודה רציפה, autonomous לריצות לילה. המודלים נבחרים לפי הסכמה גלובלית בתחילת הסשן, לא פר-קומיט.
+
+#### מעקפים ופתרונות
+
+- **שמות טסטים מעורבים**: סקרנו את כל קבצי הטסט וגילינו שלא כל הטסטים בעברית. במקום לכפות אחידות מלאה, הכלל הוא "עברית מומלצת + עקביות בתוך הקובץ".
+
+---
+
+## 2026-05-16 01:22
+
+### תיעוד פלטפורמיזציה — קביעת תוכנית ארוכת-טווח לאיחוד 12 המשחקים
+
+נקבעו מסמכי ההפניה לתהליך איחוד פלטפורמת המשחקים: כללי עיצוב משותפים, ותוכנית רב-שלבית לפלטפורמיזציה הדרגתית בהשראת Bitsboard.
+
+#### מה בוצע?
+
+**1. `docs/game-design-rules.md` (חדש, 362 שורות)**
+
+- מסמך כללי-עיצוב לכל המשחקים הלימודיים
+- 10 סעיפים: booster, AdminGate, sounds, cooldown, TTS, settings, persistence, accessibility, language, debugging
+- מקור-אמת לכל משחק חדש או רפקטור משחק קיים
+
+**2. `docs/platform-plan.md` (חדש, 418 שורות)**
+
+- תוכנית 6 שלבים לאיחוד הפלטפורמה: חילוץ קוד משותף → Themes → הפרדת תוכן → Providers → Backend → איחוד דומיין
+- ארבע החלטות אסטרטגיות: Composition (Shell משותף → איחוד עתידי), Content (היברידי בסגנון Bitsboard), הגירה (Strangler לפי שכבה), היקף (טכני עכשיו)
+- מפת 12 ה-apps עם קטגוריזציה (חלוצים / מועמדים / מקובעים בריאים / חריגים / תשתית)
+- סקירת פטרני ContentProvider (Provider של lotto + Data Pack של sort-cards)
+- הצעת הרחבה ל-`SelectionAxis` לתמיכה במכפלה קרטזית (עיצור × ניקוד) — מבחן הקצה שיוודא שהמנגנון מספיק לכל משחק עתידי
+
+#### החלטות ארכיטקטורה
+
+- **שני מסמכים נפרדים**: `game-design-rules` הוא ספסיפיקציה ("איך משחק *צריך* להיראות"), `platform-plan` הוא ROADMAP ("איך מגיעים לשם"). הפרדה מאפשרת לעדכן כל אחד בקצב משלו.
+- **תיעוד פלטפורמה במונוריפו ולא בקיט**: התוכנית רוחבית ל-12 ה-apps + 2 ה-packages, לא ספציפית ל-`learn-booster-kit`. מקומה הטבעי ב-`docs/` של השורש.
+
+---
+
+## 2026-04-03 22:00
+
+### סקריפט יצירת אודיו עם ElevenLabs V3
+
+סקריפט כללי חדש (shared) ליצירת קבצי אודיו בעברית באמצעות ElevenLabs V3 API — חלופה ל-Gemini TTS הקיים.
+
+#### מה בוצע?
+
+**1. סקריפט ראשי — `scripts/generate-audio-elevenlabs.ts`**
+
+- שימוש במודל `eleven_v3` בלבד — הדור האחרון של ElevenLabs, תומך 70+ שפות כולל עברית
+- פלט MP3 באיכות `mp3_44100_128`
+- קלט מקובץ JSON חיצוני (פורמט: `[{ filename, text }]`)
+- CLI args: `--input`, `--output`, `--voice-id`, `--stability`, `--similarity`
+- retry logic על שגיאות 429 (rate limit) ו-500 (שרת)
+- דילוג אוטומטי על קבצים קיימים
+- תיעוד מלא בעברית בגוף הסקריפט (JSDoc + inline)
+
+**2. קובץ דוגמה — `scripts/example-phrases.json`**
+
+- 5 משפטים לדוגמה בעברית מנוקדת
+
+**3. משתנה סביבה**
+
+- `ELEVENLABS_API_KEY` נוסף ל-`.env`
+
+#### החלטות ארכיטקטורה
+
+- **סקריפט כללי בשורש במקום בתוך אפליקציה**: הסקריפט ב-`scripts/` ברמת המונוריפו כי הוא לא שייך לאפליקציה ספציפית — כל אפליקציה יכולה להכין קובץ JSON משלה ולהשתמש בו
+- **קובץ JSON חיצוני במקום מערך בתוך הקוד**: מאפשר שימוש חוזר ללא שינוי הסקריפט
+- **ElevenLabs V3 במקום Gemini TTS**: איכות דיבור גבוהה יותר עם טווח רגשי רחב והבנה הקשרית
+
+---
+
+## 2026-03-04 19:00
+
+### learn-booster-kit — תיקון pointer-events במודל ובקונטיינר
+
+תיקון שני באגים ב-CSS של learn-booster-kit שגרמו לקליקים לא מכוונים על אלמנטים מאחורי מודל שקוף.
+
+#### מה בוצע?
+
+**1. תיקון selector ב-BoosterContainer.svelte**
+
+- בעיה: `:global(#learn-booster-root > .fixed)` לא תפס אלמנטים nested, רק ילדים ישירים
+- תיקון: הסרת `>` — `:global(#learn-booster-root .fixed)` כדי לתפוס כל צאצא עם `.fixed`
+
+**2. תיקון pointer-events ב-Modal.svelte**
+
+- בעיה: מודל שקוף (`opacity: 0`) עדיין תפס קליקים, חסם אינטראקציה עם רכיבים מאחוריו
+- תיקון: `pointer-events: none` במצב נסתר, `pointer-events: auto` במצב `.visible`
+
+---
+
+## 2026-02-26 12:00
+
+### הגדרות טיימר אוברליי — הפעלה/כיבוי + מיקום וגודל בגרירה
+
+הוספת ממשק הגדרות לטיימר ה-Web Overlay, המאפשר למורה להפעיל/לכבות את הטיימר, לבחור את מיקומו על המסך בגרירה, ולשנות את גודלו.
+
+#### מה בוצע?
+
+**1. אחסון הגדרות אוברליי (חדש)**
+
+- מודול `overlay-settings.ts` — אחסון `enabled`, `xPercent`, `yPercent`, `sizePx` ב-localStorage
+- סנכרון אוטומטי לאוברליי דרך אירוע `StorageEvent` (same origin, different browsing context)
+- ברירות מחדל: מופעל, שמאל-אמצע (6%, 50%), גודל 140px
+
+**2. קומפוננטת הגדרות `OverlayTimerSettings.svelte` (חדשה)**
+
+- Toggle הפעלה/כיבוי הצגת הטיימר
+- כפתור "מיקום וגודל הטיימר" — פותח מסך גרירה full-screen עם רפליקת טיימר
+- בלון צף קומפקטי בשליש התחתון עם כפתורי +/- לגודל (80-220px) וכפתורי שמור/ביטול
+- גרירה באמצעות Pointer Events API (תומך טאצ' ומאוס)
+
+**3. עדכון OverlayTimerPage.svelte**
+
+- מיקום מוחלט מבוסס אחוזים (`position: absolute` + `transform: translate(-50%, -50%)`) במקום flex
+- גודל דינמי — SVG ופונט מותאמים ל-`sizePx`
+- בדיקת `enabled` — הטיימר מוצג רק כש-`timer.isActive && overlaySettings.enabled`
+- האזנה ל-`storage` event לעדכון בזמן אמת מדף ההגדרות
+
+**4. עדכון booster-service.ts**
+
+- בדיקת `loadOverlaySettings().enabled` לפני הגדרת Web Overlay ב-Fully ולפני שליחת פקודות start/stop
+
+**5. שילוב בהגדרות**
+
+- הוספת `<OverlayTimerSettings />` ב-`SettingsForm.svelte` (learn-booster-kit) — כל אפליקציה שמשתמשת בטופס מקבלת אוטומטית
+- הוספת `<OverlayTimerSettings />` בהגדרות sort-cards-game
+
+#### החלטות ארכיטקטורה
+
+- **localStorage ולא Config**: הגדרות תצוגה ספציפיות למכשיר, לא הגדרות פדגוגיות. החלפת פרופיל לא צריכה להשפיע.
+- **StorageEvent ולא BroadcastChannel**: אין צורך להרחיב את הפרוטוקול הקיים — `StorageEvent` מספיק לסנכרון חד-כיווני של הגדרות.
+- **Pointer Events API**: עובד בטאצ' ומאוס, כולל `setPointerCapture` לגרירה חלקה.
+
+#### מעקפים ופתרונות
+
+- **לחיצה על כפתורים מזיזה טיימר**: הוספת `stopPropagation()` על כל pointer events בפאנל הצף, כדי שלחיצה על כפתורי +/- או "שמור" לא תזיז את הטיימר.
+- **בלון צף קומפקטי**: עיצוב הפאנל כבלון קטן ב-`bottom: 15%` עם כפתורי +/- במקום slider, כדי לא לחסום את אזור הגרירה.
+
+---
+
+## 2026-02-22 02:45
+
+### עדכון קבצי בדיקות learn-booster-kit לאחר רפקטורינג מבנה src
+
+עדכון `test/src.ts` וכל קבצי ה-spec כדי שיתאימו למבנה הקבצים החדש שנוצר ברפקטורינג קודם (ארגון מחדש לתת-תיקיות `config/`, `video/`, `fully-kiosk/`), ועדכון מפתחות localStorage שהשתנו מ-`gingim-booster-*` ל-`learn-booster-*`.
+
+#### מה בוצע?
+
+**1. test/src.ts — מקור אמת יחיד לנתיבי ייבוא בבדיקות**
+
+- עודכנו כל הנתיבים לאחר הרפקטורינג:
+  - `../src/lib/sleep` ← `../src/lib/utils/sleep`
+  - `../src/lib/config-manager` ← `../src/lib/config/config-manager`
+  - `../src/lib/default-config` ← `../src/lib/config/default-config`
+  - `../src/lib/profile-manager` ← `../src/lib/config/profile-manager`
+  - `../src/lib/video-loader` ← `../src/lib/video/video-loader`
+  - `../src/lib/get-app-list` ← `../src/lib/fully-kiosk/get-app-list`
+
+**2. קבצי spec — תיקון נתיבי vi.doMock ו-dynamic imports**
+
+- `test/get-app-list.spec.ts`: עודכנו מסכות ל-`fully-kiosk/fully-kiosk`, `config/config-manager`, ויבוא דינמי ל-`fully-kiosk/get-app-list`.
+- `test/video-loader.spec.ts`: עודכנו מסכות ל-`video/google-drive-video`, `fully-kiosk/fully-kiosk`, ויבוא דינמי ל-`video/video-loader`.
+- `test/profile-manager.spec.ts` + `test/profile-manager.migration.spec.ts`: תוקנו ייבואים ל-`config/default-config` ו-`config/profile-manager`.
+
+**3. עדכון מפתחות localStorage בבדיקות**
+
+- `config-manager.spec.ts`: המפתח `gingim-booster-config` ← `learn-booster-config`.
+- `config-manager.migration.spec.ts`: עודכנו הבדיקות מ"לפני רפקטורינג" ל"אחרי רפקטורינג" — הבדיקות כעת מוודאות שמירה תחת המפתח החדש ו-null תחת הישן.
+- `profile-manager.spec.ts` + `profile-manager.migration.spec.ts`: המפתח `gingim-booster-profiles:v1` ← `learn-booster-profiles:v1`.
+
+#### תוצאה
+
+14/14 קבצי בדיקות עוברים, 106 בדיקות עוברות, 9 todo.
+
+---
+
+## 2026-02-21 00:00
+
+### ייצוא CSS מ-learn-booster-kit — הסרת @source עם path יחסי
+
+הפיכת `learn-booster-kit` לpackage שמייצא את ה-CSS שלו עצמו, כך שאפליקציות צורכות לא צריכות לדעת על מבנה הקבצים הפנימי.
+
+#### מה בוצע?
+
+**1. learn-booster-kit — הוספת CSS export**
+
+- נוצר `src/styles.css` עם `@source '.'` — מורה ל-Tailwind לסרוק את כל `src/`.
+- נוסף export רשמי בpackage.json: `"./styles": "./src/styles.css"`.
+
+**2. כל האפליקציות הצורכות**
+
+- הוחלף `@source '../../../../packages/learn-booster-kit'` ב-`@import 'learn-booster-kit/styles'` בכל `layout.css`.
+- `kit-test-screen`: עודכן גם ה-alias ב-`vite.config.ts` מ-`src/index.ts` ל-`src/` (ספרייה), כדי ש-`learn-booster-kit/styles` יפנה ל-`src/styles.css` דרך ה-alias.
+
+#### החלטות ארכיטקטורה
+
+- `**@import 'package/styles'` במקום `@source '../node_modules/package'`\*\*: זהו הפטרן המוצהר של Tailwind CSS 4 לספריות — הספרייה מייצאת קובץ CSS עם `@source`, הצרכן עושה `@import`. הفائدה: הצרכן לא צריך לדעת מה מבנה הקבצים הפנימי של הpackage.
+- `**@source '.'` ולא נתיב ספציפי\*\*: סורק את כל `src/`, כולל קבצים עתידיים, ללא צורך לעדכן את הconfigs.
+
+---
+
+## 2026-02-19 18:26
+
+### הקשחת lifecycle ב-learn-booster-kit ושיפור ברירת מחדל לווידאו
+
+בוצעו שינויים בספרייה המשותפת `learn-booster-kit` כדי למנוע שימוש בשירות לפני אתחול, לשפר אבחון תקלות בזרימות תגמול, ולעדכן ברירת מחדל למקור וידאו מבוסס Google Drive.
+
+#### מה בוצע?
+
+**1. BoosterService - הקשחת אתחול וניהול מצב**
+
+- נוספה אכיפת אתחול (`ensureInitialized`) לפני גישה ל-`config`, `timer`, `isRewardActive` ולפני רישום controls.
+- `init()` מחזיר מופע מאותחל מסוג `BoosterServiceInitialized`.
+- התווסף ייצוא type ציבורי `BoosterServiceInitialized` דרך `src/index.ts`.
+- נוסף `activeRewardSessionId` כדי לשייך פעולות async לסשן reward ספציפי ולהקטין זליגת מצב בין סשנים.
+
+**2. אבחון Timeout בזרימות Reward**
+
+- נוספה תשתית `startRewardWatchdog` עם payload אבחוני (טיימר, סטטוס מודאל, סימני stall וסיבת חשד).
+- חיבור watchdog לזרימות `video`, `site`, `app` עם ניקוי subscriptions/timeout בסיום.
+- הורחב watcher של Fully עם `getStatus()` לטובת דיווח מדויק יותר ב-timeout.
+
+**3. ברירות מחדל קונפיגורציה**
+
+- עודכנה ברירת המחדל `video.source` מ-`local` ל-`google-drive` בקובץ `default-config`.
+
+#### החלטות ארכיטקטורה
+
+- **Guard ברמת Service במקום להסתמך על סדר קריאות חיצוני**: נבחרה אכיפה פנימית בשירות כדי למנוע שימוש שגוי גם אם צרכן ספרייה לא ממתין נכון ל-`init`.
+- **Watchdog תצפיתי ולא מנגנון ביטול כפוי**: נבחר logging אבחוני במקום force-close, כדי להימנע מהחמרת תקלות UX ולתת שקיפות לצווארי בקבוק אמיתיים בזמן ריצה.
+
+## 2026-02-11 13:00 - עדכוני TTS ו-Kiosk (Train Game)
+
+נוספה תמיכה ב-Fully Kiosk Browser עבור Text-to-Speech ואפשרות לשינוי נוסח השאלה.
+
+### 🚀 מה בוצע
+
+1. **Fully Kiosk Polyfill**:
+
+- נוסף ממשק `FullyKiosk` ומימוש ב-`tts.ts`.
+  - המערכת מזהה אוטומטית אם היא רצה ב-Fully Kiosk ומשתמשת במנוע ה-TTS המובנה שלו (אמין יותר בקיוסק).
+
+2. **שאלה ומשוב מפורטים**:
+
+- נוספה הגדרה חדשה: `detailedQuestion`.
+  - **משוב הצלחה מפורט**: "נכון! 3 ועוד 3 שווה 6! כל הכבוד!".
+  - **חזרה על השאלה בעת טעות**: אם "שאלה מפורטת" פעילה, לאחר טעות המערכת תשאל שוב "כמה זה X ועוד Y?" כדי לחזק את הלמידה.
+  - **מקור אמת יחיד (`VOICE_ASSETS`)**: כל קבצי הקול והטקסטים אוחדו לאובייקט אחד ב-`tts.ts`, המאפשר ניהול קל ושימוש ב-TTS כגיבוי לכל חלק חסר.
+
+3. **ממשק משתמש**:
+
+- נוסף מתג (Toggle) בהגדרות לשליטה על "שאלה מפורטת".
+
+---
+
+## 2025-12-24 19:33 - עדכון Workflow לתיעוד פיתוח
+
+עודכנו קבצי ה-workflows של תהליך התיעוד עם הנחיות מפורטות יותר.
+
+### 🛠️ מה בוצע
+
+**1. עדכון `update_walkthrough.md`:**
+
+- **מיקום תיעוד**: הוספת הבהרה - שינויים ספציפיים לפרויקט יתועדו בתוך תיקיית הפרויקט, שינויים חוצי-פרויקטים יתועדו בתיקייה הראשית.
+- **הדגשת שעה**: הוספת הערה שחובה לציין תאריך **ושעה** מלאים.
+- **קטגוריות חדשות**:
+  - **החלטות ארכיטקטורה** - תיעוד למה נבחרה גישה מסוימת על פני אחרות.
+  - **מעקפים (Workarounds)** - תיעוד פתרונות לבעיות ספציפיות עם הסבר.
+
+**2. עדכון `commit.md`:**
+
+- הוסרה כפילות תיעוד ה-walkthrough והוחלפה בהפניה ל-workflow הייעודי.
+
+#### החלטות ארכיטקטורה
+
+- **הפרדת תיעוד לפי פרויקט**: החלטה לכתוב תיעוד ספציפי בתוך כל פרויקט (ולא בתיקייה מרכזית) כדי לשמור על קשר הדוק בין הקוד לתיעוד שלו.
+
+---
+
+## 24/12/2025 18:50 - סידור מבנה קומפוננטות (Co-location)
+
+בוצע ארגון מחדש של מבנה הקומפוננטות בכל הפרויקטים בהתאם לעיקרון **Co-location** - מיקום קומפוננטות ייחודיות לדף בתוך תיקיית `_components` ליד ה-Route שלהן.
+
+### 🚀 מה בוצע
+
+1. **הגדרת סטנדרט**:
+
+- נוצר מסמך [docs/component_structure.md](file:///d:/UserProjects/ThzoharHalev/learn-games-project/docs/component_structure.md) המתעד את האפשרויות והסטנדרט שנבחר.
+
+2. **train-addition-game**:
+
+- 8 קומפוננטות הועברו ל-`src/routes/game/_components`
+  - `SettingsControls` הועבר ל-`src/routes/settings/_components`
+  - נשאר רק `HeaderBar` ב-`src/lib/components` (משותף)
+
+3. **wordys-game**:
+
+- 8 קומפוננטות הועברו ל-`src/routes/(no-settings)/game/[shelfId]/[boxId]/_components`
+  - `SettingsControls` הועבר ל-`src/routes/admin/settings/_components`
+  - `src/lib/components` נמחק (ריק)
+
+### 📚 הנחיות להמשך
+
+- קומפוננטות בשימוש יחיד: למקם בתיקיית `_components` של ה-Route.
+- קומפוננטות משותפות: למקם ב-`src/lib/components`.
+
+---
+
+## 18/12/2025 - העברת רכיבים משותפים לספרייה (Refactor)
+
+### 📦 העברת רכיבים ל-Share Library
+
+הועברו הרכיבים `ProgressWidget` ו-`AdminGate` מתוך `apps/wordys-game` לספרייה המשותפת `packages/learn-booster-kit`.
+המטרה היא לאפשר שימוש חוזר ברכיבים אלו בכל אפליקציות הפרויקט.
+
+### 🛠️ שינויים שבוצעו
+
+1. **learn-booster-kit**:
+
+- הוספו הרכיבים `src/ui/ProgressWidget.svelte` ו-`src/ui/AdminGate.svelte`.
+- עודכן `src/index.ts` לייצוא הרכיבים החדשים.
+
+2. **wordys-game**:
+
+- הוחלפו הייבואים המקומיים בייבוא מהספרייה המשותפת.
+
+3. **train-addition-game**:
+
+- עודכנו הרכיבים לשימוש ברכיבים המשותפים.
+
+---
+
+## 13/12/2025 - תיקון לולאת בנייה (Build Loop Fix)
+
+תוקנה בעיה שגרמה ללולאה אינסופית בעת הרצת `bun run build`.
+
+### 🐛 הבעיה
+
+שימוש בפקודות `npm run ... --workspaces` בתוך סביבת Bun גרם לרקורסיה אינסופית.
+
+### 🛠️ התיקון
+
+- עודכנו סקריפטים ב-`package.json` הראשי לשימוש בפקודה `bun run --filter '*' ...`.
+
+---
+
+## 13/12/2025 - עדכון נהלי פרויקט ותצורה
+
+עודכנו חוקי הפרויקט (`GEMINI.md`) והגדרות התצורה כדי ליישר קו עם סטנדרטים חדשים של עבודה ושפה.
+
+### 📜 מה בוצע
+
+1. **עדכון נהלי פרויקט (`GEMINI.md`)**:
+
+- **שפה**: הוגדר כי שדות ממשק המשימה יהיו בעברית בלבד.
+  - **קוד**: הוסף סעיף המגדיר כי הערות ייכתבו בעברית, שמות באנגלית.
+
+2. **תצורה**:
+
+- עודכן `.gitignore` כך שיתעלם מקבצי לוג.
+
+---
+
+## 13/12/2025 - הגירה למונוריפו (Monorepo)
+
+הושלם בהצלחה תהליך איחוד הפרויקטים למבנה מונו-ריפו (Monorepo).
+
+### 🚀 מה בוצע
+
+1. **יצירת מבנה**: הפרויקט אורגן מחדש עם תיקיות `apps/` ו-`packages/`.
+2. **מיזוג היסטוריה**: השתמשנו ב-`git-filter-repo` לשכתוב ההיסטוריה.
+3. **גיבוי**: נוצר ענף `original-state-backup`.
+
+### 📂 סטטוס נוכחי
+
+- **ענף ראשי**: `main` (מכיל את המונוריפו המאוחד).
+- **גיבוי**: `original-state-backup`.
+
+
+
 ## 2026-12-02 20:37 +0200 — חזרה לעמוד המשחקים מתוך הגדרות המורה
 
 ### מה בוצע?

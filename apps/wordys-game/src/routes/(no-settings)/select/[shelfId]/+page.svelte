@@ -1,78 +1,43 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { appPath } from '$lib/navigation/app-path';
 	import { page } from '$app/state';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
-	import { fade } from 'svelte/transition';
-	import { goto } from '$app/navigation';
-	import { Button, BoxIcon, ArrowRightIcon } from 'learn-booster-kit';
-	import { language } from '$lib/services/language';
-	import { getBoxImage } from '$lib/utils/image-helpers';
-
-	const shelfId = $derived(page.params.shelfId);
-	const shelf = $derived(shelvesStore.shelves.find((s) => s.id === shelfId));
-
-	function selectBox(boxId: string) {
-		goto(`${base}/select/${shelfId}/${boxId}`);
-	}
+	import { contentLanguage as text } from '$lib/services/language';
+	import { getBoxCoverCard } from '$lib/utils/image-helpers';
+	import CardImage from '$lib/components/CardImage.svelte';
+	const shelfId = $derived(page.params.shelfId ?? '');
+	const shelf = $derived(shelvesStore.shelves.find((shelf) => shelf.id === shelfId));
 </script>
 
-<div class="max-w-6xl mx-auto p-6" in:fade>
-	<div class="flex items-center justify-between mb-8">
-		<div class="flex items-center gap-4">
-			<Button variant="ghost" size="sm" onclick={() => goto(`${base}/select`)} class="wd-back-btn">
-				<span class="wd-inline-label"><span class="wd-ui-icon"><ArrowRightIcon size="1em" /></span>{language.backLabel}</span>
-			</Button>
-			<h1 class="text-3xl font-bold text-slate-800">
-				{language.shelfLabel} {shelf?.name ?? language.loading}
-			</h1>
-		</div>
+<div class="mx-auto w-full min-w-0 max-w-6xl space-y-6 p-4 sm:p-6" dir="rtl">
+	<div class="flex min-w-0 flex-wrap items-center gap-4">
+		<a href={appPath('/select')} class="min-h-12 rounded-lg bg-white p-3 text-slate-600"
+			>{text.back}</a
+		>
+		<h1 class="min-w-0 wrap-anywhere text-3xl font-bold text-slate-800">
+			{shelf ? `${text.shelf}: ${shelf.name}` : text.shelfMissing}
+		</h1>
 	</div>
-
-	{#if !shelf}
-		<div class="text-center py-20 text-red-500">
-			<p class="text-xl">{language.shelfNotFound}</p>
-			<button onclick={() => goto(`${base}/select`)} class="text-blue-500 underline mt-4"
-				>{language.backToList}</button
-			>
-		</div>
-	{:else}
-		{#if shelf.boxes.length === 0}
-			<div class="text-center py-20 text-slate-500 bg-white/50 rounded-3xl">
-				<p class="text-xl">{language.emptyShelf}</p>
-			</div>
-		{/if}
-		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+	{#if shelvesStore.error}<p role="alert" class="rounded-lg bg-red-50 p-3 text-red-700">
+			{text.contentRecovery}
+		</p>{/if}
+	{#if shelf}
+		{#if shelf.boxes.length === 0}<p class="py-12 text-center text-slate-500">
+				{text.noBoxes}
+			</p>{/if}
+		<div class="grid min-w-0 grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
 			{#each shelf.boxes as box (box.id)}
-				<button
-					onclick={() => selectBox(box.id)}
-					class="bg-white rounded-3xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all border-b-8 border-slate-100 group text-right overflow-hidden flex flex-col items-stretch h-56"
-					style="border-color: {box.color || '#e2e8f0'}"
+				<a
+					href={appPath(`/select/${encodeURIComponent(shelfId)}/${encodeURIComponent(box.id)}`)}
+					class="flex min-w-0 flex-col overflow-hidden rounded-3xl border-b-8 bg-white shadow-sm transition-shadow hover:shadow-lg"
+					style:border-color={box.color || '#e2e8f0'}
 				>
-					<!-- Cover Image Area -->
-					<div
-						class="h-32 w-full bg-slate-100 flex items-center justify-center overflow-hidden relative"
-					>
-						{#if getBoxImage(box)}
-							<img
-								src={getBoxImage(box)}
-								alt={box.name}
-								class="w-full h-full object-cover object-top"
-							/>
-						{:else}
-							<div class="text-4xl opacity-20"><span class="wd-ui-icon"><BoxIcon size="1em" /></span></div>
-						{/if}
-						<div
-							class="absolute inset-0 bg-black/5 group-hover:bg-transparent transition-colors"
-						></div>
+					<div class="h-32"><CardImage card={getBoxCoverCard(box)} /></div>
+					<div class="min-w-0 space-y-1 p-5">
+						<h2 class="wrap-anywhere text-2xl font-bold text-slate-800">{box.name}</h2>
+						<p class="text-slate-500">{box.cards.length} {text.cards}</p>
 					</div>
-
-					<div class="flex-1 p-5 bg-white flex flex-col justify-center">
-						<h2 class="text-2xl font-bold text-slate-800 group-hover:text-blue-600 mb-1">
-							{box.name}
-						</h2>
-						<p class="text-slate-500 text-sm">{language.cardsCount(box.cards.length)}</p>
-					</div>
-				</button>
+				</a>
 			{/each}
 		</div>
 	{/if}

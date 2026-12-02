@@ -1,59 +1,32 @@
 <script lang="ts">
-	import { language } from '$lib/services/language';
-	import { BookOpenIcon } from 'learn-booster-kit';
-	import { base } from '$app/paths';
+	import { appPath } from '$lib/navigation/app-path';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
-	import { fade } from 'svelte/transition';
-	import { goto } from '$app/navigation';
-	import { getShelfImage } from '$lib/utils/image-helpers';
-
-	function selectShelf(shelfId: string) {
-		goto(`${base}/select/${shelfId}`);
-	}
+	import { contentLanguage as text } from '$lib/services/language';
+	import { getShelfCoverCard } from '$lib/utils/image-helpers';
+	import CardImage from '$lib/components/CardImage.svelte';
 </script>
 
-<div class="max-w-6xl mx-auto p-6" in:fade>
-	<div class="flex items-center justify-between mb-8">
-		<h1 class="text-3xl font-bold text-slate-800">{language.selectShelf}</h1>
-	</div>
-
-	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-		{#if shelvesStore.shelves.length === 0}
-			<div class="col-span-full text-center py-20 text-slate-500">
-				<p class="text-xl">{language.noShelves}</p>
-			</div>
-		{/if}
+<div class="mx-auto w-full min-w-0 max-w-6xl space-y-6 p-4 sm:p-6" dir="rtl">
+	<h1 class="text-3xl font-bold text-slate-800">{text.chooseShelf}</h1>
+	{#if shelvesStore.error}<p role="alert" class="rounded-lg bg-red-50 p-3 text-red-700">
+			{text.contentRecovery}
+		</p>{/if}
+	{#if shelvesStore.shelves.length === 0}<p class="py-12 text-center text-slate-500">
+			{text.noShelves}
+		</p>{/if}
+	<div class="grid min-w-0 grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
 		{#each shelvesStore.shelves as shelf (shelf.id)}
-			<button
-				onclick={() => selectShelf(shelf.id)}
-				class="bg-white rounded-3xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all border-b-8 border-slate-100 group text-right overflow-hidden flex flex-col items-stretch h-64"
-				style="border-color: {shelf.color || '#e2e8f0'}"
+			<a
+				href={appPath(`/select/${encodeURIComponent(shelf.id)}`)}
+				class="flex min-w-0 flex-col overflow-hidden rounded-3xl border-b-8 bg-white shadow-sm transition-shadow hover:shadow-lg"
+				style:border-color={shelf.color || '#e2e8f0'}
 			>
-				<!-- Cover Image Area -->
-				<div
-					class="h-40 w-full bg-slate-100 flex items-center justify-center overflow-hidden relative"
-				>
-					{#if getShelfImage(shelf)}
-						<img
-							src={getShelfImage(shelf)}
-							alt={shelf.name}
-							class="w-full h-full object-cover object-top"
-						/>
-					{:else}
-						<div class="text-4xl opacity-20"><span class="wd-ui-icon"><BookOpenIcon size="1em" /></span></div>
-					{/if}
-					<div
-						class="absolute inset-0 bg-black/5 group-hover:bg-transparent transition-colors"
-					></div>
+				<div class="h-40"><CardImage card={getShelfCoverCard(shelf)} /></div>
+				<div class="min-w-0 space-y-1 p-5">
+					<h2 class="wrap-anywhere text-2xl font-bold text-slate-800">{shelf.name}</h2>
+					<p class="text-slate-500">{shelf.boxes.length} {text.boxes}</p>
 				</div>
-
-				<div class="flex-1 p-6 bg-white flex flex-col justify-center">
-					<h2 class="text-2xl font-bold text-slate-800 group-hover:text-orange-600 mb-1">
-						{shelf.name}
-					</h2>
-					<p class="text-slate-500 text-sm">{language.boxesCount(shelf.boxes.length)}</p>
-				</div>
-			</button>
+			</a>
 		{/each}
 	</div>
 </div>

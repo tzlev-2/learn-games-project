@@ -1,5 +1,5 @@
-import { migrateStateV2toV3 } from './game-settings-core';
-export { migrateStateV2toV3 } from './game-settings-core';
+import { migrateStateV2toV3 } from "./game-settings-core";
+export { migrateStateV2toV3 } from "./game-settings-core";
 
 /**
  * Migration engines — 3 שכבות:
@@ -18,7 +18,8 @@ function cloneForMigration<T>(input: T): T {
 }
 
 function getSafeVersion(value: unknown, fallback = 1): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return fallback;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+    return fallback;
   return value;
 }
 
@@ -50,14 +51,22 @@ function migrateStateToV2(state: AnyState): AnyState {
     const configSchemaVersion = getSafeVersion(oldConfig._configSchemaVersion);
 
     // הוצאת gameSettings מתוך config → profile.gameSettings
-    const rawGameSettings: Record<string, unknown> = oldConfig.gameSettings ?? {};
-    const wrappedGameSettings: Record<string, { schemaVersion: number; data: unknown }> = {};
+    const rawGameSettings: Record<string, unknown> =
+      oldConfig.gameSettings ?? {};
+    const wrappedGameSettings: Record<
+      string,
+      { schemaVersion: number; data: unknown }
+    > = {};
     for (const [gameId, gameData] of Object.entries(rawGameSettings)) {
       wrappedGameSettings[gameId] = { schemaVersion: 1, data: gameData };
     }
 
     // בניית boosterConfig — בלי gameSettings ובלי _configSchemaVersion
-    const { gameSettings: _gs, _configSchemaVersion: _csv, ...restConfig } = oldConfig;
+    const {
+      gameSettings: _gs,
+      _configSchemaVersion: _csv,
+      ...restConfig
+    } = oldConfig;
     const boosterConfig = {
       ...restConfig,
       schemaVersion: configSchemaVersion,
@@ -73,11 +82,15 @@ function migrateStateToV2(state: AnyState): AnyState {
   }
 
   // dirtyConfig → dirtyBoosterConfig
-  if ('dirtyConfig' in state) {
+  if ("dirtyConfig" in state) {
     const dirty = state.dirtyConfig;
     if (dirty !== null && dirty !== undefined) {
       // נקה _configSchemaVersion מה-dirty config גם כן
-      const { _configSchemaVersion: _csv, gameSettings: _gs, ...restDirty } = dirty;
+      const {
+        _configSchemaVersion: _csv,
+        gameSettings: _gs,
+        ...restDirty
+      } = dirty;
       state.dirtyBoosterConfig = {
         ...restDirty,
         schemaVersion: getSafeVersion(dirty._configSchemaVersion),
@@ -114,13 +127,21 @@ export function runStateMigrations(input: AnyState): AnyState {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyBoosterConfig = any;
 
-export const BOOSTER_CONFIG_LATEST = 1;
+export const BOOSTER_CONFIG_LATEST = 2;
 
-const BOOSTER_CONFIG_MIGRATIONS: Record<number, (b: AnyBoosterConfig) => AnyBoosterConfig> = {
-  // 2: migrateBoosterConfigToV2,   // ← להוסיף כאן בעתיד
+const BOOSTER_CONFIG_MIGRATIONS: Record<
+  number,
+  (b: AnyBoosterConfig) => AnyBoosterConfig
+> = {
+  2: (config) => {
+    config.schemaVersion = 2;
+    return config;
+  },
 };
 
-export function runBoosterConfigMigrations(input: AnyBoosterConfig): AnyBoosterConfig {
+export function runBoosterConfigMigrations(
+  input: AnyBoosterConfig,
+): AnyBoosterConfig {
   const config = cloneForMigration(input);
   config.schemaVersion = getSafeVersion(config.schemaVersion);
   while (config.schemaVersion < BOOSTER_CONFIG_LATEST) {
@@ -141,7 +162,10 @@ export interface GameSchemaEntry {
 
 const GAME_SCHEMA_REGISTRY: Map<string, GameSchemaEntry> = new Map();
 
-export function registerGameSchema(gameId: string, entry: GameSchemaEntry): void {
+export function registerGameSchema(
+  gameId: string,
+  entry: GameSchemaEntry,
+): void {
   GAME_SCHEMA_REGISTRY.set(gameId, entry);
 }
 
@@ -149,7 +173,9 @@ export function registerGameSchema(gameId: string, entry: GameSchemaEntry): void
  * הגרסה הנוכחית הרשומה למשחק, או `undefined` אם המשחק לא רשום.
  * `updateGameSettings` כותב אותה — הנתונים שהמשחק שומר הם תמיד בצורה הנוכחית.
  */
-export function getRegisteredGameSchemaVersion(gameId: string): number | undefined {
+export function getRegisteredGameSchemaVersion(
+  gameId: string,
+): number | undefined {
   return GAME_SCHEMA_REGISTRY.get(gameId)?.currentVersion;
 }
 
@@ -166,7 +192,9 @@ export function runGameSettingsMigrations(
   if (!entry) {
     // לא רשום → passthrough (warning בdev mode)
     if (typeof import.meta !== "undefined" && import.meta.env?.DEV) {
-      console.warn(`[migrations] No schema registered for game "${gameId}", passing through.`);
+      console.warn(
+        `[migrations] No schema registered for game "${gameId}", passing through.`,
+      );
     }
     return wrapped;
   }

@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
+  import { onMount } from "svelte";
   import { fade } from "svelte/transition";
   import { boosterService } from "../lib/booster-service";
   import type { PlayerControls, SiteBoosterControls, Config } from "../types";
   import VideoMain from "./VideoMain.svelte";
   import SiteBoosterMain from "./SiteBoosterMain.svelte";
   import Settings from "./components/Settings.svelte";
+  import { getProfilesRecoveryError } from "../lib/config";
+  import { language } from "../lib/language";
   import { log } from "../lib/logger.svelte";
 
-  let videoMainInstance = $state<any>();
-  let siteMainInstance = $state<any>();
+  let videoMainInstance = $state<{ modalController: PlayerControls }>();
+  let siteMainInstance = $state<{ boosterController: SiteBoosterControls }>();
 
   let videoControls: PlayerControls | undefined = $derived(
     videoMainInstance?.modalController,
@@ -24,26 +26,42 @@
   // Configuration subscription
   let config = $state<Config>();
   let boosterReady = $state(false);
+  let previewError = $state(false);
+  let configError = $state(false);
+  const rewardRequest = boosterService.rewardRequest;
+  const playerConfig = $derived($rewardRequest?.configSnapshot ?? config);
 
   onMount(() => {
-    let unsubscribeConfig: () => void = () => {}  ;
+    let destroyed = false;
+    let unsubscribeConfig: () => void = () => {};
 
     // Initialize the service (async, side effect)
-    boosterService.init().then(() => {
-      boosterReady = true;
+    boosterService
+      .init()
+      .then(() => {
+        if (destroyed) return;
+        boosterReady = true;
+        configError = Boolean(getProfilesRecoveryError());
 
-      // Subscribe to config
-      unsubscribeConfig = boosterService.config.subscribe((v) => (config = v));
+        // Subscribe to config
+        unsubscribeConfig = boosterService.config.subscribe((v) => {
+          config = v;
+          configError = Boolean(getProfilesRecoveryError());
+        });
 
-      boosterService.registerSettingsControls({
-        show: () => (settingsVisible = true),
-        hide: () => (settingsVisible = false),
+        boosterService.registerSettingsControls({
+          show: () => (settingsVisible = true),
+          hide: () => (settingsVisible = false),
+        });
+
+        log("BoosterContainer mounted");
+      })
+      .catch(() => {
+        if (!destroyed) previewError = true;
       });
 
-      log("BoosterContainer mounted");
-    });
-
     return () => {
+      destroyed = true;
       unsubscribeConfig();
     };
   });
@@ -51,14 +69,18 @@
   // Register controls when available
   $effect(() => {
     if (boosterReady && videoControls) {
-      boosterService.registerVideoControls(videoControls);
-      log("Video controls registered");
+      return boosterService.registerVideoControls(
+        videoControls,
+        $rewardRequest?.requestId,
+      );
     }
   });
   $effect(() => {
     if (boosterReady && siteControls) {
-      boosterService.registerSiteControls(siteControls);
-      log("Site controls registered");
+      return boosterService.registerSiteControls(
+        siteControls,
+        $rewardRequest?.requestId,
+      );
     }
   });
 
@@ -66,9 +88,13 @@
     settingsVisible = false;
   }
 
-  function handleShowVideoPreview(newConfig: Config) {
-    log("Preview requested with config", newConfig);
-    boosterService.triggerReward(undefined, newConfig);
+  async function handleShowVideoPreview(newConfig: Config) {
+    previewError = false;
+    const result = await boosterService.triggerRewardResult(
+      undefined,
+      newConfig,
+    );
+    if (result.isErr()) previewError = true;
   }
 </script>
 
@@ -81,21 +107,35 @@
 
 <div id="learn-booster-root">
   <div class="learn-booster">
+    {#if configError}<p
+        class="fixed bottom-4 start-4 z-[101] rounded bg-white p-4"
+        role="alert"
+      >
+        {language.configFailed}
+      </p>{/if}
+    {#if previewError}<p
+        class="fixed bottom-4 start-4 z-[101] rounded bg-white p-4"
+        role="alert"
+      >
+        {language.rewardFailed}
+      </p>{/if}
     {#if config && boosterService.timer}
-      {#if config.rewardType === "video"}
+      {#if playerConfig?.rewardType === "video"}
         <div id="video-main-wrapper">
           <VideoMain
-            {config}
+            config={playerConfig}
+            requestId={$rewardRequest?.requestId}
             timer={boosterService.timer}
             bind:this={videoMainInstance}
           />
         </div>
       {/if}
 
-      {#if config.rewardType === "site"}
+      {#if playerConfig?.rewardType === "site"}
         <div id="site-main-wrapper">
           <SiteBoosterMain
-            {config}
+            config={playerConfig}
+            requestId={$rewardRequest?.requestId}
             timer={boosterService.timer}
             bind:this={siteMainInstance}
             onNewConfig={() => {}}
@@ -143,7 +183,7 @@
   #learn-booster-root {
     position: absolute;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     width: 0;
     height: 0;
     overflow: visible;

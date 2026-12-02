@@ -25,6 +25,10 @@ export class SettingsStore {
 		});
 	}
 
+	/** תמונת מצב תגובתית לרצף המשחק, ללא כותב או אחסון מקבילים. */
+	get snapshot(): Settings {
+		return { ...this.value };
+	}
 	get wordDisplayMode() {
 		return this.value.wordDisplayMode;
 	}
@@ -72,7 +76,7 @@ export class SettingsStore {
 		return this.handle.set(DEFAULT_SETTINGS, scope);
 	}
 	toJSON(): Settings & { schemaVersion: number } {
-		return { schemaVersion: CURRENT_VERSION, ...this.handle.get() };
+		return this.handle.get();
 	}
 	destroy() {
 		this.unsubscribe();

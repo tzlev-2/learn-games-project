@@ -33,7 +33,7 @@ export const EnvValsSchema = type({
 });
 
 // ─── BoosterConfig V1 ─────────────────────────────────────────────────────────
-// כשמוסיפים גרסה חדשה: שנה שם ל-BoosterConfigSchemaV2, עדכן BOOSTER_CONFIG_SCHEMA_VERSION ל-2
+// סכמת הקריאה ההיסטורית נשמרת, והכתיבה משתמשת ב-v2 למטה.
 // שימו לב: gameSettings הוצא לרמת ה-Profile (לא חי כאן יותר)
 
 export const BoosterConfigSchemaV1 = type({
@@ -70,21 +70,33 @@ export const BoosterConfigSchemaV1 = type({
 });
 export type BoosterConfigV1 = typeof BoosterConfigSchemaV1.infer;
 
-// גרסה נוכחית — עדכן כאן בלבד כשמגיעה גרסה חדשה
-export const BOOSTER_CONFIG_SCHEMA_VERSION = 1 as const;
-export const BoosterConfigSchema = BoosterConfigSchemaV1;
-export type BoosterConfig = BoosterConfigV1;
-
-// registry — מאפשר load/migration לפי גרסה
+// גרסה 1 נשמרת לפענוח נתונים היסטוריים; רק גרסה 2 נכתבת.
+export const SafePositiveIntegerSchema = type("number").narrow(
+  (n) => Number.isSafeInteger(n) && n >= 1,
+);
+export const RewardDurationSchema = type("number").narrow(
+  (n) => Number.isSafeInteger(n) && n >= 1000,
+);
+export const BoosterConfigSchemaV2 = BoosterConfigSchemaV1.merge({
+  schemaVersion: "2",
+  turnsPerReward: SafePositiveIntegerSchema,
+  rewardDisplayDurationMs: RewardDurationSchema,
+});
+export const BOOSTER_CONFIG_SCHEMA_VERSION = 2 as const;
+export const BoosterConfigSchema = BoosterConfigSchemaV2;
+export type BoosterConfig = typeof BoosterConfigSchemaV2.infer;
 export const BOOSTER_CONFIG_SCHEMA_REGISTRY = {
   1: BoosterConfigSchemaV1,
-  // 2: BoosterConfigSchemaV2,  // ← להוסיף כאן בעתיד
-} as const satisfies Record<number, typeof BoosterConfigSchemaV1>;
+  2: BoosterConfigSchemaV2,
+} as const;
 
 // ─── GameSettingsEntry ────────────────────────────────────────────────────────
 // עטיפה לכל הגדרות-משחק: schemaVersion + data (unknown — המשחק אחראי על schema)
 
-export const GameSettingsEntrySchema = type({ schemaVersion: "number", data: "unknown" });
+export const GameSettingsEntrySchema = type({
+  schemaVersion: "number",
+  data: "unknown",
+});
 export type GameSettingsEntry = typeof GameSettingsEntrySchema.infer;
 
 // ─── Profile ──────────────────────────────────────────────────────────────────

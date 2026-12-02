@@ -1,29 +1,34 @@
 <script lang="ts">
-	import { getAssetUrl } from '$lib/services/assets';
-
-	interface Props {
-		src: string;
-		alt: string;
-		onclick?: () => void;
-	}
-
-	let { src, alt, onclick }: Props = $props();
-
-	let assetSrc = $derived(getAssetUrl(src));
+	let {
+		src,
+		alt,
+		onclick,
+		disabled = false
+	} = $props<{ src: string; alt: string; onclick?: () => void; disabled?: boolean }>();
 </script>
 
-<button {onclick}>
-	<div
-		class="relative rounded-2xl overflow-hidden shadow-2xl border-4 border-white/50 w-full h-full bg-white"
-	>
-		<img
-			src={assetSrc}
-			{alt}
-			class="w-full h-full object-cover transform hover:scale-105 transition-transform duration-500"
-		/>
-		<!-- Shine effect -->
-		<div
-			class="absolute inset-0 bg-linear-to-tr from-white/20 to-transparent pointer-events-none"
-		></div>
-	</div>
+<button {onclick} {disabled} aria-label={alt}>
+	<img {src} {alt} />
 </button>
+
+<style>
+	button {
+		display: block;
+		inline-size: 100%;
+		block-size: 100%;
+		min-inline-size: 0;
+		padding: 0.5rem;
+		background: white;
+		border: 4px solid white;
+		border-radius: 1rem;
+	}
+	img {
+		display: block;
+		inline-size: 100%;
+		block-size: 100%;
+		object-fit: contain;
+	}
+	button:focus-visible {
+		outline: 4px solid #2563eb;
+	}
+</style>

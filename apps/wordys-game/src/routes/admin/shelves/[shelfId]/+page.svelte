@@ -1,214 +1,193 @@
 <script lang="ts">
-	import { language } from '$lib/services/language';
-	import { BoxIcon, PencilIcon, TrashIcon, StarIcon, ArrowRightIcon } from 'learn-booster-kit';
-	import type { Box } from '$lib/types';
-	import { base } from '$app/paths';
+	import { appPath } from '$lib/navigation/app-path';
+	import { PencilIcon, TrashIcon, StarIcon } from 'learn-booster-kit';
 	import { page } from '$app/state';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
-	import { fade } from 'svelte/transition';
-	import { getBoxImage } from '$lib/utils/image-helpers';
-
-	let { shelfId } = $derived(page.params);
-	let shelf = $derived(shelvesStore.shelves.find((s) => s.id === shelfId));
-
+	import { cardEditor } from '$lib/services/card-editor';
+	import { contentLanguage as text, contentErrorMessage } from '$lib/services/language';
+	import { getBoxCoverCard } from '$lib/utils/image-helpers';
+	import CardImage from '$lib/components/CardImage.svelte';
+	import type { Box } from '$lib/types';
+	const shelfId = $derived(page.params.shelfId ?? '');
+	const shelf = $derived(shelvesStore.shelves.find((shelf) => shelf.id === shelfId));
 	let newBoxName = $state('');
-	let isEditing = $state<string | null>(null);
+	let editing = $state<string | null>(null);
 	let editName = $state('');
 	let editColor = $state('');
-
-	function handleAddBox() {
-		if (!newBoxName.trim() || !shelfId) return;
-		shelvesStore.addBox(shelfId, newBoxName);
-		newBoxName = '';
+	let error = $state('');
+	let pending = $state(false);
+	const blocked = $derived(pending || shelvesStore.error !== null);
+	function href(path: string) {
+		const query = new URLSearchParams();
+		const target = page.url.searchParams.get('returnUrl');
+		if (target !== null) query.set('returnUrl', target);
+		return appPath(path + (query.size ? `?${query}` : ''));
 	}
-
-	function startEdit(box: Box) {
-		isEditing = box.id;
-		editName = box.name;
-		editColor = box.color || '#ffffff';
-	}
-
-	function saveEdit(boxId: string) {
-		if (!editName.trim() || !shelfId) return;
-		shelvesStore.updateBox(shelfId, boxId, editName, editColor);
-		isEditing = null;
-	}
-
-	function toggleCover(boxId: string) {
-		if (!shelfId || !shelf) return;
-		const isCover = shelf.coverBoxId === boxId;
-		shelvesStore.updateShelf(shelfId, shelf.name, undefined, isCover ? '' : boxId);
-	}
-
-	function handleDelete(boxId: string) {
-		if (!shelfId) return;
-		if (confirm(language.deleteBoxConfirm)) {
-			shelvesStore.deleteBox(shelfId, boxId);
+	function addBox() {
+		if (blocked) return;
+		const result = shelvesStore.addBox(shelfId, newBoxName);
+		if (result.isErr()) {
+			error = contentErrorMessage(result.error);
+			return;
 		}
+		newBoxName = '';
+		error = '';
 	}
-
-	function focus(node: HTMLElement) {
-		node.focus();
+	function startEdit(box: Box) {
+		editing = box.id;
+		editName = box.name;
+		editColor = box.color || '#FDBA74';
+	}
+	function saveEdit(boxId: string) {
+		if (blocked) return;
+		const result = shelvesStore.updateBox(shelfId, boxId, editName, editColor);
+		if (result.isErr()) {
+			error = contentErrorMessage(result.error);
+			return;
+		}
+		editing = null;
+		error = '';
+	}
+	function toggleCover(boxId: string) {
+		if (blocked || !shelf) return;
+		const result = shelvesStore.updateShelf(
+			shelfId,
+			shelf.name,
+			undefined,
+			shelf.coverBoxId === boxId ? '' : boxId
+		);
+		error = result.isErr() ? contentErrorMessage(result.error) : '';
+	}
+	async function remove(boxId: string) {
+		if (blocked || !confirm(text.confirmBox)) return;
+		pending = true;
+		const result = await cardEditor.deleteContent({
+			kind: 'delete-box',
+			shelfId,
+			boxId,
+			expectedRevision: shelvesStore.revision
+		});
+		pending = false;
+		error = result.isErr()
+			? contentErrorMessage(result.error) +
+				(result.error.kind === 'compensation' ? ` (${result.error.ids.join(', ')})` : '')
+			: '';
 	}
 </script>
 
-<div class="space-y-6">
-	<div class="flex items-center gap-4">
-		<a
-			href="{base}/admin/shelves"
-			class="p-2 text-slate-500 hover:text-slate-700 bg-white rounded-lg shadow-sm"
+<div class="min-w-0 space-y-4" dir="rtl">
+	<div class="flex min-w-0 flex-wrap items-center gap-4">
+		<a href={href('/admin/shelves')} class="rounded-lg bg-white px-3 py-2 text-sm text-slate-600"
+			>{text.back}</a
 		>
-			<span class="wd-inline-label"><span class="wd-ui-icon"><ArrowRightIcon size="1em" /></span>{language.backLabel}</span>
-		</a>
-		<h2 class="text-2xl font-bold text-slate-700">
-			{#if shelf}
-				{language.boxesInShelf} <span class="text-orange-600">{shelf.name}</span>
-			{:else}
-				{language.shelfMissing}
-			{/if}
+		<h2 class="min-w-0 wrap-anywhere text-2xl font-bold text-slate-700">
+			{shelf ? `${text.shelfBoxes}: ${shelf.name}` : text.shelfMissing}
 		</h2>
 	</div>
-
+	{#if shelvesStore.error}<p role="alert" class="rounded-lg bg-red-50 p-3 text-red-700">
+			{text.contentRecovery}
+		</p>{/if}
+	{#if error}<p role="alert" class="wrap-anywhere text-red-700">{error}</p>{/if}
 	{#if shelf}
-		<div class="flex gap-2">
+		<form
+			onsubmit={(event) => {
+				event.preventDefault();
+				addBox();
+			}}
+			class="flex min-w-0 flex-wrap gap-2"
+		>
 			<input
 				type="text"
 				bind:value={newBoxName}
-				placeholder={language.newBoxPlaceholder}
-				class="flex-1 px-4 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500"
-				onkeydown={(e) => e.key === 'Enter' && handleAddBox()}
+				aria-label={text.newBox}
+				placeholder={text.newBox}
+				disabled={blocked}
+				class="min-w-0 grow basis-44 rounded-lg border border-slate-300 px-4 py-2"
 			/>
 			<button
-				onclick={handleAddBox}
-				class="px-6 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors font-medium shadow-sm"
-				disabled={!newBoxName.trim()}
+				disabled={blocked || !newBoxName.trim()}
+				class="rounded-lg bg-orange-500 px-4 py-2 font-medium text-white disabled:opacity-50"
+				>{text.addBox}</button
 			>
-				{language.addBox}
-			</button>
-		</div>
-
-		{#if shelf.boxes.length === 0}
-			<div
-				class="text-center py-12 text-slate-500 bg-white rounded-xl shadow-sm border border-slate-100"
-				in:fade
-			>
-				<p class="text-lg">{language.noBoxes}</p>
-			</div>
-		{:else}
-			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-				{#each shelf.boxes as box (box.id)}
-					<div
-						class="bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow border border-slate-200 p-4 flex flex-col gap-4 relative"
-						style="border-top: 8px solid {box.color ?? '#ccc'}"
-						in:fade
-					>
-						<!-- Cover Image Area -->
-						<div
-							class="h-24 w-full bg-slate-100 flex items-center justify-center overflow-hidden relative border-b border-slate-100 rounded-t-lg -mt-4 -mx-4 mb-2"
-						>
-							{#if getBoxImage(box)}
-								<img
-									src={getBoxImage(box)}
-									alt={box.name}
-									class="w-full h-full object-cover object-top"
-								/>
-							{:else}
-								<div class="text-2xl opacity-20"><span class="wd-ui-icon"><BoxIcon size="1em" /></span></div>
-							{/if}
-						</div>
-
-						{#if isEditing === box.id}
-							<div class="flex flex-col gap-2">
-								<input
-									type="text"
+		</form>
+		{#if shelf.boxes.length === 0}<p class="rounded-xl bg-white p-8 text-center text-slate-500">
+				{text.noBoxes}
+			</p>{/if}
+		<div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+			{#each shelf.boxes as box (box.id)}
+				<article
+					class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+					style:border-block-start="8px solid {box.color || '#ccc'}"
+				>
+					<div class="h-28"><CardImage card={getBoxCoverCard(box)} /></div>
+					<div class="min-w-0 flex-1 space-y-2 p-4">
+						{#if editing === box.id}
+							<label class="block"
+								>{text.name}<input
 									bind:value={editName}
-									class="w-full px-2 py-1 border rounded focus:outline-none focus:ring-1 focus:ring-orange-500"
-									{@attach focus}
-									onkeydown={(e) => e.key === 'Enter' && saveEdit(box.id)}
-								/>
-								<div class="flex items-center gap-2">
-									<span class="text-sm text-slate-500">{language.colorLabel}</span>
-									<input
-										type="color"
-										bind:value={editColor}
-										class="h-8 w-16 cursor-pointer border rounded"
-									/>
-								</div>
-								<div class="flex justify-end gap-2">
-									<button
-										onclick={() => saveEdit(box.id)}
-										class="text-green-600 hover:text-green-700 font-bold bg-green-50 px-2 py-1 rounded"
-										>{language.save}</button
-									>
-									<button
-										onclick={() => (isEditing = null)}
-										class="text-red-500 hover:text-red-600 bg-red-50 px-2 py-1 rounded"
-										>{language.cancel}</button
-									>
-								</div>
+									disabled={blocked}
+									class="w-full min-w-0 rounded border px-2 py-1"
+								/></label
+							>
+							<label class="flex items-center gap-2"
+								>{text.color}<input
+									type="color"
+									bind:value={editColor}
+									disabled={blocked}
+									class="h-8 w-16"
+								/></label
+							>
+							<div class="flex flex-wrap gap-2">
+								<button
+									onclick={() => saveEdit(box.id)}
+									disabled={blocked || !editName.trim()}
+									class="rounded bg-green-50 px-2 py-1 text-sm text-green-700">{text.save}</button
+								><button
+									onclick={() => (editing = null)}
+									disabled={pending}
+									class="rounded bg-slate-100 px-2 py-1 text-sm">{text.cancel}</button
+								>
 							</div>
 						{:else}
-							<div class="flex justify-between items-start">
-								<h3 class="text-lg font-bold text-slate-800">{box.name}</h3>
-								<div class="flex gap-2">
-									<button
-										onclick={() => toggleCover(box.id)}
-										class="p-1 transition-colors hover:scale-110"
-										class:text-yellow-400={shelf.coverBoxId === box.id}
-										class:text-slate-300={shelf.coverBoxId !== box.id}
-										title={shelf.coverBoxId === box.id
-											? language.shelfCover
-											: language.setShelfCover}
-									>
-										<span class="wd-ui-icon"><StarIcon size="1em" /></span>
-									</button>
-									<button
-										onclick={() => startEdit(box)}
-										class="p-1 text-slate-400 hover:text-blue-500 transition-colors"
-									>
-										<span class="wd-ui-icon wd-pencil-icon"><PencilIcon size=".84em" /></span>
-									</button>
-									<button
-										onclick={() => handleDelete(box.id)}
-										class="p-1 text-slate-400 hover:text-red-500 transition-colors"
-									>
-										<span class="wd-ui-icon"><TrashIcon size="1em" /></span>
-									</button>
-								</div>
+							<h3 class="wrap-anywhere text-xl font-bold text-slate-800">{box.name}</h3>
+							<div class="flex flex-wrap gap-2">
+								<button
+									onclick={() => toggleCover(box.id)}
+									disabled={blocked}
+									title={shelf.coverBoxId === box.id ? text.unsetShelfCover : text.setShelfCover}
+									aria-label={shelf.coverBoxId === box.id
+										? text.unsetShelfCover
+										: text.setShelfCover}
+									aria-pressed={shelf.coverBoxId === box.id}
+									class="rounded p-1.5 text-sm bg-slate-50"><StarIcon size={18} /></button
+								>
+								<button
+									onclick={() => startEdit(box)}
+									disabled={blocked}
+									title={text.edit}
+									aria-label={text.edit}
+									class="rounded p-1.5 text-sm bg-slate-50"><PencilIcon size={18} /></button
+								>
+								<button
+									onclick={() => remove(box.id)}
+									disabled={blocked}
+									title={text.deleteBox}
+									aria-label={text.deleteBox}
+									class="rounded p-1.5 text-sm bg-slate-50"><TrashIcon size={18} /></button
+								>
 							</div>
 						{/if}
-
-						<div class="text-sm text-slate-500">
-							{language.cardsCount(box.cards.length)}
-						</div>
-
-						{#if box.coverCardId}
-							<div
-								class="text-xs text-blue-500 font-medium bg-blue-50 inline-block px-2 py-1 rounded-full w-fit"
-							>
-								<span class="wd-inline-label"><span class="wd-ui-icon"><StarIcon size="1em" /></span>{language.hasCover}</span>
-							</div>
-						{/if}
-
-						<a
-							href="{base}/admin/shelves/{shelf.id}/{box.id}"
-							class="block w-full py-2 bg-orange-50 text-orange-700 text-center rounded-lg font-medium hover:bg-orange-100 transition-colors"
-						>
-							{language.openBox}
-						</a>
+						<p class="text-sm text-slate-500">{box.cards.length} {text.cards}</p>
+						{#if box.coverCardId}<p class="text-sm text-blue-700">{text.cover}</p>{/if}
 					</div>
-				{/each}
-			</div>
-		{/if}
-	{:else}
-		<div class="p-8 text-center text-red-500 bg-red-50 rounded-xl">
-			{language.requestedShelfMissing(shelfId)}
+					<a
+						href={href(
+							`/admin/shelves/${encodeURIComponent(shelfId)}/${encodeURIComponent(box.id)}`
+						)}
+						class="bg-orange-50 px-3 py-2 text-sm text-center text-orange-700">{text.openBox}</a
+					>
+				</article>
+			{/each}
 		</div>
 	{/if}
 </div>
-
-<style>
-	.wd-pencil-icon {
-		width: 0.84em;
-	}
-</style>

@@ -1,7 +1,10 @@
+import { err, ok, type Result } from "../result";
+import type { MediaError } from "./media-result";
 import type { Config, VideoItem, VideoList } from "../../types";
 import {
   extractGoogleDriveFolderId,
   getFolderVideosUrls,
+  getFolderVideosUrlsResult,
 } from "./google-drive-video";
 import { shuffleArray } from "../utils/shuffle-array";
 import { getFileList } from "../fully-kiosk/fully-kiosk";
@@ -13,7 +16,7 @@ const devMode = import.meta.env.DEV,
 
 export function urlsToVideoItems(
   urls: string[],
-  defaultMimeType: string = "video/mp4"
+  defaultMimeType: string = "video/mp4",
 ): VideoList {
   return urls.map((url) => {
     let mimeType = defaultMimeType;
@@ -72,13 +75,15 @@ export function createLocalVideoItem(): VideoItem {
   const extension = url.split(".").pop()?.toLowerCase();
   const mimeType = "video/mp4";
 
-  void localVideo; void extension; void devMode;
+  void localVideo;
+  void extension;
+  void devMode;
 
   return { url, mimeType };
 }
 
 export async function loadGoogleDriveVideos(
-  folderUrl?: string
+  folderUrl?: string,
 ): Promise<VideoList> {
   if (!folderUrl) {
     console.warn("לא סופקה כתובת URL של תיקיית גוגל דרייב");
@@ -106,8 +111,8 @@ export async function loadDefaultGoogleDriveVideos(): Promise<VideoList> {
 
   if (!rawDefaultFolder) {
     console.error(
-      '[learn-booster] VITE_GOOGLE_DRIVE_DEFAULT_FOLDER חסר או לא מוגדר. ' +
-      'לא ניתן לטעון סרטונים מתיקיית ברירת המחדל'
+      "[learn-booster] VITE_GOOGLE_DRIVE_DEFAULT_FOLDER חסר או לא מוגדר. " +
+        "לא ניתן לטעון סרטונים מתיקיית ברירת המחדל",
     );
     return [];
   }
@@ -146,51 +151,71 @@ export async function loadLocalVideos(): Promise<VideoList> {
   }
 }
 
-export async function loadVideoUrls(config: Config): Promise<VideoList> {
-  if (config.rewardType !== "video") {
-    log("מצב אפליקציה, לא נטענים סרטונים");
-    return [];
-  }
+export interface LoadedVideos {
+  videos: VideoList;
+  source: Config["video"]["source"];
+  fallback: boolean;
+}
 
+/** אותה טעינה עם מקור/fallback מפורשים ושגיאה במקום רשימה ריקה מטעה. */
+export async function loadVideoUrlsResult(
+  config: Config,
+): Promise<Result<LoadedVideos, MediaError>> {
+  if (config.rewardType !== "video")
+    return err({ kind: "invalid-source", summary: "Reward is not video" });
   try {
-    let videoList: VideoList = [];
-
-    switch (config.video.source) {
-      case "google-drive":
-        videoList = await loadGoogleDriveVideos(
-          config.video.googleDriveFolderUrl
+    let videos: VideoList = [];
+    let fallback = false;
+    if (config.video.source === "local") {
+      if (typeof window !== "undefined" && window.fully) {
+        const files = getFileList();
+        if (files && files.length) videos = urlsToVideoItems(files);
+        else return err({ kind: "empty-source", summary: "No local videos" });
+      } else {
+        videos = config.video.videos.length
+          ? structuredClone(config.video.videos)
+          : [createLocalVideoItem()];
+        fallback = config.video.videos.length === 0;
+      }
+    } else if (config.video.source === "google-drive") {
+      const requested = config.video.googleDriveFolderUrl;
+      const defaultFolder = env.VITE_GOOGLE_DRIVE_DEFAULT_FOLDER;
+      let firstFailure: MediaError | undefined;
+      if (requested) {
+        const result = await getFolderVideosUrlsResult(
+          extractGoogleDriveFolderId(requested),
         );
-
-        if (videoList.length === 0) {
-          log("מנסה לטעון סרטונים מתיקיית ברירת המחדל");
-          videoList = await loadDefaultGoogleDriveVideos();
-        }
-        break;
-
-      case "local":
-        videoList = await loadLocalVideos();
-        break;
-
-      case "youtube":
-        console.warn("תמיכה ביוטיוב עדיין לא מומשה");
-        break;
-
-      default:
-        console.warn(`מקור סרטונים לא ידוע: ${config.video.source}`);
-        break;
-    }
-
-    if (videoList.length === 0) {
-      console.warn("לא נמצאו סרטונים במקור שנבחר, מחזיר רשימה ריקה");
-    } else {
-      log(`נטענו ${videoList.length} סרטונים`);
-    }
-
-    return shuffleArray([...videoList]);
-  } catch (error) {
-    console.error("שגיאה כללית בטעינת סרטונים:", error);
-    return [];
+        if (result.isOk()) videos = urlsToVideoItems(result.value);
+        else firstFailure = result.error;
+      }
+      if (videos.length === 0 && defaultFolder && requested !== defaultFolder) {
+        fallback = true;
+        const result = await getFolderVideosUrlsResult(
+          extractGoogleDriveFolderId(defaultFolder),
+        );
+        if (result.isErr()) return err(result.error);
+        videos = urlsToVideoItems(result.value);
+      }
+      if (!videos.length && firstFailure) return err(firstFailure);
+    } else
+      return err({
+        kind: "unavailable",
+        summary: "Video source is not supported",
+      });
+    if (!videos.length)
+      return err({ kind: "empty-source", summary: "No videos in source" });
+    return ok({
+      videos: shuffleArray([...videos]),
+      source: config.video.source,
+      fallback,
+    });
+  } catch (cause) {
+    return err({ kind: "network", summary: "Video load failed", cause });
   }
+}
+export async function loadVideoUrls(config: Config): Promise<VideoList> {
+  const loaded = await loadVideoUrlsResult(config);
+  return loaded.isOk() ? loaded.value.videos : [];
 }
 
 export function getRandomVideo(videos: VideoList): VideoItem | undefined {

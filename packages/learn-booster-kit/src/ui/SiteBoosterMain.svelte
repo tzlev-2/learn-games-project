@@ -1,224 +1,175 @@
 <script lang="ts">
   import "./app.css";
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { writable, derived } from "svelte/store";
-
   import Modal from "./components/Modal.svelte";
   import LoadingSpinner from "./components/LoadingSpinner.svelte";
-  import { sleep } from "../lib/utils/sleep";
-  import { addConfigListener, getAllConfig } from "../lib/config/config-manager";
+  import { configStore } from "../lib/config/config-manager";
+  import { language } from "../lib/language";
   import { msToTime } from "../lib/utils/ms-to-time";
-
-  import type { Config, TimerController } from "../types";
-  import { log } from "../lib/logger.svelte";
+  import type {
+    Config,
+    TimerController,
+    MediaOutcome,
+    SiteBoosterControls,
+  } from "../types";
 
   interface Props {
     config?: Config;
     timer: TimerController;
-    onNewConfig: (newConfig: Config) => void;
+    requestId?: string;
+    onNewConfig?: (config: Config) => void;
   }
-
-  let { config, timer }: Props = $props();
-
-  let resolvedConfig = $state(config ?? getAllConfig());
-
-  const unsubscribe = addConfigListener((newConfig) => {
-    config = newConfig;
-  });
-
-  onDestroy(unsubscribe);
-
-  $effect(() => {
-    if (config) {
-      resolvedConfig = config;
-      log("config update in site booster.");
-    }
-  });
-
+  let { config, timer, requestId = "" }: Props = $props();
+  const resolvedConfig = $derived(config ?? $configStore);
+  type SiteSource = { requestId: string; url: string; revision: number };
   let visible = $state(false);
-  let modalVisible = $state(false);
-  let cardVisible = $state(false);
-
-  let iframeUrl = $state("");
+  let activeSource = $state.raw<SiteSource | null>(null);
+  let pendingSource: Pick<SiteSource, "requestId" | "url"> | undefined;
+  let sourceRevision = 0;
   let iframeLoaded = $state(false);
+  let failed = $state(false);
   let iframeElement = $state<HTMLIFrameElement>();
-  let lastUrl = "";
-  let timeLeft = $state("00:00");
-  timer.subscribe((time) => (timeLeft = time));
-
+  const timeLeft = untrack(() => derived(timer.time, msToTime));
   const modalHasHidden = writable(false);
-
-  /* 
-     Optimization: We don't auto-load the URL from config to prevent unnecessary network requests.
-     The URL is set explicitly via the controller (setUrl) when the reward is actually triggered.
-  */
-  // $effect(() => {
-  //   const nextUrl = resolvedConfig.booster.siteUrl;
-  //   if (nextUrl !== iframeUrl) {
-  //     iframeUrl = nextUrl;
-  //   }
-  // });
-
-  $effect(() => {
-    if (iframeUrl !== lastUrl) {
-      lastUrl = iframeUrl;
-      iframeLoaded = false;
-    }
-  });
-
+  const listeners = new Set<(outcome: MediaOutcome) => void>();
+  let lastOutcome: MediaOutcome | undefined;
+  function report(source: SiteSource, status: "playing" | "closed" | "error") {
+    if (source !== activeSource) return;
+    const outcome: MediaOutcome =
+      status === "error"
+        ? {
+            requestId: source.requestId,
+            status,
+            error: { kind: "network", summary: "Site iframe failed to load" },
+          }
+        : { requestId: source.requestId, status };
+    lastOutcome = outcome;
+    for (const listener of listeners) listener(outcome);
+  }
   const hostname = $derived.by(() => {
-    if (!iframeUrl) return "";
     try {
-      return new URL(iframeUrl).hostname;
+      return new URL(activeSource?.url ?? "").hostname;
     } catch {
       return "";
     }
   });
-
-  function handleIframeLoad(ev: Event): void {
-    iframeLoaded = true;
-
-    const doc = iframeElement?.contentDocument;
-    const win = iframeElement?.contentWindow;
-
-    // Try to bind events if same-origin (will fail for cross-origin)
-    try {
-      // תחילת ניווט הבא (לפניunload):
-      win?.addEventListener("beforeunload", () => {
-        // timer.pause();
-        const target = ev.target as HTMLIFrameElement;
-
-        target.onload = (ev: Event) => {
-          handleIframeLoad(ev);
-        };
-      });
-
-      // אפשר גם לעקוב אחרי התקדמות:
-      doc?.addEventListener("readystatechange", () => {
-        if (doc.readyState === "interactive") timer.start();
-        if (doc.readyState === "complete") ""; // timer.pause();
-      });
-    } catch (e) {
-      log(
-        "Cannot access iframe content (likely cross-origin). Navigation tracking disabled.",
-      );
-    }
+  function activateSource() {
+    iframeLoaded = false;
+    failed = false;
+    lastOutcome = undefined;
+    activeSource =
+      pendingSource?.requestId === requestId && pendingSource.url
+        ? { ...pendingSource, revision: ++sourceRevision }
+        : null;
   }
-
-  async function showModal(): Promise<void> {
+  function showModal() {
+    if (visible) return;
     modalHasHidden.set(false);
     visible = true;
-    await sleep(10);
-    modalVisible = true;
-    await sleep(400);
-    cardVisible = true;
-    timer.start();
+    // ה-URL והמזהה נלכדים יחד רק בהפעלה, ללא preload של iframe מוסתר.
+    activateSource();
   }
-
-  async function hideModal(): Promise<void> {
-    timer.stop();
-    cardVisible = false;
-    await sleep(300);
-    modalVisible = false;
-    await sleep(300);
+  function hideModal() {
+    if (!visible) return;
     visible = false;
+    timer.stop();
+    if (activeSource) report(activeSource, "closed");
+    // פירוק ה-frame מונע רענון URL ישן כש-requestStore מתאפס או מתחלף.
+    activeSource = null;
+    iframeLoaded = false;
+    failed = false;
     modalHasHidden.set(true);
   }
-
-  async function toggle(): Promise<void> {
-    if (visible) {
-      await hideModal();
-    } else {
-      await showModal();
-    }
+  function setUrl(url: string) {
+    pendingSource = { requestId, url };
+    if (visible) activateSource();
   }
-
-  function setSiteUrl(url: string): void {
-    iframeUrl = url;
+  function ownsEvent(event: Event, source: SiteSource) {
+    return (
+      visible &&
+      source === activeSource &&
+      source.requestId === requestId &&
+      event.currentTarget === iframeElement
+    );
   }
-
-  function requestClose(): void {
-    hideModal();
+  function handleLoad(event: Event, source: SiteSource) {
+    if (!ownsEvent(event, source)) return;
+    iframeLoaded = true;
+    // load מציין רק מחזור iframe; אין כאן הוכחה לתוכן אתר חיצוני.
+    timer.start();
+    report(source, "playing");
   }
-
-  export const boosterController = {
+  function handleError(event: Event, source: SiteSource) {
+    if (!ownsEvent(event, source)) return;
+    failed = true;
+    report(source, "error");
+  }
+  export const boosterController: SiteBoosterControls = {
     show: showModal,
     hide: hideModal,
-    toggle,
-    setUrl: setSiteUrl,
+    toggle: () => (visible ? hideModal() : showModal()),
+    setUrl,
+    get requestId() {
+      return requestId;
+    },
     modalHasHidden,
-    getIframe(): HTMLIFrameElement | undefined {
-      return iframeElement;
+    getIframe: () => iframeElement ?? null,
+    subscribeOutcome(listener) {
+      listeners.add(listener);
+      if (lastOutcome?.requestId === requestId) listener(lastOutcome);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
+  onDestroy(() => {
+    if (visible) timer.stop();
+    listeners.clear();
+  });
 </script>
 
-<div id="booster-container" class:show={visible}>
+<div id="booster-container" class:show={visible} dir="rtl">
   <main class="min-h-screen flex items-center justify-center">
-    <Modal visible={modalVisible}>
+    <Modal {visible}>
       <section
-        id="booster-card"
         class="w-[90vw] md:w-[80vw] max-w-5xl bg-white rounded-2xl border-2 border-gray-500 overflow-hidden shadow-xl"
-        class:visible={cardVisible}
       >
         <header
-          class="flex items-center justify-between gap-3 px-5 py-3
-                 bg-gradient-to-r from-gray-500 to-gray-600
-                 text-white border-b border-gray-500"
+          class="flex items-center justify-between gap-3 px-5 py-3 bg-gray-600 text-white"
         >
-          <div class="flex flex-row items-center gap-1">
-            <h2 class="text-xl font-semibold">מחזק דף אינטרנט</h2>
-            <h2 class="mx-2">•</h2>
-
-            <h2>{timeLeft}</h2>
-            <h2 class="mx-2">•</h2>
-
-            {#if hostname}
-              <h2>{hostname}</h2>
-            {/if}
-          </div>
-
+          <h2>{language.siteTitle} • {$timeLeft} {hostname}</h2>
           {#if resolvedConfig.system.enableHideModalButton}
             <button
-              id="close-button"
               type="button"
-              onclick={requestClose}
-              class="border border-red-700 bg-red-400 rounded-full
-              aspect-square h-4 w-4 cursor-pointer"
-              aria-label="סגור את המחזק"
-            ></button>
-          {:else}
-            <div
-              id="close-button"
-              class="border border-gray-600 bg-gray-500 rounded-full aspect-square h-4 cursor-pointer"
-            ></div>
+              onclick={hideModal}
+              aria-label={language.closeReward}>{language.closeReward}</button
+            >
           {/if}
         </header>
-
-        <div id="content" class="relative bg-gray-200">
-          {#if iframeUrl}
-            <div id="iframe-wrapper" class="relative w-full h-[80vh]">
+        <div class="relative bg-gray-200">
+          {#if failed}
+            <p role="alert">{language.siteError}</p>
+          {:else if activeSource}
+            {#key activeSource.revision}
+              {@const source = activeSource}
               <iframe
                 bind:this={iframeElement}
-                src={iframeUrl || undefined}
-                class="w-full h-full border-0 bg-white"
+                src={source.url}
+                class="w-full h-[80vh] border-0 bg-white"
                 allow="autoplay;"
-                title={hostname || "Booster content"}
-                onload={handleIframeLoad}
+                title={hostname || language.siteTitle}
+                onload={(event) => handleLoad(event, source)}
+                onerror={(event) => handleError(event, source)}
                 name="booster-iframe"
                 data-owner="booster-iframe"
               ></iframe>
-
-              {#if !iframeLoaded}
-                <LoadingSpinner message="טוען את האתר..." />
-              {/if}
-            </div>
+            {/key}
+            {#if !iframeLoaded}<LoadingSpinner
+                message={language.siteLoading}
+              />{/if}
           {:else}
-            <div
-              class="flex items-center justify-center h-[60vh] text-gray-600 text-lg"
-            >
-              לא הוגדרה כתובת מחזק
-            </div>
+            <p role="status">{language.siteEmpty}</p>
           {/if}
         </div>
       </section>
@@ -226,27 +177,11 @@
   </main>
 </div>
 
-<style type="text/postcss">
-  @reference "tailwindcss";
-
+<style>
   #booster-container {
     display: none;
   }
-
   #booster-container.show {
     display: block;
-  }
-
-  #booster-card {
-    transform: scale(0.95);
-    opacity: 0;
-    transition:
-      transform 0.4s ease,
-      opacity 0.4s ease;
-  }
-
-  #booster-card.visible {
-    transform: scale(1);
-    opacity: 1;
   }
 </style>
