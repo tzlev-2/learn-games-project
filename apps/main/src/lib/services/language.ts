@@ -9,12 +9,6 @@ export const language = {
 	staffToolsLabel: 'כלים לצוות ולפיתוח',
 	staffToolsDescription: 'גרסאות פיתוח ותיקיות המקור של המשחקים',
 	footerNote: 'כל אחד לומד בקצב שלו',
-	previews: {
-		apple: 'תפוח',
-		appleLetters: ['ת', 'פ', 'ו', 'ח'],
-		readingWords: ['בית', 'שלום', 'ילד'],
-		letters: ['אָ', 'בַּ', 'גָּ', 'דָּ']
-	},
 	categories: {
 		reading: 'קריאה ושפה',
 		math: 'חשבון',
