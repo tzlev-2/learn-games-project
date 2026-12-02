@@ -69,6 +69,12 @@ export async function prepareSessionQA(
 	);
 }
 
+async function assertRoundProgress(page: Page, completed: number, total: number) {
+	const progress = page.getByRole('progressbar', { name: 'מילים שהושלמו' });
+	await expect(progress).toHaveAttribute('aria-valuenow', String(completed));
+	await expect(progress).toHaveAttribute('aria-valuemax', String(total));
+}
+
 export async function assertCompletionOnce(page: Page, baseURL: string) {
 	await prepareSessionQA(page, { word: 'שוקולד' });
 	await page.goto(`${baseURL}/game/qa-session/qa-box?cards=apple`);
@@ -85,7 +91,7 @@ export async function assertCompletionOnce(page: Page, baseURL: string) {
 	});
 	await expect(input).toBeEnabled();
 	await expect(input).toHaveValue('');
-	await expect(page.getByLabel('מילים שהושלמו')).toHaveText('1 / 2');
+	await assertRoundProgress(page, 1, 2);
 	await input.fill('שוקולד');
 	await expect(page.getByText('סיימת את כל הקלפים בקופסה זו.')).toBeVisible();
 	await expect(page.getByRole('group', { name: 'מקלדת מסך' })).toHaveCount(0);
@@ -110,7 +116,7 @@ export async function assertCompositionAndHint(page: Page, baseURL: string) {
 		element.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: 'ה' }));
 	});
 	await expect(input).toBeEnabled();
-	await expect(page.getByLabel('מילים שהושלמו')).toHaveText('0 / 1');
+	await assertRoundProgress(page, 0, 1);
 	await input.dispatchEvent('compositionend', { data: 'ה' });
 	await expect(page.getByText('סיימת את כל הקלפים בקופסה זו.')).toBeVisible();
 }
@@ -139,7 +145,7 @@ export async function assertUnicodeKeyboard(page: Page, baseURL: string) {
 	await page.getByRole('button', { name: 'מחק', exact: true }).click();
 	await expect(input).toHaveValue('');
 	await expect(cubes.nth(0)).toHaveClass(/current/);
-	await expect(page.getByLabel('מילים שהושלמו')).toHaveText('0 / 1');
+	await assertRoundProgress(page, 0, 1);
 	for (const char of word) await page.getByRole('button', { name: char, exact: true }).click();
 	await expect(page.getByText('סיימת את כל הקלפים בקופסה זו.')).toBeVisible();
 }
@@ -151,7 +157,7 @@ export async function assertPauseAndSettings(page: Page, baseURL: string) {
 	const input = page.getByRole('textbox', { name: 'הקלדת המילה' });
 	await expect(input).toBeEnabled();
 	await input.fill('בית-ספר 2');
-	await expect(page.getByLabel('מילים שהושלמו')).toHaveText('1 / 2');
+	await assertRoundProgress(page, 1, 2);
 	await expect(input).toBeEnabled();
 	await input.fill('בית');
 	const gate = page.getByRole('button', { name: 'הגדרות', exact: true });
@@ -170,7 +176,7 @@ export async function assertPauseAndSettings(page: Page, baseURL: string) {
 	await page.getByRole('link', { name: 'פתח קופסה', exact: true }).click();
 	await page.getByRole('link', { name: 'חזרה למשחק', exact: true }).click();
 	await expect(input).toHaveValue('בית');
-	await expect(page.getByLabel('מילים שהושלמו')).toHaveText('1 / 2');
+	await assertRoundProgress(page, 1, 2);
 	expect(new URL(page.url()).search).toBe('?cards=apple&extra=keep');
 	await page.goBack();
 	await expect(page.getByRole('heading', { name: 'ממשק ניהול' })).toBeVisible();

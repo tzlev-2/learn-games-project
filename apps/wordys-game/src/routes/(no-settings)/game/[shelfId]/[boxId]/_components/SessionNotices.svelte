@@ -17,7 +17,9 @@
 
 <style>
 	.notice {
-		padding: 1rem;
+		padding: 0.25rem 0.75rem;
+		font-size: 0.875rem;
+		flex-shrink: 0;
 		margin-inline: auto;
 		max-inline-size: 48rem;
 		text-align: center;

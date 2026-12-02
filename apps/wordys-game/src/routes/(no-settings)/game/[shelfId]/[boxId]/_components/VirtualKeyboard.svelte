@@ -14,6 +14,11 @@
 	const baseKeys = rows.flat();
 	let keys = $derived(keyboardKeys(targetWord, mode));
 	let extraKeys = $derived(keys.filter((key) => !baseKeys.includes(key)));
+	let extraRows = $derived(
+		Array.from({ length: Math.ceil(extraKeys.length / 11) }, (_, index) =>
+			extraKeys.slice(index * 11, (index + 1) * 11)
+		)
+	);
 </script>
 
 <div class="keyboard" role="group" aria-label={language.game.keyboard} dir="rtl">
@@ -53,9 +58,9 @@
 		</div>
 		<div class="key-wrapper spacer" aria-hidden="true"></div>
 	</div>
-	{#if extraKeys.length}
+	{#each extraRows as row, index (index)}
 		<div class="keyboard-row extra-keys">
-			{#each extraKeys as key (key)}
+			{#each row as key (key)}
 				<div class="key-wrapper">
 					<button class="key-char" {disabled} aria-label={key} onclick={() => onKeyPress(key)}
 						>{key}</button
@@ -63,21 +68,26 @@
 				</div>
 			{/each}
 		</div>
-	{/if}
+	{/each}
 </div>
 
 <style>
 	.keyboard {
 		inline-size: 100%;
-		padding: 0.75rem 0.5rem;
+		block-size: 100%;
+		min-block-size: 0;
+		padding: clamp(6px, 1.1dvh, 12px) max(0.5rem, env(safe-area-inset-left))
+			clamp(6px, 1.1dvh, 12px) max(0.5rem, env(safe-area-inset-right));
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: clamp(4px, 0.9dvh, 8px);
 		background: #e2e8f0;
 		box-shadow: 0 -4px 6px -1px #0000001a;
 		user-select: none;
 	}
 	.keyboard-row {
+		flex: 1;
+		min-block-size: 0;
 		display: flex;
 		justify-content: center;
 		gap: clamp(2px, 0.44vw, 6px);
@@ -87,7 +97,7 @@
 		position: relative;
 		flex: 0 0 8%;
 		max-inline-size: 80px;
-		block-size: 48px;
+		block-size: 100%;
 		container-type: size;
 	}
 	.delete-wrapper {
@@ -155,19 +165,5 @@
 	.key-delete img {
 		inline-size: min(70%, 1.5rem);
 		block-size: min(70%, 1.5rem);
-	}
-	.extra-keys {
-		flex-wrap: wrap;
-		row-gap: 8px;
-	}
-	@media (min-width: 640px) {
-		.key-wrapper {
-			block-size: 56px;
-		}
-	}
-	@media (min-width: 768px) {
-		.key-wrapper {
-			block-size: 64px;
-		}
 	}
 </style>

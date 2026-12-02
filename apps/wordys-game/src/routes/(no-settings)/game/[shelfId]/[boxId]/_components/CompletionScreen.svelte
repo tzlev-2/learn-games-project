@@ -37,33 +37,34 @@
 
 <style>
 	.completion {
-		min-block-size: calc(100svh - 6rem);
+		flex: 1;
+		min-block-size: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 1rem;
+		gap: clamp(0.5rem, 2dvh, 1rem);
 		padding: 1rem;
 		text-align: center;
 	}
 	.trophy {
-		font-size: clamp(3rem, 12svh, 7rem);
+		font-size: clamp(2rem, 12dvh, 7rem);
 		line-height: 1.2;
 	}
 	h2 {
 		font-weight: 900;
-		font-size: clamp(2rem, 6vw, 4rem);
+		font-size: clamp(1.5rem, 6dvh, 4rem);
 		color: #f97316;
 	}
 	p {
-		font-size: 1.5rem;
+		font-size: clamp(1rem, 3dvh, 1.5rem);
 		color: #475569;
 	}
 	.completion-actions {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: 1rem;
+		gap: clamp(0.5rem, 2dvh, 1rem);
 		margin-block-start: 0.5rem;
 		max-inline-size: 48rem;
 	}

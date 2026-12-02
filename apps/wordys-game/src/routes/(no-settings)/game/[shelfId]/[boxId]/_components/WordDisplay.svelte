@@ -1,54 +1,83 @@
 <script lang="ts">
 	import { settings } from '$lib/stores/settings.svelte';
 	import { language } from '$lib/services/language';
+	import { fitWordLayout } from '$lib/game/word-layout';
 	let {
 		word,
 		currentIndex = 0,
 		forceShow = false
 	} = $props<{ word: string; currentIndex?: number; forceShow?: boolean }>();
+	let width = $state(0);
+	let height = $state(0);
+	let characters = $derived(Array.from(word));
+	let layout = $derived(fitWordLayout(word, width, height));
 </script>
 
 <div id="wordDisplayContainer" dir="rtl">
-	{#if settings.wordDisplayMode === 'word'}
-		<div class="whole-word">{word}</div>
-	{:else}
-		<div class="word-row">
-			{#each Array.from(word) as char, index (index)}
-				{@const visible =
-					settings.wordDisplayMode !== 'hidden' || forceShow || index < currentIndex}
-				<span
-					class={[
-						'cube',
-						{
-							completed: settings.beginnerMode && index < currentIndex,
-							current: settings.highlightCurrentChar && index === currentIndex && visible,
-							future: settings.beginnerMode && index > currentIndex
-						}
-					]}
-				>
-					{#if visible}
-						{#if char === ' '}
-							<span class="cube-letter space-symbol" role="img" aria-label={language.game.space}
-							></span>
-						{:else}
-							<span class="cube-letter">{char}</span>
-						{/if}
-					{:else}<span aria-hidden="true">&nbsp;</span>{/if}
-				</span>
+	<div class="word-board" bind:clientWidth={width} bind:clientHeight={height}>
+		<div
+			class="word-rows"
+			class:whole-word={settings.wordDisplayMode === 'word'}
+			style:--cube-size={`${layout.size}px`}
+		>
+			{#each layout.rows as row (row.start)}
+				{#if settings.wordDisplayMode === 'word'}
+					<div class="word-line">{characters.slice(row.start, row.end).join('')}</div>
+				{:else}<div class="word-row">
+						{#each characters.slice(row.start, row.end) as char, offset (offset)}
+							{@const index = row.start + offset}
+							{@const visible =
+								settings.wordDisplayMode !== 'hidden' || forceShow || index < currentIndex}
+
+							<span
+								class={[
+									'cube',
+									{
+										completed: settings.beginnerMode && index < currentIndex,
+										current: settings.highlightCurrentChar && index === currentIndex && visible,
+										future: settings.beginnerMode && index > currentIndex
+									}
+								]}
+							>
+								{#if visible}
+									{#if char === ' '}
+										<span
+											class="cube-letter space-symbol"
+											role="img"
+											aria-label={language.game.space}
+										></span>
+									{:else}<span class="cube-letter">{char}</span>{/if}
+								{:else}<span aria-hidden="true">&nbsp;</span>{/if}
+							</span>
+						{/each}
+					</div>{/if}
 			{/each}
 		</div>
-	{/if}
+	</div>
 </div>
 
 <style>
 	#wordDisplayContainer {
 		inline-size: 100%;
+		block-size: 100%;
 		min-inline-size: 0;
-		padding: 0.5rem;
+		min-block-size: 0;
+		padding: 6px;
+	}
+	.word-board {
+		inline-size: 100%;
+		block-size: 100%;
+		display: grid;
+		place-items: center;
+	}
+	.word-rows {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		align-items: center;
 	}
 	.word-row {
 		display: flex;
-		flex-wrap: wrap;
 		justify-content: center;
 		gap: 8px;
 		align-items: center;
@@ -57,50 +86,48 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		inline-size: clamp(36px, 6vw, 88px);
-		block-size: clamp(54px, 10svh, 110px);
+		inline-size: var(--cube-size);
+		block-size: var(--cube-size);
+		aspect-ratio: 1;
 		flex: 0 0 auto;
 		background: #fef08a;
-		border: 3px solid #f59e0b;
-		border-block-end-width: 6px;
-		border-radius: 0.75rem;
+		border: min(3px, calc(var(--cube-size) * 0.035)) solid #f59e0b;
+		border-block-end-width: min(6px, calc(var(--cube-size) * 0.065));
+		border-radius: calc(var(--cube-size) * 0.11);
 		color: #0f172a;
 		font-weight: 700;
 	}
 	.cube-letter {
-		font-size: clamp(1.75rem, 4vw, 3.5rem);
+		font-size: calc(var(--cube-size) * 0.62);
 		line-height: 1;
 	}
 	.space-symbol {
 		inline-size: 0.7em;
 		block-size: 0.35em;
-		border-inline: 3px solid currentColor;
-		border-block-end: 3px solid currentColor;
+		border-inline: 0.06em solid currentColor;
+		border-block-end: 0.06em solid currentColor;
 	}
-	.cube.current {
-		border-color: #b45309;
-		outline: 3px solid #fbbf24;
+	.current {
+		outline: 3px solid #a16207;
 		outline-offset: 1px;
 	}
-	.cube.completed {
-		background: #86efac;
+	.completed {
+		background: #dcfce7;
 		border-color: #22c55e;
 	}
-	.cube.future {
+	.future {
 		opacity: 0.3;
 		filter: blur(2px);
 	}
 	.whole-word {
-		inline-size: fit-content;
-		max-inline-size: 100%;
-		margin-inline: auto;
-		padding: 0.75rem 1rem;
-		border: 4px solid #f59e0b;
-		border-radius: 1rem;
-		background: #fef08a;
-		font-size: clamp(2rem, 5vw, 4rem);
+		gap: 8px;
+	}
+	.word-line {
+		block-size: var(--cube-size);
+		font-size: calc(var(--cube-size) * 0.72);
+		line-height: var(--cube-size);
+		white-space: pre;
+		color: #0f172a;
 		font-weight: 700;
-		overflow-wrap: anywhere;
-		text-align: center;
 	}
 </style>

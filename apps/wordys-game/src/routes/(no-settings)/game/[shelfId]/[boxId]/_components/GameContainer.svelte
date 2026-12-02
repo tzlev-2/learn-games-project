@@ -1,19 +1,28 @@
 <script lang="ts">
-	import { ProgressWidget } from 'learn-booster-kit';
+	import { GameShell } from 'learn-booster-kit';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { language } from '$lib/services/language';
 	import { useSession } from '$lib/game/session-context';
-	import { correctPrefixLength, removeLastInputCharacter } from '$lib/game/input-model';
+	import { removeLastInputCharacter } from '$lib/game/input-model';
 	import { getCardImageState } from '$lib/services/assets';
+	import GameHeader from './GameHeader.svelte';
+	import GameControls from './GameControls.svelte';
 	import ImageDisplay from './ImageDisplay.svelte';
-	import WordDisplay from './WordDisplay.svelte';
-	import TypingInput from './TypingInput.svelte';
 	import VirtualKeyboard from './VirtualKeyboard.svelte';
-	import HintButton from './HintButton.svelte';
 	import Feedback from './Feedback.svelte';
 	import SessionNotices from './SessionNotices.svelte';
 	import CompletionScreen from './CompletionScreen.svelte';
-	let { onExit, turnsPerReward } = $props<{ onExit: () => void; turnsPerReward: number }>();
+	let {
+		onExit,
+		turnsPerReward,
+		excluded = false,
+		navigationError = false
+	} = $props<{
+		onExit: () => void;
+		turnsPerReward: number;
+		excluded?: boolean;
+		navigationError?: boolean;
+	}>();
 	const session = useSession();
 	let state = $derived(session.state);
 	let current = $derived(state?.current);
@@ -39,163 +48,122 @@
 
 {#if state}
 	<div class="game-container" data-phase={state.phase}>
-		<SessionNotices
-			rewardError={state.rewardError}
-			audioError={state.audioError}
-			pending={state.phase === 'reward'}
-			onRetry={() => session.dispatch({ type: 'retry-reward' })}
-		/>
-		{#if finished}
-			<CompletionScreen
-				onReplay={() => session.dispatch({ type: 'restart' })}
-				{onExit}
-				onReward={() => session.dispatch({ type: 'manual-reward' })}
-				pending={state.phase === 'reward'}
-				rewardEnabled={settings.boosterEnabled && state.winsSinceLastReward > 0 && !state.reward}
-			/>
-		{:else if current}
-			<div class="progress-area">
-				{#if settings.boosterEnabled}<ProgressWidget
-						value={state.winsSinceLastReward}
-						max={turnsPerReward}
-						orientation="horizontal"
-						label={language.game.progress}
-					/>{/if}
-				<p aria-label={language.game.roundProgress}>
-					<bdi dir="ltr"
-						>{state.completedCount}{state.roundRepetitions > 0
-							? ` / ${state.queue.length}`
-							: ''}</bdi
-					>
-				</p>
-			</div>
-			<div id="gameContent">
-				<div id="imageSection">
-					{#if image?.status === 'ready'}<ImageDisplay
-							src={image.url}
-							alt={current.targetWord}
-							onclick={() => session.dispatch({ type: 'speak-current' })}
-							disabled={locked}
-						/>{:else}<p>{language.game.loadingImages}</p>{/if}
-				</div>
-				<div id="controlsSection">
-					<WordDisplay
-						word={current.targetWord}
-						forceShow={state.hint !== null}
-						currentIndex={correctPrefixLength(state.typedValue, current.targetWord)}
-					/>
-					<div id="typingInputSection">
-						<TypingInput
-							value={state.typedValue}
-							disabled={locked}
-							error={settings.errorFeedback && state.inputError}
-							virtual={settings.virtualKeyboardMode !== 'none'}
-							onEdit={edit}
-						/>
-						{#if settings.wordDisplayMode === 'hidden' && settings.hintEnabled}
-							<HintButton
-								onClick={() => session.dispatch({ type: 'hint-requested', now: Date.now() })}
-								disabled={locked || state.hint !== null}
-								until={state.hint ? 0 : state.hintCooldownUntil}
-								duration={settings.hintCooldown * 1000}
-							/>
-						{/if}
-					</div>
-				</div>
-			</div>
-			{#if settings.virtualKeyboardMode !== 'none'}
-				<VirtualKeyboard
-					mode={settings.virtualKeyboardMode}
-					targetWord={current.targetWord}
-					disabled={locked}
-					onKeyPress={(char) => edit(state!.typedValue + char, 'virtual', char)}
-					onDelete={() => edit(removeLastInputCharacter(state!.typedValue), 'virtual')}
+		<GameShell layout="fill" background="none">
+			{#snippet header()}
+				<GameHeader
+					{onExit}
+					completed={state.completedCount}
+					total={state.queue.length}
+					endless={state.roundRepetitions === 0}
+					rewardEnabled={settings.boosterEnabled}
+					rewardWins={state.winsSinceLastReward}
+					{turnsPerReward}
 				/>
-			{/if}
-		{:else}<p class="notice" role="status">{language.game.preparing}</p>{/if}
+			{/snippet}
+			<div class="game-body">
+				{#if excluded}<p class="notice" role="status">{language.game.imagesExcluded}</p>{/if}
+				{#if navigationError}<p class="notice" role="alert">
+						{language.game.navigationFailed}
+					</p>{/if}
+				<SessionNotices
+					rewardError={state.rewardError}
+					audioError={state.audioError}
+					pending={state.phase === 'reward'}
+					onRetry={() => session.dispatch({ type: 'retry-reward' })}
+				/>
+				{#if finished}
+					<CompletionScreen
+						onReplay={() => session.dispatch({ type: 'restart' })}
+						{onExit}
+						onReward={() => session.dispatch({ type: 'manual-reward' })}
+						pending={state.phase === 'reward'}
+						rewardEnabled={settings.boosterEnabled &&
+							state.winsSinceLastReward > 0 &&
+							!state.reward}
+					/>
+				{:else if current}
+					<div id="gameContent">
+						<div id="imageSection">
+							<div class="image-card">
+								{#if image?.status === 'ready'}<ImageDisplay
+										src={image.url}
+										alt={current.targetWord}
+										onclick={() => session.dispatch({ type: 'speak-current' })}
+										disabled={locked}
+									/>{:else}<p>{language.game.loadingImages}</p>{/if}
+							</div>
+						</div>
+						<GameControls {locked} onEdit={edit} />
+					</div>
+					{#if settings.virtualKeyboardMode !== 'none'}
+						<div class="keyboard-slot">
+							<VirtualKeyboard
+								mode={settings.virtualKeyboardMode}
+								targetWord={current.targetWord}
+								disabled={locked}
+								onKeyPress={(char) => edit(state!.typedValue + char, 'virtual', char)}
+								onDelete={() => edit(removeLastInputCharacter(state!.typedValue), 'virtual')}
+							/>
+						</div>{/if}
+				{:else}<p class="notice" role="status">{language.game.preparing}</p>{/if}
+			</div></GameShell
+		>
 		<Feedback show={state.phase === 'feedback'} />
 	</div>
 {/if}
 
 <style>
 	.game-container {
-		min-block-size: 100svh;
-		padding-block-start: 5rem;
+		block-size: 100%;
+		min-block-size: 0;
+	}
+	.game-body {
+		block-size: 100%;
+		min-block-size: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
-	}
-	.progress-area {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex-wrap: wrap;
-		gap: 1rem;
-		padding-inline: 1rem;
-	}
-	.progress-area p {
-		font-size: 1.25rem;
-		color: #475569;
 	}
 	#gameContent {
 		flex: 1;
+		min-block-size: 0;
+		min-inline-size: 0;
 		display: grid;
-		grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1.2fr);
-		align-items: center;
-		gap: clamp(1rem, 3vw, 2rem);
-		padding: 1rem;
-		max-inline-size: 90rem;
+		grid-template-columns: minmax(0, 0.34fr) minmax(0, 0.66fr);
+		gap: clamp(8px, 2vw, 24px);
+		padding: clamp(8px, 1.8vmin, 24px);
 		inline-size: 100%;
-		margin-inline: auto;
 	}
 	#imageSection {
-		inline-size: min(100%, 34svh);
-		block-size: clamp(180px, 34svh, 340px);
-		justify-self: center;
+		min-inline-size: 0;
+		min-block-size: 0;
+		display: grid;
+		place-items: center;
+		container-type: size;
+	}
+	.image-card {
+		inline-size: min(100cqw, 100cqh);
+		block-size: min(100cqw, 100cqh);
 		border-radius: 1rem;
 		background: white;
 		box-shadow: 0 8px 20px #0002;
 	}
-	#controlsSection {
-		min-inline-size: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-	}
-	#typingInputSection {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-	}
-	#typingInputSection :global(input) {
-		flex: 1;
-		min-inline-size: min(12rem, 100%);
+	.keyboard-slot {
+		flex: 0 0 clamp(128px, 36dvh, 320px);
+		min-block-size: 0;
+		padding-block-end: env(safe-area-inset-bottom);
 	}
 	.notice {
-		padding: 1rem;
-		margin-inline: auto;
-		max-inline-size: 48rem;
+		flex-shrink: 0;
+		padding: 0.25rem 0.75rem;
 		text-align: center;
+		font-size: 0.875rem;
 		color: #9a3412;
 		overflow-wrap: anywhere;
 	}
-	@media (max-width: 600px) {
+	@media (max-width: 900px) and (orientation: portrait) {
 		#gameContent {
 			grid-template-columns: minmax(0, 1fr);
-		}
-		#imageSection {
-			inline-size: min(65vw, 240px);
-			block-size: min(65vw, 240px);
-		}
-	}
-	@media (max-height: 500px) and (min-width: 601px) {
-		#gameContent {
-			align-items: start;
-		}
-		#imageSection {
-			inline-size: 180px;
-			block-size: 180px;
+			grid-template-rows: minmax(0, 0.36fr) minmax(0, 0.64fr);
 		}
 	}
 </style>
