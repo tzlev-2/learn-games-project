@@ -23,31 +23,51 @@
 		onclick={onClick}
 		disabled={disabled || now < until}
 		title={language.game.hint}
-		aria-label={language.game.requestHint}>💡</button
+		aria-label={language.game.requestHint}><span class:cooling={now < until}>💡</span></button
 	>
-	{#if now < until}<CooldownRing
-			untilTs={until}
-			durationMs={duration}
-			reserveSpace={false}
-			ringClass="h-12 w-12"
-			message={language.game.hintCooldown}
-		/>{/if}
+	{#if now < until}
+		<div class="hint-cooldown" role="status" aria-label={language.game.hintCooldown}>
+			<CooldownRing
+				untilTs={until}
+				durationMs={duration}
+				reserveSpace={false}
+				ringClass="wd-hint-ring"
+			/>
+		</div>
+	{/if}
 </div>
 
 <style>
 	#hintButton {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
 	}
 	button {
-		inline-size: 70px;
-		block-size: 70px;
+		inline-size: var(--input-size, 56px);
+		block-size: var(--input-size, 56px);
 		border: 2px solid #fbbf24;
 		border-radius: 50%;
 		background: white;
-		font-size: 2rem;
+		font-size: clamp(1.5rem, 3.5dvh, 2rem);
 		flex-shrink: 0;
+	}
+	.cooling {
+		visibility: hidden;
+	}
+	.hint-cooldown {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		background: white;
+		pointer-events: none;
+	}
+	:global(.wd-hint-ring) {
+		inline-size: var(--input-size, 56px);
+		block-size: var(--input-size, 56px);
 	}
 	button:disabled {
 		opacity: 0.5;

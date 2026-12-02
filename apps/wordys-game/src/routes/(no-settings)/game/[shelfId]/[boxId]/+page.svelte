@@ -7,9 +7,10 @@
 	import { selectionLink } from '$lib/navigation/return-target';
 	import { useSession } from '$lib/game/session-context';
 	import { useNavigation } from '$lib/navigation/navigation-context';
-	import { IconButton, XIcon, Button } from 'learn-booster-kit';
+	import { Button } from 'learn-booster-kit';
 	import { language } from '$lib/services/language';
 	import GameContainer from './_components/GameContainer.svelte';
+	import GameHeader from './_components/GameHeader.svelte';
 	const session = useSession();
 	const navigation = useNavigation();
 	let mounted = $state(false);
@@ -76,53 +77,59 @@
 	}
 </script>
 
-{#if navigationError}<p role="alert">{language.game.navigationFailed}</p>{/if}
 {#if !box || !shelf || selection?.isErr() || !cards.length || unavailable}
-	<div class="recovery">
-		<p>
-			{!box || !shelf
-				? language.game.missingGame
-				: unavailable
-					? language.game.imageUnavailable
-					: language.game.noCards}
-		</p>
-		<Button onclick={exit} disabled={!mounted}>{language.game.chooseCards}</Button>
+	<div class="recovery-page">
+		<GameHeader onExit={exit} />
+		{#if navigationError}<p class="navigation-error" role="alert">
+				{language.game.navigationFailed}
+			</p>{/if}
+		<div class="recovery">
+			<p>
+				{!box || !shelf
+					? language.game.missingGame
+					: unavailable
+						? language.game.imageUnavailable
+						: language.game.noCards}
+			</p>
+			<Button onclick={exit} disabled={!mounted}>{language.game.chooseCards}</Button>
+		</div>
 	</div>
-{:else if loading}<div class="recovery" role="status">{language.game.loadingImages}</div>
+{:else if loading}<div class="recovery-page">
+		<GameHeader onExit={exit} />
+		{#if navigationError}<p class="navigation-error" role="alert">
+				{language.game.navigationFailed}
+			</p>{/if}
+		<div class="recovery" role="status">{language.game.loadingImages}</div>
+	</div>
 {:else}
-	{#if excluded}<p class="excluded" role="status">{language.game.imagesExcluded}</p>{/if}
-	<GameContainer onExit={exit} turnsPerReward={session.policy.turnsPerReward} />
-	<div class="exit-navigation">
-		<IconButton label={language.exitLabel} onclick={exit} class="wd-exit-btn wd-navigation-button"
-			>{#snippet icon()}<XIcon size={20} />{/snippet}</IconButton
-		>
-	</div>
+	<GameContainer
+		onExit={exit}
+		turnsPerReward={session.policy.turnsPerReward}
+		{excluded}
+		{navigationError}
+	/>
 {/if}
 
 <style>
+	.navigation-error {
+		padding: 0.5rem;
+		text-align: center;
+		color: #9a3412;
+	}
+	.recovery-page {
+		block-size: 100%;
+		display: flex;
+		flex-direction: column;
+	}
 	.recovery {
-		min-block-size: 100svh;
+		flex: 1;
+		min-block-size: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		padding: 5rem 1rem 1rem;
+		padding: 1rem;
 		gap: 1rem;
 		text-align: center;
-	}
-	.exit-navigation {
-		position: absolute;
-		inset-block-start: 1rem;
-		inset-inline-start: 1rem;
-		z-index: 40;
-	}
-	.excluded {
-		padding: 5rem 1rem 0;
-		text-align: center;
-		color: #9a3412;
-	}
-	:global(.wd-exit-btn) {
-		background: #ffffffb0;
-		color: #334155;
 	}
 </style>

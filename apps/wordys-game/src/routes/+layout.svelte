@@ -1,5 +1,6 @@
 <script lang="ts">
 	import './layout.css';
+	import { page } from '$app/state';
 	import favicon from '$lib/assets/favicon.svg';
 	import { beforeNavigate, afterNavigate, goto } from '$app/navigation';
 	import { onMount } from 'svelte';
@@ -11,6 +12,22 @@
 	import { createSessionNavigation } from '$lib/navigation/session-navigation';
 	import { provideNavigation } from '$lib/navigation/navigation-context';
 	import { language } from '$lib/services/language';
+
+	// התאמת גובה המשחק גם כשהמקלדת המובנית מצמצמת רק את ה־visual viewport.
+	function fitGameViewport(element: HTMLElement) {
+		const viewport = window.visualViewport;
+		const update = () => {
+			element.style.blockSize = `${Math.min(window.innerHeight, viewport?.height ?? window.innerHeight)}px`;
+		};
+		update();
+		viewport?.addEventListener('resize', update);
+		window.addEventListener('resize', update);
+		return () => {
+			viewport?.removeEventListener('resize', update);
+			window.removeEventListener('resize', update);
+			element.style.removeProperty('block-size');
+		};
+	}
 
 	let { children } = $props();
 	let config = $state<Config>();
@@ -54,7 +71,24 @@
 	<link rel="icon" href={favicon} />
 	<title>{language.gameTitle}</title>
 </svelte:head>
-<div class="min-h-screen bg-linear-to-b from-orange-100 to-yellow-50 font-sans relative" dir="rtl">
+<div
+	{@attach page.url.pathname.startsWith('/game/') ? fitGameViewport : undefined}
+	class="min-h-screen bg-linear-to-b from-orange-100 to-yellow-50 font-sans relative"
+	dir="rtl"
+	class:game-route={page.url.pathname.startsWith('/game/')}
+>
 	{@render children()}
 	<BoosterContainer />
 </div>
+
+<style>
+	.game-route {
+		block-size: 100dvh;
+		min-block-size: 0;
+		overflow: hidden;
+	}
+	:global(body:has(.game-route)) {
+		overflow: hidden;
+		overscroll-behavior: none;
+	}
+</style>

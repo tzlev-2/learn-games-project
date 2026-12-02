@@ -60,11 +60,12 @@
 		box-sizing: border-box;
 		inline-size: 100%;
 		min-inline-size: 0;
-		min-block-size: 70px;
+		block-size: var(--input-size, 56px);
+		min-block-size: 0;
 		text-align: center;
-		font-size: clamp(1.5rem, 4vw, 2.5rem);
-		padding: 0.75rem;
-		border: 4px solid #60a5fa;
+		font-size: clamp(1rem, 3.5dvh, 1.75rem);
+		padding: 0.25rem 0.75rem;
+		border: 3px solid #60a5fa;
 		border-radius: 0.75rem;
 		background: white;
 	}
