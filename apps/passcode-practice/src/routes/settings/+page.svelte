@@ -44,6 +44,7 @@
   <p class="initialization-message" role="status">{language.settingsLoading}</p>
 {:else}
   <GameSettingsPage
+    basePath={base}
     title={language.settingsHeading}
     onBack={() => void goto(`${base}/`)}
     settings={settingsHandle}

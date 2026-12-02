@@ -29,6 +29,7 @@
 {:else}
   <div class="sc-settings">
     <GameSettingsPage
+      basePath={base}
       title={language.settingsHeading}
       onBack={() => void goto(`${base}/`)}
       settings={settingsHandle}

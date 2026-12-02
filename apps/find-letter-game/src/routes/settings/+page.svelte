@@ -50,6 +50,7 @@
 {:else}
   <div class="settings-page">
     <GameSettingsPage
+      basePath={base}
       title={language.settingsPageTitle}
       onBack={backToGame}
       settings={settingsHandle}

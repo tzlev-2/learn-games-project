@@ -27,6 +27,7 @@
     <p role="status">{language.loadingSettings}</p>
   {:else}
     <GameSettingsPage
+      basePath={base}
       title={language.settingsHeading}
       onBack={() => void goto(`${base}/game`)}
       settings={settingsHandle}

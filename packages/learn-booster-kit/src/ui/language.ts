@@ -2,6 +2,7 @@ export const language = {
     settings: {
         title: "הגדרות",
         back: "חזרה",
+        returnToGames: "חזרה לעמוד המשחקים",
         game: "הגדרות המשחק",
         booster: "הגדרות המחזק",
         scope: "שינוי בהגדרות המשחק יחול על:",
