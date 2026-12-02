@@ -3,6 +3,13 @@ import { playFeedbackResult, playInputSoundResult, playWordResult } from '$lib/u
 import type { SessionCommand, SessionEvent, SessionState } from './session-types';
 
 /** בעלות root על משימות; pause מבטל שמע וטיימרים, אך אוסף מחזק שכבר התחיל. */
+/** הקראה שנקטעה בידי הקראה חדשה (הקלדה מהירה) אינה כשל שמע שצריך להודיע עליו. */
+function audioFailed(outcome: { isErr(): boolean; error?: unknown }): boolean {
+	if (!outcome.isErr()) return false;
+	const error = outcome.error as { kind?: string } | undefined;
+	return error?.kind !== 'cancelled';
+}
+
 export function createSessionEffects(
 	getState: () => SessionState | null,
 	dispatch: (event: SessionEvent) => void
@@ -110,21 +117,21 @@ export function createSessionEffects(
 					generation: command.generation,
 					effectId: command.effectId,
 					occurrenceId: command.occurrence.occurrenceId,
-					failed: outcome.isErr()
+					failed: audioFailed(outcome)
 				});
 				return;
 			}
 			case 'speak': {
 				const signal = abort.signal;
 				const outcome = await playWordResult(command.occurrence, signal);
-				if (outcome.isErr() && current(command.generation) && !signal.aborted)
+				if (audioFailed(outcome) && current(command.generation) && !signal.aborted)
 					dispatch({ type: 'audio-failed', generation: command.generation });
 				return;
 			}
 			case 'sound': {
 				const signal = abort.signal;
 				const outcome = await playInputSoundResult(command.sound, command.letter, signal);
-				if (outcome.isErr() && current(command.generation) && !signal.aborted)
+				if (audioFailed(outcome) && current(command.generation) && !signal.aborted)
 					dispatch({ type: 'audio-failed', generation: command.generation });
 			}
 		}

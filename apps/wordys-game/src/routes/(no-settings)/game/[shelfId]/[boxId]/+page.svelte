@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
-	import { ensureCardImages, isCardImageReady } from '$lib/services/assets';
+	import { ensureCardImages, isCardImageReady, preloadSessionAudio } from '$lib/services/assets';
 	import { parseCardQuery } from '$lib/content/selection';
 	import { selectionLink } from '$lib/navigation/return-target';
 	import { useSession } from '$lib/game/session-context';
@@ -39,6 +39,8 @@
 		void revision;
 		let active = true;
 		loading = true;
+		// הקול נטען במקביל לתמונות ואינו מעכב את תחילת המשחק.
+		preloadSessionAudio(selected);
 		void ensureCardImages(selected)
 			.then(() => {
 				if (!active) return;

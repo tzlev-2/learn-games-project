@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { HeaderBar, IconButton, XIcon, ProgressWidget } from 'learn-booster-kit';
+	import { HeaderBar, IconButton, XIcon } from 'learn-booster-kit';
+	import RewardProgress from './RewardProgress.svelte';
 	import SettingsButton from '$lib/components/SettingsButton.svelte';
 	import { language } from '$lib/services/language';
 	interface Props {
@@ -37,12 +38,7 @@
 		<div class="header-progress" class:without-reward={!rewardEnabled}>
 			{#if rewardEnabled}
 				<div class="reward-progress">
-					<ProgressWidget
-						value={rewardWins}
-						max={turnsPerReward}
-						label={language.game.progress}
-						variant="compact"
-					/>
+					<RewardProgress value={rewardWins} max={turnsPerReward} label={language.game.progress} />
 				</div>
 			{/if}
 			{#if total > 0 || endless}
@@ -70,7 +66,8 @@
 		min-inline-size: 0;
 	}
 	.header-progress {
-		inline-size: min(100%, 72rem);
+		/* רוחב ביחס למסך: תיבת המרכז של HeaderBar מתכווצת לתוכן. */
+		inline-size: min(64rem, calc(100vw - 8.5rem));
 		min-inline-size: 0;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 4fr) minmax(0, 1fr);
@@ -82,17 +79,6 @@
 		grid-row: 1;
 		min-inline-size: 0;
 	}
-	/* מידות לתלמיד חלות רק בכותרת המשחק, בלי להגדיל את צרכני הקיט האחרים. */
-	.reward-progress :global(.compact-info) {
-		font-size: clamp(24px, 2.4vw, 32px);
-		font-weight: 700;
-		line-height: 1.2;
-		margin-block-end: 8px;
-	}
-	.reward-progress :global(.compact-track) {
-		block-size: clamp(28px, 3vw, 40px);
-		border: 2px solid #94a3b8;
-	}
 	.round-progress {
 		grid-column: 1;
 		grid-row: 1;
@@ -100,7 +86,7 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 0.125rem;
-		font-size: clamp(14px, 1.3vw, 18px);
+		font-size: clamp(12px, 1vw, 15px);
 		line-height: 1.4;
 		text-align: center;
 	}
@@ -116,7 +102,8 @@
 		text-align: center;
 		font-weight: 800;
 	}
-	@media (max-width: 600px) {
+	/* טלפון, וגם טאבלט לאורך: הפס מקבל את כל הרוחב והמונה יורד מתחתיו. */
+	@media (max-width: 600px), (max-width: 900px) and (orientation: portrait) {
 		.header-progress {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 0.25rem;

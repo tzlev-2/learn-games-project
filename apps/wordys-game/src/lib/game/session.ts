@@ -330,7 +330,11 @@ export function transition(
 				commands.push({
 					type: 'sound',
 					generation: state.generation,
-					sound: input.feedback,
+					// בהקראת אותיות, שם האות מחליף את צליל ההצלחה; צליל שגיאה נשמר.
+					sound:
+						policy.speakLetters && event.letter && input.feedback === 'letter'
+							? 'none'
+							: input.feedback,
 					letter: policy.speakLetters ? event.letter : undefined
 				});
 			const next = { ...state, typedValue: input.value, inputError: input.error };

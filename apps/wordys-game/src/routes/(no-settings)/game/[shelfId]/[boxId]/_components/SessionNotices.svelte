@@ -16,14 +16,26 @@
 {#if audioError}<p class="notice" role="status">{language.game.audioFailed}</p>{/if}
 
 <style>
+	/* כרטיס צף — המיקום נקבע במיכל ההודעות של GameContainer. */
 	.notice {
-		padding: 0.25rem 0.75rem;
+		pointer-events: auto;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		max-inline-size: 36rem;
+		margin: 0;
+		padding: 0.4rem 0.9rem;
+		border-radius: 12px;
+		background: rgba(255, 255, 255, 0.95);
+		box-shadow: 0 4px 14px rgba(146, 64, 14, 0.18);
 		font-size: 0.875rem;
-		flex-shrink: 0;
-		margin-inline: auto;
-		max-inline-size: 48rem;
 		text-align: center;
 		color: #9a3412;
 		overflow-wrap: anywhere;
+	}
+	.notice p {
+		margin: 0;
 	}
 </style>

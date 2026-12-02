@@ -61,16 +61,19 @@
 				/>
 			{/snippet}
 			<div class="game-body">
-				{#if excluded}<p class="notice" role="status">{language.game.imagesExcluded}</p>{/if}
-				{#if navigationError}<p class="notice" role="alert">
-						{language.game.navigationFailed}
-					</p>{/if}
-				<SessionNotices
-					rewardError={state.rewardError}
-					audioError={state.audioError}
-					pending={state.phase === 'reward'}
-					onRetry={() => session.dispatch({ type: 'retry-reward' })}
-				/>
+				<!-- הודעות צפות מעל המשחק, כדי שהופעתן לא תזיז את הפריסה. -->
+				<div class="notices">
+					{#if excluded}<p class="notice" role="status">{language.game.imagesExcluded}</p>{/if}
+					{#if navigationError}<p class="notice" role="alert">
+							{language.game.navigationFailed}
+						</p>{/if}
+					<SessionNotices
+						rewardError={state.rewardError}
+						audioError={state.audioError}
+						pending={state.phase === 'reward'}
+						onRetry={() => session.dispatch({ type: 'retry-reward' })}
+					/>
+				</div>
 				{#if finished}
 					<CompletionScreen
 						onReplay={() => session.dispatch({ type: 'restart' })}
@@ -118,6 +121,7 @@
 		min-block-size: 0;
 	}
 	.game-body {
+		position: relative;
 		block-size: 100%;
 		min-block-size: 0;
 		display: flex;
@@ -152,6 +156,21 @@
 		min-block-size: 0;
 		padding-block-end: env(safe-area-inset-bottom);
 	}
+	.notices {
+		position: absolute;
+		inset-block-start: 8px;
+		inset-inline: 0;
+		z-index: 30;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		padding-inline: 12px;
+		pointer-events: none;
+	}
+	.notices:empty {
+		display: none;
+	}
 	.notice {
 		flex-shrink: 0;
 		padding: 0.25rem 0.75rem;
@@ -160,7 +179,16 @@
 		color: #9a3412;
 		overflow-wrap: anywhere;
 	}
-	@media (max-width: 900px) and (orientation: portrait) {
+	.notices .notice {
+		pointer-events: auto;
+		max-inline-size: 36rem;
+		padding: 0.4rem 0.9rem;
+		border-radius: 12px;
+		background: rgba(255, 255, 255, 0.95);
+		box-shadow: 0 4px 14px rgba(146, 64, 14, 0.18);
+	}
+	/* כל מסך לאורך — גם טאבלט גדול — מציג תמונה מעל המילה; שני טורים צרים משאירים חללים ריקים. */
+	@media (orientation: portrait) {
 		#gameContent {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: minmax(0, 0.36fr) minmax(0, 0.64fr);

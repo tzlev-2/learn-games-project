@@ -8,13 +8,17 @@
 		boosterService,
 		configStore,
 		updateConfigResult,
+		loadVideoUrlsResult,
 		Button,
 		type Config,
 		type ConfigOverrides
 	} from 'learn-booster-kit';
+	import { saveErrorMessage, mediaErrorDetail, changesVideoSource } from './booster-messages';
 	const text = language.settings;
 	let config = $state<Config>();
 	let message = $state('');
+	// שגיאת טעינת סרטונים נפרדת משמירת ההגדרה — ההגדרה נשמרת גם כשהיא מופיעה.
+	let videoError = $state('');
 	let pending = $state(false);
 	let previewPending = $state(false);
 	let fieldErrors = $state<Record<string, string>>({});
@@ -52,17 +56,20 @@
 		pending = true;
 		try {
 			const result = await updateConfigResult(patch);
-			message = result.isErr()
-				? result.error.kind === 'validation'
-					? text.invalid
-					: text.storageError
-				: '';
+			message = result.isErr() ? saveErrorMessage(result.error.kind, text) : '';
+			if (result.isOk() && changesVideoSource(patch)) void checkVideos(result.value);
 		} catch (cause) {
 			console.warn('[wordys] config update failed', cause);
 			message = text.storageError;
 		} finally {
 			pending = false;
 		}
+	}
+	async function checkVideos(saved: Config) {
+		videoError = '';
+		if (saved.rewardType !== 'video') return;
+		const loaded = await loadVideoUrlsResult(saved);
+		if (loaded.isErr()) videoError = text.videosFailed + mediaErrorDetail(loaded.error);
 	}
 	async function numeric(field: 'turnsPerReward' | 'rewardDisplayDurationMs', raw: string) {
 		drafts[field] = raw;
@@ -76,8 +83,7 @@
 		pending = true;
 		try {
 			const result = await updateConfigResult({ [field]: parsed.value });
-			if (result.isErr())
-				fieldErrors[field] = result.error.kind === 'validation' ? text.invalid : text.storageError;
+			if (result.isErr()) fieldErrors[field] = saveErrorMessage(result.error.kind, text);
 		} catch {
 			fieldErrors[field] = text.storageError;
 		} finally {
@@ -100,6 +106,7 @@
 
 <div class="settings-controls">
 	{#if message}<p role="alert">{message}</p>{/if}
+	{#if videoError}<p role="alert" class="video-error" dir="auto">{videoError}</p>{/if}
 	{#if settings.boosterEnabled && config}
 		<fieldset disabled={pending}>
 			<label class="setting-row"
