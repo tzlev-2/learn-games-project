@@ -22,6 +22,7 @@
   const fullyKiosk = isFullyKiosk();
 
   let overlaySettings = $state<OverlayTimerSettings>(loadOverlaySettings());
+  let overlayHeight = $state('100vh');
   let cleanupSettingsListener: (() => void) | undefined;
 
   // SVG קבועים
@@ -44,10 +45,27 @@
       onUnavailable();
       return;
     }
+
+    // ב־Fully עם wrap_content גובה חלון האוברליי עלול להתחיל ב־1px.
+    const updateOverlayHeight = () => {
+      overlayHeight = `${window.screen.height}px`;
+    };
+    const screenOrientation = window.screen.orientation;
+    updateOverlayHeight();
+    window.addEventListener('resize', updateOverlayHeight);
+    window.addEventListener('orientationchange', updateOverlayHeight);
+    screenOrientation?.addEventListener('change', updateOverlayHeight);
+
     timer.start();
     cleanupSettingsListener = onOverlaySettingsChange((newSettings) => {
       overlaySettings = newSettings;
     });
+
+    return () => {
+      window.removeEventListener('resize', updateOverlayHeight);
+      window.removeEventListener('orientationchange', updateOverlayHeight);
+      screenOrientation?.removeEventListener('change', updateOverlayHeight);
+    };
   });
 
   onDestroy(() => {
@@ -68,7 +86,7 @@
 </svelte:head>
 
 {#if fullyKiosk}
-<div class={["overlay-root", { visible: isVisible }]}>
+<div class={["overlay-root", { visible: isVisible }]} style:--overlay-height={overlayHeight}>
   <div
     class="timer-container"
     style:left="{overlaySettings.xPercent}%"
@@ -114,7 +132,7 @@
   .overlay-root {
     position: relative;
     width: 100vw;
-    height: 100vh;
+    height: var(--overlay-height, 100vh);
     opacity: 0;
     transition: opacity 0.3s ease;
     pointer-events: none;
