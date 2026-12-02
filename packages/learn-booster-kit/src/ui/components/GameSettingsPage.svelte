@@ -25,7 +25,7 @@
 </script>
 
 <script lang="ts" generics="T extends object">
-    import { onMount, setContext, type Snippet } from "svelte";
+    import { onMount, setContext, tick, type Snippet } from "svelte";
     import { fromStore } from "svelte/store";
     import type { Config } from "../../types";
     import type {
@@ -39,6 +39,7 @@
     import { getProfileDisplayName, language } from "../language";
     import ProfileBar from "./ProfileBar.svelte";
     import SettingsForm from "./SettingsForm.svelte";
+    import HomeIcon from "../primitives/icons/HomeIcon.svelte";
     import { overrideKeysStore } from "./override-keys-store";
 
     let {
@@ -50,6 +51,7 @@
         config,
         handleShowVideo,
         hideTurnsPerReward = false,
+        basePath = "",
     }: {
         title: string;
         titleIcon?: Snippet;
@@ -59,6 +61,8 @@
         config: Config;
         handleShowVideo: (newConfig: Config) => void;
         hideTurnsPerReward?: boolean;
+        /** נתיב הבסיס של האפליקציה; חזרה לפורטל זמינה רק תחת ‎/games/. */
+        basePath?: string;
     } = $props();
     const text = language.settings;
     const id = $props.id();
@@ -69,6 +73,27 @@
     let saved = $state(false);
     let savedTimeout: ReturnType<typeof setTimeout> | undefined;
     let form: SettingsForm | undefined = $state();
+    let returningToGames = $state(false);
+    let returnError = $state(false);
+    const showPortalReturn = $derived(basePath.startsWith("/games/"));
+
+    async function returnToGames() {
+        if (returningToGames || !showPortalReturn) return;
+        returningToGames = true;
+        returnError = false;
+        try {
+            await tick();
+            if (!form || !(await form.saveProfile())) {
+                returnError = true;
+                return;
+            }
+            globalThis.location.assign("/");
+        } catch {
+            returnError = true;
+        } finally {
+            returningToGames = false;
+        }
+    }
 
     const scope = $derived<GameSettingsScope>(
         profilesState.uiEnabled ? selectedScope : "general",
@@ -154,6 +179,21 @@
                 >{text.back}</button
             >
         </header>
+        {#if showPortalReturn}
+            <div class="portal-actions">
+                <button
+                    type="button"
+                    class="portal-return"
+                    disabled={returningToGames}
+                    aria-busy={returningToGames}
+                    onclick={returnToGames}
+                >
+                    <HomeIcon size={18} />
+                    <span>{text.returnToGames}</span>
+                </button>
+                {#if returnError}<p role="alert">{text.saveError}</p>{/if}
+            </div>
+        {/if}
         <ProfileBar
             immediate={true}
             getConfig={() =>
@@ -313,6 +353,30 @@
         background: var(--theme-panel-back-bg, var(--theme-panel-card-bg));
         font-size: 16px;
         line-height: 24px;
+    }
+    .portal-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+    .portal-actions p {
+        margin: 0;
+    }
+    .portal-return {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border: 1px solid var(--theme-panel-text-muted);
+        border-radius: 8px;
+        background: var(--theme-panel-card-bg);
+        font-size: 14px;
+        line-height: 20px;
+    }
+    .portal-return:disabled {
+        cursor: wait;
+        opacity: 0.6;
     }
     .clear-all {
         padding: 8px;

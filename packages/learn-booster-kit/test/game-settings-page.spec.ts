@@ -82,11 +82,12 @@ afterEach(async () => {
     instance = undefined;
     document.body.innerHTML = "";
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
 });
 
 describe("GameSettingsPage", () => {
-    function renderPage(showTitleIcon = false, hideTurnsPerReward?: boolean) {
+    function renderPage(showTitleIcon = false, hideTurnsPerReward?: boolean, basePath?: string) {
         const settings = defineGameSettings({
             gameId: "settings-page-test",
             defaults: { cooldownMs: 3000, choices: 4 },
@@ -101,11 +102,95 @@ describe("GameSettingsPage", () => {
                 config: structuredClone(config),
                 showTitleIcon,
                 hideTurnsPerReward,
+                basePath,
             },
         });
         flushSync();
         return settings;
     }
+
+    it.each(["/games/passcode", "/games/find-letter", "/games/lotto", "/games/sort-cards", "/games/train-addition", "/games/wordys"])(
+        "shows the portal return action only with an explicit LG base (%s)",
+        (basePath) => {
+            renderPage(false, false, basePath);
+            const action = button(settingsText.returnToGames);
+            expect(action.closest(".game-settings-page")).not.toBeNull();
+            expect(action.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+            expect(action.hasAttribute("target")).toBe(false);
+            expect(button(settingsText.back)).toBeDefined();
+        },
+    );
+
+    it.each([undefined, "", "/games", "/standalone", "/other/games/passcode"])(
+        "hides the portal action outside an explicit LG base (%s), even with a portal referrer",
+        (basePath) => {
+            vi.spyOn(document, "referrer", "get").mockReturnValue("https://integration.learn-games.pages.dev/");
+            renderPage(false, false, basePath);
+            expect(document.querySelector(".portal-return")).toBeNull();
+        },
+    );
+
+    it("persists a pending booster edit before navigating to the same-origin root", async () => {
+        const assign = vi.fn();
+        vi.stubGlobal("location", { assign });
+        const settings = renderPage(false, false, "/games/passcode");
+        const originalUpdate = configManager.updateConfig;
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        vi.spyOn(configManager, "updateConfig").mockImplementationOnce(async (next) => {
+            await gate;
+            return originalUpdate(next);
+        });
+        settings.set({ cooldownMs: 5000 }, "general");
+        changeInput("#displayTime", "37");
+        button(settingsText.returnToGames).click();
+        await settle();
+        expect(assign).not.toHaveBeenCalled();
+        expect(button(settingsText.returnToGames).disabled).toBe(true);
+        // גם עריכה נוספת בזמן שמירה כלולה לפני הניווט.
+        changeInput("#displayTime", "38");
+        release();
+        await settle();
+        expect(assign).toHaveBeenCalledExactlyOnceWith("/");
+        const stored = JSON.parse(localStorage.getItem("learn-booster-profiles:v1")!);
+        expect(stored.profiles[stored.activeProfileId].boosterConfig.rewardDisplayDurationMs).toBe(38000);
+        expect(settings.getGeneral().cooldownMs).toBe(5000);
+    });
+
+    it("keeps the draft and permits a retry when saving before portal return fails", async () => {
+        const assign = vi.fn();
+        vi.stubGlobal("location", { assign });
+        renderPage(false, false, "/games/lotto");
+        vi.spyOn(configManager, "updateConfig").mockRejectedValueOnce(new Error("Save failed"));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        changeInput("#displayTime", "37");
+        button(settingsText.returnToGames).click();
+        await settle();
+        expect(assign).not.toHaveBeenCalled();
+        expect(document.querySelector(".portal-actions [role=alert]")?.textContent).toBe(settingsText.saveError);
+        expect(document.querySelector<HTMLInputElement>("#displayTime")!.value).toBe("37");
+        expect(button(settingsText.returnToGames).disabled).toBe(false);
+        button(settingsText.returnToGames).click();
+        await settle();
+        expect(assign).toHaveBeenCalledExactlyOnceWith("/");
+        expect(profiles.getActiveProfile()?.boosterConfig.rewardDisplayDurationMs).toBe(37000);
+    });
+
+    it("stays on settings when local storage fails before portal return", async () => {
+        const assign = vi.fn();
+        vi.stubGlobal("location", { assign });
+        renderPage(false, false, "/games/wordys");
+        const originalSetItem = Storage.prototype.setItem;
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(function(key, value) {
+            if (key === "learn-booster-profiles:v1") throw new Error("Quota");
+            originalSetItem.call(this, key, value);
+        });
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        button(settingsText.returnToGames).click();
+        await settle();
+        expect(assign).not.toHaveBeenCalled();
+        expect(document.querySelector(".portal-actions [role=alert]")).not.toBeNull();
+    });
 
     it.each([undefined, false])(
         "keeps turns editable and persisted when hideTurnsPerReward is %s",

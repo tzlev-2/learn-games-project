@@ -14,11 +14,13 @@
         config,
         showTitleIcon = false,
         hideTurnsPerReward,
+        basePath,
     }: {
         settings: GameSettingsHandle<{ cooldownMs: number; choices: number }>;
         config: Config;
         showTitleIcon?: boolean;
         hideTurnsPerReward?: boolean;
+        basePath?: string;
     } = $props();
 </script>
 
@@ -31,6 +33,7 @@
                 {settings}
                 {config}
                 {hideTurnsPerReward}
+                {basePath}
                 onBack={() => {}}
                 handleShowVideo={() => {}}
             >
