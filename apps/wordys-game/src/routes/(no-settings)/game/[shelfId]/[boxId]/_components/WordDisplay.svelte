@@ -26,11 +26,14 @@
 						}
 					]}
 				>
-					{#if visible}<span
-							class="cube-letter"
-							aria-label={char === ' ' ? language.game.space : undefined}
-							>{char === ' ' ? '⎵' : char}</span
-						>{:else}<span aria-hidden="true">&nbsp;</span>{/if}
+					{#if visible}
+						{#if char === ' '}
+							<span class="cube-letter space-symbol" role="img" aria-label={language.game.space}
+							></span>
+						{:else}
+							<span class="cube-letter">{char}</span>
+						{/if}
+					{:else}<span aria-hidden="true">&nbsp;</span>{/if}
 				</span>
 			{/each}
 		</div>
@@ -67,6 +70,12 @@
 	.cube-letter {
 		font-size: clamp(1.75rem, 4vw, 3.5rem);
 		line-height: 1;
+	}
+	.space-symbol {
+		inline-size: 0.7em;
+		block-size: 0.35em;
+		border-inline: 3px solid currentColor;
+		border-block-end: 3px solid currentColor;
 	}
 	.cube.current {
 		border-color: #b45309;

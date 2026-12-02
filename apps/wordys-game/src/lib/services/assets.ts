@@ -17,6 +17,8 @@ export function getAssetUrl(path: string): string {
 	if (/^(https?|blob|data):/.test(path)) return path;
 	return `${baseUrl}/${path.replace(/^\//, '')}`;
 }
+/** סמל ממשק בלבד; אינו תמונת כרטיס ואינו מקנה כשירות לתרגול. */
+export const missingImageUrl = getAssetUrl('ui/missing-image.png');
 /** מועמד CDN בלבד. אין fallback לאיור של אובייקט אחר. */
 export function getCardImageUrl(cardId: string): string {
 	return cardId !== 'placeholder_temp' &&
