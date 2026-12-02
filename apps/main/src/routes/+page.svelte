@@ -38,8 +38,9 @@
 		</header>
 
 		<div class="relative mt-6 grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-			{#each AVAILABLE_GAMES as game}
+			{#each AVAILABLE_GAMES as game (game.id)}
 				{@const gameText = language.games[game.id]}
+				{@const opensNewTab = !game.href.startsWith('/games/')}
 				<article class={`game-card game-card--${game.accent}`}>
 					<div class="flex items-start justify-between gap-4">
 						<div class="game-icon" aria-hidden="true">{game.icon}</div>
@@ -66,13 +67,15 @@
 							<a
 								class="open-link"
 								href={game.href}
-								target="_blank"
-								rel="noreferrer"
+								target={opensNewTab ? '_blank' : undefined}
+								rel={opensNewTab ? 'noreferrer' : undefined}
 								aria-label={`${language.openGameLabel}: ${gameText.title}`}
 							>
 								<span>{language.openGameLabel}</span>
 								<span aria-hidden="true">↗</span>
-								<span class="sr-only">{language.newTabLabel}</span>
+								{#if opensNewTab}
+									<span class="sr-only">{language.newTabLabel}</span>
+								{/if}
 							</a>
 
 							{#if game.devHref}
