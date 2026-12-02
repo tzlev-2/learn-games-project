@@ -20,8 +20,7 @@ export async function prepareSessionQA(
 	await page.addInitScript(
 		({ repetitions, word, keyboard, display, beginnerMode }) => {
 			HTMLMediaElement.prototype.play = function () {
-				const element = this;
-				setTimeout(() => element.dispatchEvent(new Event('ended')), 300);
+				setTimeout(() => this.dispatchEvent(new Event('ended')), 300);
 				return Promise.resolve();
 			};
 			Object.defineProperty(window.speechSynthesis, 'speak', {
@@ -70,9 +69,8 @@ export async function prepareSessionQA(
 }
 
 async function assertRoundProgress(page: Page, completed: number, total: number) {
-	const progress = page.getByRole('progressbar', { name: 'מילים שהושלמו' });
-	await expect(progress).toHaveAttribute('aria-valuenow', String(completed));
-	await expect(progress).toHaveAttribute('aria-valuemax', String(total));
+	const progress = page.getByRole('group', { name: 'מילים שהושלמו' });
+	await expect(progress.locator('bdi')).toHaveText(`${completed}/${total}`);
 }
 
 export async function assertCompletionOnce(page: Page, baseURL: string) {

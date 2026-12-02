@@ -1,7 +1,20 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from './_helpers/fixtures';
 import { prepareSessionQA } from './_helpers/session';
 
-for (const [width, height] of [
+async function prepareRewardHeaderQA(page: Page, repetitions: number) {
+	await prepareSessionQA(page, { word: 'תה', repetitions });
+	await page.addInitScript(() => {
+		const settings = JSON.parse(localStorage.getItem('wordys-settings') ?? '{}');
+		localStorage.setItem('wordys-settings', JSON.stringify({ ...settings, boosterEnabled: true }));
+		localStorage.setItem(
+			'learn-booster-config',
+			JSON.stringify({ schemaVersion: 2, turnsPerReward: 3 })
+		);
+	});
+}
+
+const viewports = [
 	[1920, 1080],
 	[1366, 768],
 	[1097, 685],
@@ -11,7 +24,9 @@ for (const [width, height] of [
 	[390, 844],
 	[844, 390],
 	[320, 568]
-]) {
+] as const;
+
+for (const [width, height] of viewports) {
 	test(`משחק ללא גלילה וחיתוך ב־${width}×${height}`, async ({ page, errorTracker }) => {
 		await page.setViewportSize({ width, height });
 		await prepareSessionQA(page, { word: 'אני רוצה לשתות מים', repetitions: 1 });
@@ -66,10 +81,10 @@ for (const [width, height] of [
 		}
 		for (const cube of metrics.cubes) expect(Math.abs(cube.width - cube.height)).toBeLessThan(0.1);
 		expect(metrics.input.bottom).toBeLessThan(metrics.keyboard.y);
-		await expect(page.getByRole('progressbar', { name: 'מילים שהושלמו' })).toHaveAttribute(
-			'aria-valuemax',
-			'1'
+		await expect(page.getByRole('group', { name: 'מילים שהושלמו' }).locator('bdi')).toHaveText(
+			'0/1'
 		);
+		await expect(page.locator('header').getByRole('progressbar')).toHaveCount(0);
 		await page.mouse.wheel(0, 500);
 		expect(await page.evaluate(() => scrollY)).toBe(0);
 		for (const char of 'אני רוצה לשתות מים')
@@ -84,6 +99,62 @@ for (const [width, height] of [
 		expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(height);
 		await replay.click();
 		await expect(page.locator('.cube')).toHaveCount(Array.from('אני רוצה לשתות מים').length);
+		expect(errorTracker.pageErrors).toEqual([]);
+		expect(errorTracker.consoleErrors).toEqual([]);
+	});
+}
+
+for (const [width, height] of viewports) {
+	test(`פס המחזק יחיד וממורכז ומונה המילים טקסטואלי ב־${width}×${height}`, async ({
+		page,
+		errorTracker
+	}) => {
+		await page.setViewportSize({ width, height });
+		await prepareRewardHeaderQA(page, 2);
+		await page.goto('/game/qa-session/qa-box?cards=apple');
+		const bars = page.locator('header').getByRole('progressbar');
+		await expect(bars).toHaveCount(1);
+		await expect(bars).toHaveAttribute('aria-label', 'עד המחזק');
+		await expect(bars).toHaveAttribute('aria-valuemax', '3');
+		await expect(bars).toHaveAttribute('aria-valuenow', '0');
+		const counter = page.getByRole('group', { name: 'מילים שהושלמו' }).locator('bdi');
+		await expect(counter).toHaveText('0/2');
+		const bar = (await bars.boundingBox())!;
+		expect(Math.abs(bar.x + bar.width / 2 - width / 2)).toBeLessThan(1);
+		await page.getByRole('textbox', { name: 'הקלדת המילה' }).fill('תה');
+		await expect(counter).toHaveText('1/2');
+		await expect(bars).toHaveAttribute('aria-valuenow', '1');
+		for (const element of await page
+			.locator('header button, header [role="group"], header .compact-progress')
+			.all()) {
+			const box = (await element.boundingBox())!;
+			expect(box.x).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+		}
+		expect(
+			await page.evaluate(() => [
+				document.documentElement.scrollWidth,
+				document.documentElement.scrollHeight
+			])
+		).toEqual([width, height]);
+		expect(errorTracker.pageErrors).toEqual([]);
+		expect(errorTracker.consoleErrors).toEqual([]);
+	});
+}
+
+for (const width of [390, 1366]) {
+	test(`סבב רציף מציג מונה טקסט ללא מכנה ופס מחזק יחיד ברוחב ${width}`, async ({
+		page,
+		errorTracker
+	}) => {
+		await page.setViewportSize({ width, height: 844 });
+		await prepareRewardHeaderQA(page, 0);
+		await page.goto('/game/qa-session/qa-box?cards=apple');
+		const counter = page.getByRole('group', { name: 'מילים שהושלמו' }).locator('bdi');
+		await expect(counter).toHaveText('0');
+		await expect(page.locator('header').getByRole('progressbar')).toHaveCount(1);
+		await page.getByRole('textbox', { name: 'הקלדת המילה' }).fill('תה');
+		await expect(counter).toHaveText('1');
 		expect(errorTracker.pageErrors).toEqual([]);
 		expect(errorTracker.consoleErrors).toEqual([]);
 	});
@@ -136,7 +207,7 @@ for (const [word, width, height] of [
 	}
 }
 
-test('רמז בצינון ושני פסי התקדמות נכנסים גם בטלפון צר', async ({ page, errorTracker }) => {
+test('רמז בצינון ופס מחזק יחיד במרכז נכנסים גם בטלפון צר', async ({ page, errorTracker }) => {
 	await page.setViewportSize({ width: 320, height: 568 });
 	await prepareSessionQA(page, { word: 'תה', display: 'hidden', repetitions: 2 });
 	await page.addInitScript(() => {
@@ -147,7 +218,12 @@ test('רמז בצינון ושני פסי התקדמות נכנסים גם בט�
 		);
 	});
 	await page.goto('/game/qa-session/qa-box?cards=apple');
-	await expect(page.getByRole('progressbar')).toHaveCount(2);
+	const progress = page.locator('header').getByRole('progressbar');
+	await expect(progress).toHaveCount(1);
+	await expect(progress).toHaveAttribute('aria-label', 'עד המחזק');
+	const bar = (await progress.boundingBox())!;
+	expect(Math.abs(bar.x + bar.width / 2 - 160)).toBeLessThan(1);
+	await expect(page.getByRole('group', { name: 'מילים שהושלמו' }).locator('bdi')).toHaveText('0/2');
 	const input = page.getByRole('textbox', { name: 'הקלדת המילה' });
 	const before = await input.boundingBox();
 	await page.getByRole('button', { name: 'קבל רמז' }).click();
