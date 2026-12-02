@@ -3,7 +3,7 @@ import { getCardAudioUrl, getCardImageState, getCardImageUrl } from './assets';
 
 describe('asset source decisions', () => {
 	it('does not reuse a recording after editing the source word', () => {
-		expect(getCardAudioUrl('chocolate', 'שוקולד')).toMatch(/chocolate\.wav$/);
+		expect(getCardAudioUrl('chocolate', 'שוקולד')).toMatch(/\/audio\/chocolate\.wav\?v=/);
 		expect(getCardAudioUrl('chocolate', 'שוקולד חדש')).toBeNull();
 		expect(getCardAudioUrl('custom', 'new')).toBeNull();
 	});
@@ -36,5 +36,14 @@ describe('טעינה מראש של קול הסבב', () => {
 		expect(loaded).toEqual(first);
 		expect(preloadSessionAudio([card])).toEqual([]);
 		vi.unstubAllGlobals();
+	});
+});
+
+describe('הקלטות אותיות', () => {
+	it('ממפה אותיות, כולל סופיות, לקובץ הקלטה עם גרסה, ומחזיר null לתו בלי הקלטה', async () => {
+		const { getLetterAudioUrl } = await import('./assets');
+		expect(getLetterAudioUrl('א')).toMatch(/\/audio\/letters\/alef\.wav\?v=/);
+		expect(getLetterAudioUrl('ץ')).toMatch(/\/audio\/letters\/tsadi_sofit\.wav\?v=/);
+		expect(getLetterAudioUrl(' ')).toBeNull();
 	});
 });

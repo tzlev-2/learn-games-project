@@ -1,5 +1,10 @@
 /** הקיט הוא מנוע השמע היחיד; תוצאת כשל מגיעה מהמנוע עצמו. */
-import { getAssetUrl, getCardAudioUrl } from '$lib/services/assets';
+import {
+	getAssetUrl,
+	getCardAudioUrl,
+	getLetterAudioUrl,
+	praiseAudioUrl
+} from '$lib/services/assets';
 import { language } from '$lib/services/language';
 import {
 	playAudioResult,
@@ -14,8 +19,20 @@ export { playAudio } from 'learn-booster-kit';
 export function speak(text: string, interrupt = true) {
 	return speakTextResult(text, { interrupt, useFully: false });
 }
+/** שם האות מהקלטה; בלי הקלטה או בכשל — הקראת הדפדפן. */
+async function playLetterResult(
+	char: string,
+	signal?: AbortSignal
+): Promise<Result<AudioCompletion, AudioError>> {
+	const src = getLetterAudioUrl(char);
+	if (src) {
+		const recorded = await playAudioResult(src, { signal });
+		if (recorded.isOk() || signal?.aborted) return recorded;
+	}
+	return speakTextResult(language.letterNames[char] ?? char, { useFully: false, signal });
+}
 export function speakLetter(char: string) {
-	return speak(language.letterNames[char] ?? char);
+	return playLetterResult(char);
 }
 export function playSuccess() {
 	return playAudioResult(getAssetUrl('ui_sounds/success.mp3'), { volume: 0.5 });
@@ -47,7 +64,11 @@ export async function playFeedbackResult(
 	if (signal.aborted) return success;
 	const word = await playWordResult(occurrence, signal);
 	if (signal.aborted) return word;
-	const praise = await speakTextResult(language.ttsWellDone, { useFully: false, signal });
+	const recordedPraise = await playAudioResult(praiseAudioUrl, { signal });
+	const praise =
+		recordedPraise.isOk() || signal.aborted
+			? recordedPraise
+			: await speakTextResult(language.ttsWellDone, { useFully: false, signal });
 	return success.isErr() ? success : word.isErr() ? word : praise;
 }
 
@@ -57,18 +78,14 @@ export async function playInputSoundResult(
 	signal: AbortSignal
 ): Promise<Result<AudioCompletion, AudioError>> {
 	if (sound === 'none')
-		return speakTextResult(letter ? (language.letterNames[letter] ?? letter) : '', {
-			useFully: false,
-			signal
-		});
+		return letter
+			? playLetterResult(letter, signal)
+			: speakTextResult('', { useFully: false, signal });
 	const outcome = await playAudioResult(
 		getAssetUrl(sound === 'error' ? 'ui_sounds/error.wav' : 'ui_sounds/success.mp3'),
 		{ volume: sound === 'error' ? 0.3 : 0.5, signal }
 	);
 	if (!letter || signal.aborted) return outcome;
-	const spoken = await speakTextResult(language.letterNames[letter] ?? letter, {
-		useFully: false,
-		signal
-	});
+	const spoken = await playLetterResult(letter, signal);
 	return outcome.isErr() ? outcome : spoken;
 }
