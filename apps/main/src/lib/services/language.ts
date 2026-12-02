@@ -1,17 +1,14 @@
 export const language = {
 	pageTitle: 'משחקי הלמידה',
-	heroEyebrow: 'מרכז משחקים פעיל',
-	heroTitle: 'כל משחקי הלמידה במקום אחד',
-	heroDescription:
-		'בחר משחק והמשך ישר לתרגול. הרשימה מציגה את המשחקים שזמינים עכשיו בפרויקט ונבדקו כיעדי פתיחה חיים.',
-	gamesCountLabel: 'משחקים זמינים',
-	openGameLabel: 'פרודקשן',
+	heroTitle: 'בוחרים משחק',
+	heroDescription: 'קריאה, חשבון וחשיבה. במה נתרגל היום?',
+	gamesCountLabel: 'פעילויות',
+	openGameLabel: 'מתחילים',
 	openDevLabel: 'גרסת פיתוח',
-	appPathLabel: 'תיקיית פרויקט',
 	newTabLabel: 'נפתח בלשונית חדשה',
-	statusLabel: 'סטטוס',
-	categoryLabel: 'תחום',
-	footerNote: 'המסך הזה מבוסס על מקור אמת יחיד כדי שיהיה פשוט להוסיף משחקים חדשים בהמשך.',
+	staffToolsLabel: 'כלים לצוות ולפיתוח',
+	staffToolsDescription: 'גרסאות פיתוח ותיקיות המקור של המשחקים',
+	footerNote: 'כל אחד לומד בקצב שלו',
 	categories: {
 		reading: 'קריאה ושפה',
 		math: 'חשבון',
@@ -26,35 +23,35 @@ export const language = {
 	games: {
 		wordys: {
 			title: "Wordy's",
-			description: 'תרגול הקלדת מילים וקריאה גלובלית עם מדפים, קופסאות וכרטיסים מותאמים.'
+			description: 'מסתכלים על תמונה ומקלידים את המילה'
 		},
 		readFaster: {
 			title: 'האצת קריאה',
-			description: 'תרגול זיהוי מילים וקריאה מהירה בשלבים קצרים וברורים.'
+			description: 'מזהים מילים ומתרגלים קריאה מהירה'
 		},
 		sortCards: {
 			title: 'מיון כרטיסים',
-			description: 'מיון פריטים לקטגוריות כמו חיות, צמחים, מספרים, צורות וצבעים.'
+			description: 'ממיינים תמונות לפי הקבוצה המתאימה'
 		},
 		trainAddition: {
 			title: 'רכבת החיבור',
-			description: 'תרגול חיבור בעזרת קרונות, המשך רצף ומשוב מיידי.'
+			description: 'מחברים מספרים בעזרת קרונות הרכבת'
 		},
 		passcodePractice: {
 			title: 'תרגול סיסמה',
-			description: 'אימון הקלדת קוד וסיסמה באופן מדורג ומונגש.'
+			description: 'מתרגלים הקלדת קוד, צעד אחר צעד'
 		},
 		lotto: {
 			title: 'לוטו וזיכרון',
-			description: 'משחקי התאמה, לוטו וזיכרון עם תוכן מתחלף כמו צורות, אותיות וקריאה.'
+			description: 'מוצאים זוגות ומשחקים במשחקי התאמה'
 		},
 		jigsawPuzzle: {
 			title: 'פאזל תמונות',
-			description: 'הרכבת פאזלים מתמונות עם שליטה בקושי, זום וחיזוקים.'
+			description: 'מחברים חלקים ומגלים את התמונה'
 		},
 		findLetter: {
 			title: 'איפה האות?',
-			description: 'התלמיד מקשיב לאות עם ניקוד ולוחץ עליה בלוח. תרגול זיהוי אותיות עברית בקול.'
+			description: 'מקשיבים לאות ומוצאים אותה בלוח'
 		}
 	}
 } as const;
