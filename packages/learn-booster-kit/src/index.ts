@@ -13,10 +13,22 @@ export { boosterService } from "./lib/booster-service";
 export type { BoosterServiceInitialized } from "./lib/booster-service";
 export * from "./types";
 export * from "./lib/config";
-export { defineGameSettings, resolveGameSettings, diffSettings, migrateStateV2toV3 } from "./lib/config/game-settings";
-export type { GameSettingsHandle, GameSettingsScope, GameSettingsDefinition } from "./lib/config/game-settings";
+export {
+  defineGameSettings,
+  resolveGameSettings,
+  diffSettings,
+  migrateStateV2toV3,
+} from "./lib/config/game-settings";
+export type {
+  GameSettingsHandle,
+  GameSettingsScope,
+  GameSettingsDefinition,
+} from "./lib/config/game-settings";
 export * as configManager from "./lib/config/config-manager";
-export { registerGameSchema, runGameSettingsMigrations } from "./lib/config/migrations";
+export {
+  registerGameSchema,
+  runGameSettingsMigrations,
+} from "./lib/config/migrations";
 export type { GameSchemaEntry } from "./lib/config/migrations";
 export * from "./lib/result";
 
@@ -91,3 +103,8 @@ export * from "./lib/audio";
 export { shuffleArray } from "./lib/utils/shuffle-array";
 export { default as CooldownRing } from "./ui/primitives/CooldownRing.svelte";
 export { default as HomeIcon } from "./ui/primitives/icons/HomeIcon.svelte";
+
+export { loadVideoUrlsResult } from "./lib/video/video-loader";
+export { getVideoBlobResult } from "./lib/fully-kiosk/fully-kiosk";
+export type { LoadedVideos } from "./lib/video/video-loader";
+export type { MediaError, OwnedVideoUrl } from "./lib/video/media-result";

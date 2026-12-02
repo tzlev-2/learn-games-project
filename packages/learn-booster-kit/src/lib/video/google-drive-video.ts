@@ -1,109 +1,102 @@
+import { type } from "arktype";
+import { err, ok, type Result } from "../result";
+import type { MediaError } from "./media-result";
 import type { DriveFile } from "../../types";
 import { env } from "../config/env";
 
 const key = env.VITE_GOOGLE_DRIVE_API_TOKEN ?? "";
 
 if (!key) {
-    console.error(
-        '[learn-booster] VITE_GOOGLE_DRIVE_API_TOKEN חסר או לא מוגדר. ' +
-        'קריאות ל-Google Drive API ייכשלו. הגדר את המשתנה בקובץ .env'
-    );
+  console.error(
+    "[learn-booster] VITE_GOOGLE_DRIVE_API_TOKEN חסר או לא מוגדר. " +
+      "קריאות ל-Google Drive API ייכשלו. הגדר את המשתנה בקובץ .env",
+  );
 }
 
-const baseUrl = new URL('https://www.googleapis.com');
+const baseUrl = new URL("https://www.googleapis.com");
 
 export const getVideoUrl = (fileId: string): string => {
+  const url = new URL(baseUrl);
 
-    const url = new URL(baseUrl);
+  url.pathname = "/drive/v3/files/" + fileId;
 
-    url.pathname = '/drive/v3/files/' + fileId;
+  url.searchParams.append("alt", "media");
+  url.searchParams.append("key", key);
 
-    url.searchParams.append('alt', 'media');
-    url.searchParams.append('key', key);
-
-    return url.toString();
+  return url.toString();
 };
 
-export const getFilesFromGDrive = async (folderId: string): Promise<DriveFile[]> => {
+const DriveFilesSchema = type({
+  files: type({ id: "string", name: "string", mimeType: "string" }).array(),
+});
 
-    if (!key) {
-        console.error('[learn-booster] getFilesFromGDrive: API key חסר, מדלג על קריאה ל-Google Drive');
-        return [];
-    }
-
-    if (!folderId) {
-        console.error('[learn-booster] getFilesFromGDrive: מזהה תיקייה ריק או חסר');
-        return [];
-    }
-
-    const url = new URL(baseUrl);
-
-    url.pathname = '/drive/v3/files';
-
-    url.searchParams.append('key', key);
-    url.searchParams.append('q', `'${folderId}' in parents and trashed = false and mimeType contains 'video/'`);
-
-    const response = await fetch(url.toString());
-
-    if (!response.ok) {
-        switch (response.status) {
-            case 400:
-                console.error(
-                    `[learn-booster] Google Drive API: בקשה שגויה (400). ` +
-                    `בדוק שמזהה התיקייה תקין. folderId: "${folderId}"`
-                );
-                break;
-            case 401:
-                console.error(
-                    '[learn-booster] Google Drive API: מפתח API לא תקין (401). ' +
-                    'בדוק את ערך VITE_GOOGLE_DRIVE_API_TOKEN'
-                );
-                break;
-            case 403:
-                console.error(
-                    '[learn-booster] Google Drive API: גישה נדחתה (403). ' +
-                    'ייתכן שהמכסה חרגה, ה-API אינו מופעל בפרויקט, ' +
-                    'או שאין הרשאות לתיקייה זו'
-                );
-                break;
-            case 404:
-                console.error(
-                    `[learn-booster] Google Drive API: תיקייה לא נמצאה (404). ` +
-                    `folderId: "${folderId}"`
-                );
-                break;
-            default:
-                console.error(
-                    `[learn-booster] Google Drive API: שגיאה בקבלת קבצים (${response.status}): ` +
-                    `${response.statusText}`
-                );
-        }
-        return [];
-    }
-
-    const data = await response.json();
-    return data.files;
+export async function getFilesFromGDriveResult(
+  folderId: string,
+): Promise<Result<DriveFile[], MediaError>> {
+  if (!key)
+    return err({ kind: "unavailable", summary: "Drive API key unavailable" });
+  if (!folderId || !/^[a-zA-Z0-9_-]+$/.test(folderId))
+    return err({ kind: "invalid-source", summary: "Invalid Drive folder id" });
+  const url = new URL(baseUrl);
+  url.pathname = "/drive/v3/files";
+  url.searchParams.set("key", key);
+  url.searchParams.set(
+    "q",
+    `'${folderId}' in parents and trashed = false and mimeType contains 'video/'`,
+  );
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok)
+      return err({ kind: "network", summary: `Drive HTTP ${response.status}` });
+    const raw: unknown = await response.json();
+    const checked = DriveFilesSchema(raw);
+    if (checked instanceof type.errors)
+      return err({ kind: "invalid-source", summary: checked.summary });
+    return ok(checked.files);
+  } catch (cause) {
+    return err({
+      kind: controller.signal.aborted ? "timeout" : "network",
+      summary: "Drive request failed",
+      cause,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+export const getFilesFromGDrive = async (
+  folderId: string,
+): Promise<DriveFile[]> => {
+  const result = await getFilesFromGDriveResult(folderId);
+  return result.isOk() ? result.value : [];
 };
-
-export const getFolderVideosUrls = async (folderId: string): Promise<string[]> => {
-
-    const files = await getFilesFromGDrive(folderId);
-    return files.map(file => getVideoUrl(file.id));
+export async function getFolderVideosUrlsResult(
+  folderId: string,
+): Promise<Result<string[], MediaError>> {
+  const files = await getFilesFromGDriveResult(folderId);
+  return files.map((items) => items.map((file) => getVideoUrl(file.id)));
+}
+export const getFolderVideosUrls = async (
+  folderId: string,
+): Promise<string[]> => {
+  const result = await getFolderVideosUrlsResult(folderId);
+  return result.isOk() ? result.value : [];
 };
 
 export function extractGoogleDriveFolderId(url: string): string {
-    if (!url) return url;
+  if (!url) return url;
 
-    try {
-        const urlObj = new URL(url);
-        if (urlObj.hostname === 'drive.google.com') {
-            const matches = url.match(/folders\/([a-zA-Z0-9-_]+)/);
-            if (matches && matches[1]) {
-                return matches[1];
-            }
-        }
-    } catch {
-        // אם ה-URL לא תקין, נחזיר את הערך המקורי
+  try {
+    const urlObj = new URL(url);
+    if (urlObj.hostname === "drive.google.com") {
+      const matches = url.match(/folders\/([a-zA-Z0-9-_]+)/);
+      if (matches && matches[1]) {
+        return matches[1];
+      }
     }
-    return url;
+  } catch {
+    // אם ה-URL לא תקין, נחזיר את הערך המקורי
+  }
+  return url;
 }

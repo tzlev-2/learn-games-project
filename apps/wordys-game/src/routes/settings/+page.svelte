@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { useNavigation } from '$lib/navigation/navigation-context';
+	import { appPath, localPath } from '$lib/navigation/app-path';
+	import { parseReturnTarget } from '$lib/navigation/return-target';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -10,6 +12,13 @@
 	import AdminShell from '$lib/components/AdminShell.svelte';
 	import SettingsControls from './_components/SettingsControls.svelte';
 
+	const navigation = useNavigation();
+	const returnResult = $derived(
+		parseReturnTarget(
+			localPath(page.url.searchParams.get('returnUrl') ?? '/select'),
+			page.url.origin
+		)
+	);
 	let ready = $state(false);
 	let initializationError = $state(false);
 	onMount(() => {
@@ -37,9 +46,10 @@
 			<p role="status">{language.loadingSettings}</p>
 		{:else}
 			<GameSettingsPage
-			  basePath={base}
+				basePath={base}
 				title={language.generalSettings}
-				onBack={() => void goto(page.url.searchParams.get('returnUrl') || `${base}/`)}
+				onBack={() =>
+					void navigation.go(appPath(returnResult.isOk() ? returnResult.value : '/select'))}
 				settings={settingsHandle}
 				config={$configStore}
 				handleShowVideo={(config) => void boosterService.triggerReward(undefined, config)}
@@ -172,6 +182,13 @@
 		font-size: 14px;
 	}
 	@media (max-width: 620px) {
+		/* פקד עם אפשרות ארוכה אינו מרחיב את טופס המורה במסך צר. */
+		.wd-settings :global(.game-section .setting-row) {
+			flex-wrap: wrap;
+		}
+		.wd-settings :global(.game-section .setting-row .control) {
+			max-width: 100%;
+		}
 		.wd-settings :global(.booster-fields .form-field) {
 			grid-template-columns: minmax(0, 1fr);
 		}

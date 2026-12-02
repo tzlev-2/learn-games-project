@@ -21,9 +21,8 @@ test('תמונת כרטיס נשמרת אחרי רענון דף ומופיעה �
 	// הכרטיס שיצרנו עדיין שם
 	await expect(page.getByRole('heading', { level: 4, name: word })).toBeVisible();
 
-	// **התגובתיות**: ב-render הראשון אחרי reload, ה-img נטען כ-CDN fallback (כי הקאש
-	// בזיכרון ריק). כש-queueMicrotask גומר את הטעינה מ-IDB, ה-cache מתעדכן ו-Svelte
-	// אמור לרנדר מחדש את ה-img עם blob: URL. toHaveAttribute מנסה שוב ושוב עד timeout.
+	// בתחילת הטעינה מוצג מצב ניטרלי. אחרי קריאה ופענוח מ-IDB, הקאש מתעדכן
+	// והכרטיס מרונדר עם URL שמור בבעלות הקאש. ההמתנה בודקת את התוצאה הגלויה.
 	await expect(getCardImageLocator(page, word)).toHaveAttribute('src', /^blob:/);
 
 	expect(errorTracker.pageErrors).toEqual([]);

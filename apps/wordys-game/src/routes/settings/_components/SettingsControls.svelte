@@ -1,16 +1,20 @@
 <script lang="ts">
 	import { slide } from 'svelte/transition';
+	import NumericSettingsInput from './NumericSettingsInput.svelte';
+	import { settingsSaveErrorMessage } from 'learn-booster-kit/ui/components/save-feedback.ts';
 	import { useGameSettingsSaveStatus } from 'learn-booster-kit/ui/components/GameSettingsPage.svelte';
 	import { fromStore } from 'svelte/store';
 	import { SettingRow, type GameSettingsScope } from 'learn-booster-kit';
 	import { settings, settingsHandle } from '$lib/stores/settings.svelte';
-	import type { Settings } from '$lib/stores/settings-schema';
+	import { type Settings, settingsFields } from '$lib/stores/settings-schema';
+	type EditableSetting = keyof typeof settingsFields;
 	import { language } from '$lib/services/language';
 
 	let { scope }: { scope: GameSettingsScope } = $props();
 	const current = fromStore(settingsHandle);
 	const reportSaved = useGameSettingsSaveStatus();
 	let saveError = $state(false);
+	let saveErrorText = $state('');
 	const values = $derived.by(() => {
 		const effective = current.current;
 		return scope === 'general' ? settingsHandle.getGeneral() : effective;
@@ -19,15 +23,17 @@
 	function update<K extends keyof Settings>(key: K, value: Settings[K]) {
 		const result = reportSaved(settingsHandle.set({ [key]: value }, scope));
 		saveError = result.isErr();
+		saveErrorText = result.isErr() ? settingsSaveErrorMessage(result.error) : '';
 	}
 
 	function reset() {
 		const result = reportSaved(settings.reset(scope));
 		saveError = result.isErr();
+		saveErrorText = result.isErr() ? settingsSaveErrorMessage(result.error) : '';
 	}
 </script>
 
-{#snippet field(key: keyof Settings, secondary = false, small = false)}
+{#snippet field(key: EditableSetting, secondary = false, small = false)}
 	<SettingRow
 		{...language.settingsFields[key]}
 		{key}
@@ -65,21 +71,22 @@
 				<select
 					aria-label={language.settingsFields[key].label}
 					value={values.cardRepetitions}
-					onchange={(event) => update('cardRepetitions', Number(event.currentTarget.value))}
+					onchange={(event) =>
+						update(
+							'cardRepetitions',
+							Number(event.currentTarget.value) as Settings['cardRepetitions']
+						)}
 				>
 					{#each [1, 2, 3, 5, 10, 0] as value (value)}
 						<option {value}>{value === 0 ? language.unlimited : value}</option>
 					{/each}
 				</select>
-			{:else if key === 'hintDuration' || key === 'hintCooldown' || key === 'wordsPerBooster'}
-				<input
-					type="number"
-					aria-label={language.settingsFields[key].label}
-					min={key === 'hintDuration' ? 0.5 : key === 'wordsPerBooster' ? 1 : 0}
-					step={key === 'hintDuration' ? 0.1 : 1}
-					value={key === 'hintDuration' ? values[key] / 1000 : values[key]}
-					onchange={(event) =>
-						update(key, event.currentTarget.valueAsNumber * (key === 'hintDuration' ? 1000 : 1))}
+			{:else if key === 'hintDuration' || key === 'hintCooldown'}
+				<NumericSettingsInput
+					field={key}
+					value={values[key]}
+					label={language.settingsFields[key].label}
+					oncommit={(value) => update(key, value)}
 				/>
 			{:else}
 				<button
@@ -105,7 +112,7 @@
 {/snippet}
 
 <div class="settings-controls space-y-6" data-booster-enabled={values.boosterEnabled} dir="rtl">
-	{#if saveError}<p role="alert">{language.settingsSaveError}</p>{/if}
+	{#if saveError}<p role="alert">{saveErrorText}</p>{/if}
 	<button type="button" class="reset" onclick={reset}>{language.resetSettings}</button>
 	{@render field('beginnerMode')}
 	{@render field('wordDisplayMode')}
@@ -138,9 +145,6 @@
 				<div class="py-2 ps-4 border-t border-slate-100/50">
 					{@render field('autoBoosterLoop', true, true)}
 				</div>
-				<div class="py-2 ps-4 border-t border-slate-100/50">
-					{@render field('wordsPerBooster', true)}
-				</div>
 			</div>
 		{/if}
 	</div>
@@ -148,7 +152,7 @@
 
 <style>
 	select,
-	input {
+	:global(.numeric-setting-input) {
 		padding: 4px 12px;
 		border: 1px solid #e2e8f0;
 		border-radius: 8px;
@@ -159,12 +163,12 @@
 		max-width: 100%;
 	}
 	select:focus-visible,
-	input:focus-visible,
+	:global(.numeric-setting-input):focus-visible,
 	button:focus-visible {
 		outline: 2px solid #3b82f6;
 		outline-offset: 2px;
 	}
-	input {
+	:global(.numeric-setting-input) {
 		width: 80px;
 		background: #fff;
 		text-align: center;

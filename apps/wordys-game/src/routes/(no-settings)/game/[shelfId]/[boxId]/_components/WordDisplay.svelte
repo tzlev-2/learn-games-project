@@ -1,198 +1,130 @@
 <script lang="ts">
 	import { settings } from '$lib/stores/settings.svelte';
-	import spaceKeyIcon from '$lib/assets/space-key.svg';
-
-	interface Props {
-		word: string;
-		currentIndex?: number;
-		compact?: boolean;
-		forceShow?: boolean;
-	}
-
-	let { word, currentIndex = 0, compact = false, forceShow = false }: Props = $props();
-
-	type CubeData = { char: string; globalIndex: number };
-
-	// פיצול המילה לשורות: רווח מתלווה לסוף המילה הקודמת ושובר שורה אחריו.
-	// כך "מודיעין עילית" -> [[מ,ו,ד,י,ע,י,ן,⎵], [ע,י,ל,י,ת]]
-	let rows = $derived.by<CubeData[][]>(() => {
-		const result: CubeData[][] = [];
-		let current: CubeData[] = [];
-		for (let i = 0; i < word.length; i++) {
-			const c = word[i];
-			current.push({ char: c, globalIndex: i });
-			if (/\s/.test(c)) {
-				result.push(current);
-				current = [];
-			}
-		}
-		if (current.length > 0) result.push(current);
-		return result;
-	});
-
-	// כל השורות יקבלו רוחב קובייה אחיד, מבוסס על השורה הארוכה ביותר.
-	let maxRowLen = $derived(Math.max(...rows.map((r) => r.length), 1));
-	let totalRows = $derived(rows.length);
+	import { language } from '$lib/services/language';
+	import { fitWordLayout } from '$lib/game/word-layout';
+	let {
+		word,
+		currentIndex = 0,
+		forceShow = false
+	} = $props<{ word: string; currentIndex?: number; forceShow?: boolean }>();
+	let width = $state(0);
+	let height = $state(0);
+	let characters = $derived(Array.from(word));
+	let layout = $derived(fitWordLayout(word, width, height));
 </script>
 
-<!--
-	מנגנון מידות:
-	1. כל קובייה רחבה (100% - gaps) / maxRowLen, עם תקרה של max-cube-w.
-	2. aspect-ratio שומר על יחס קלף.
-	3. font-size בתוך הקובייה משתמש ב-cqw (האות מתאימה את עצמה לרוחב הקובייה
-	   באמצעות container-type: inline-size על הקובייה עצמה).
-	4. שורות שונות מתיישרות במרכז -> מילה קצרה לא נמתחת לרוחב המילה הארוכה.
-
-	מצבי תצוגה לאות:
-	- isCompleted: אות שכבר הוקלדה נכון (globalIndex < currentIndex)
-	- isCurrent: האות הנוכחית להקלדה
-	- isFuture: אות עתידית
-	- במצב beginnerMode: completed=ירוק, future=מטושטש; current עם הדגשה רגילה.
--->
-<div
-	id="wordDisplayContainer"
-	class="flex flex-col items-center justify-center w-full h-full p-2 md:p-4 transition-all duration-300"
-	style="--max-len: {maxRowLen}; --total-rows: {totalRows};"
-	dir="rtl"
->
-	{#if settings.wordDisplayMode === 'word'}
-		<!-- מצב מילה שלמה -->
+<div id="wordDisplayContainer" dir="rtl">
+	<div class="word-board" bind:clientWidth={width} bind:clientHeight={height}>
 		<div
-			class="
-				whole-word flex items-center justify-center
-				px-8 py-4
-				bg-yellow-200 border-4 border-amber-500 border-b-8
-				rounded-2xl shadow-md
-				font-bold text-slate-900 select-none
-				transition-all duration-200
-				hover:-translate-y-1 hover:shadow-xl hover:border-amber-600
-			"
-			style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;"
+			class="word-rows"
+			style:--cube-size={`${layout.size}px`}
+			style:--cube-gap={`${layout.gap}px`}
 		>
-			{word}
+			{#each layout.rows as row (row.start)}
+				{#if settings.wordDisplayMode === 'word'}
+					<div class="word-line">{characters.slice(row.start, row.end).join('')}</div>
+				{:else}<div class="word-row">
+						{#each characters.slice(row.start, row.end) as char, offset (offset)}
+							{@const index = row.start + offset}
+							{@const visible =
+								settings.wordDisplayMode !== 'hidden' || forceShow || index < currentIndex}
+
+							<span
+								class={[
+									'cube',
+									{
+										completed: settings.beginnerMode && index < currentIndex,
+										current: settings.highlightCurrentChar && index === currentIndex && visible,
+										future: settings.beginnerMode && index > currentIndex
+									}
+								]}
+							>
+								{#if visible}
+									{#if char === ' '}
+										<span
+											class="cube-letter space-symbol"
+											role="img"
+											aria-label={language.game.space}
+										></span>
+									{:else}<span class="cube-letter">{char}</span>{/if}
+								{:else}<span class="cube-letter" aria-hidden="true">&nbsp;</span>{/if}
+							</span>
+						{/each}
+					</div>{/if}
+			{/each}
 		</div>
-	{:else}
-		{#each rows as row, rowIdx (rowIdx)}
-			<div class="word-row">
-				{#each row as item (item.globalIndex)}
-					{@const isCompleted = item.globalIndex < currentIndex}
-					{@const isCurrent = item.globalIndex === currentIndex}
-					{@const isFuture = item.globalIndex > currentIndex}
-					{@const shouldHighlight =
-						settings.highlightCurrentChar &&
-						isCurrent &&
-						(settings.wordDisplayMode !== 'hidden' || forceShow)}
-					{@const shouldShowChar =
-						settings.wordDisplayMode !== 'hidden' || forceShow || isCompleted}
-					<div
-						class="
-							cube
-							flex items-center justify-center
-							rounded-xl md:rounded-2xl
-							border-4 border-b-8
-							shadow-md
-							font-bold text-slate-900 select-none
-							transition-all duration-200
-							hover:-translate-y-1 hover:shadow-xl hover:border-amber-600
-							{settings.beginnerMode && isCompleted
-							? 'bg-green-300 border-green-500 border-b-green-600'
-							: shouldHighlight
-								? 'bg-yellow-200 border-amber-600 ring-4 ring-amber-400 ring-opacity-50 scale-110 shadow-2xl animate-pulse-fast z-10'
-								: 'bg-yellow-200 border-amber-500'}
-							{settings.beginnerMode && isFuture ? 'opacity-25 blur-[2px]' : ''}
-						"
-						style="font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;"
-					>
-						{#if shouldShowChar}
-							{#if /\s/.test(item.char)}
-								<img
-									src={spaceKeyIcon}
-									alt="Space Key"
-									class="w-full h-full object-contain p-2 opacity-80"
-								/>
-							{:else}
-								<span class="cube-letter">{item.char}</span>
-							{/if}
-						{:else}
-							&nbsp;
-						{/if}
-					</div>
-				{/each}
-			</div>
-		{/each}
-	{/if}
+	</div>
 </div>
 
 <style>
-	/* רוחב כל שורה תופס את הרוחב הזמין; הקוביות מתמרכזות בה. */
+	#wordDisplayContainer {
+		inline-size: 100%;
+		block-size: 100%;
+		min-inline-size: 0;
+		min-block-size: 0;
+		padding: 6px;
+	}
+	.word-board {
+		inline-size: 100%;
+		block-size: 100%;
+		display: grid;
+		place-items: center;
+	}
+	.word-rows {
+		display: flex;
+		flex-direction: column;
+		gap: var(--cube-gap);
+		align-items: center;
+	}
 	.word-row {
-		--gap: 0.5rem;
 		display: flex;
 		justify-content: center;
+		gap: var(--cube-gap);
 		align-items: center;
-		gap: var(--gap);
-		width: 100%;
 	}
-
-	@media (min-width: 768px) {
-		.word-row {
-			--gap: 0.75rem;
-		}
-	}
-
-	.word-row + .word-row {
-		margin-top: var(--gap);
-	}
-
-	/*
-		רוחב קובייה = המינימום בין:
-		(א) חלוקת רוחב השורה: (100% - גאפים) / מספר קוביות בשורה הארוכה
-		(ב) חלוקת גובה ה-section: ((100cqb - גאפים אנכיים) / מספר שורות) × 5/7
-		    כאשר 100cqb מתייחס ל-section המגדיר container-type: size שעוטף את WordDisplay
-		    (.word-display-section ב-GameContainer.svelte).
-		flex: 0 0 auto כדי שהדפדפן לא ימתח/יכווץ.
-	*/
 	.cube {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		inline-size: var(--cube-size);
+		block-size: var(--cube-size);
+		aspect-ratio: 1;
 		flex: 0 0 auto;
-		width: min(
-			/* (א) חלוקת הרוחב לפי השורה הארוכה ביותר */
-			calc((100% - (var(--max-len) - 1) * var(--gap)) / var(--max-len)),
-			/* (ב) הגבלה לפי גובה:
-			       ב-landscape — section עם container-type: size, 100cqb הוא גובה ה-section.
-			       ב-portrait — אין container, 100cqb נופל ל-svb (~100svh), שזה הרבה
-			       מדי. ה-max עם 40svh עוטף את שני המקרים, וב-portrait ההגבלה האמיתית
-			       מגיעה ממילא מ-(א) (חלוקת השורה הצרה). */
-			calc(
-				(max(40svh, 100cqb) - (var(--total-rows) - 1) * var(--gap)) /
-					var(--total-rows) * 5 / 7
-			)
-		);
-		aspect-ratio: 5 / 7;
-		container-type: inline-size;
+		background: #fef08a;
+		border: min(3px, calc(var(--cube-size) * 0.035)) solid #f59e0b;
+		border-block-end-width: min(6px, calc(var(--cube-size) * 0.065));
+		border-radius: calc(var(--cube-size) * 0.11);
+		color: #0f172a;
+		font-weight: 700;
 	}
-
-	/* ה-font-size על הילד (span) ולא על ה-cube עצמה, כי אלמנט לא יכול לשמש
-	   container query target לעצמו — cqw על ה-cube יחזיר את הרוחב של ה-ancestor
-	   הבא במקום של הקובייה. בתוך ה-span, 60cqw מתייחס נכון ל-.cube. */
 	.cube-letter {
-		font-size: 60cqw;
+		font-size: calc(var(--cube-size) * 0.62);
 		line-height: 1;
 	}
-
-	.whole-word {
-		font-size: clamp(2rem, 10vw, 6rem);
+	.space-symbol {
+		inline-size: 0.7em;
+		block-size: 0.35em;
+		border-inline: 0.06em solid currentColor;
+		border-block-end: 0.06em solid currentColor;
 	}
-
-	@keyframes pulse-fast {
-		0%,
-		100% {
-			box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7);
-		}
-		50% {
-			box-shadow: 0 0 0 10px rgba(251, 191, 36, 0);
-		}
+	.current {
+		outline: 3px solid #a16207;
+		outline-offset: 1px;
 	}
-	.animate-pulse-fast {
-		animation: pulse-fast 1.5s infinite;
+	.completed {
+		background: #dcfce7;
+		border-color: #22c55e;
+	}
+	.future {
+		opacity: 0.3;
+		filter: blur(2px);
+	}
+	.word-line {
+		block-size: var(--cube-size);
+		font-size: calc(var(--cube-size) * 0.72);
+		line-height: var(--cube-size);
+		white-space: pre;
+		color: #0f172a;
+		font-weight: 700;
 	}
 </style>

@@ -1,173 +1,156 @@
-/**
- * שירות לשמירת תמונות מותאמות לכרטיסים ב-IndexedDB.
- *
- * ארכיטקטורה:
- * - IndexedDB: `wordys-game-images` / object store `cards`, key=cardId, value={id, blob, savedAt}.
- * - Cache תגובתי (`SvelteMap`) — מפתח=cardId, ערך=blob: URL או null אם לא נטען / לא קיים.
- * - `get(cardId)` תגובתי: מחזיר URL מיידי אם בקאש; אחרת מתחיל טעינה אסינכרונית ומחזיר null
- *   (כשהטעינה מסתיימת, ה-Map מתעדכן וה-Svelte מבצע re-render אוטומטית).
- * - blob: URLs נוצרים פעם אחת לכל כרטיס ושומרים בקאש; revocation רק כשמשנים/מוחקים.
- *
- * הערה חשובה: חובה להשתמש ב-`SvelteMap` (לא `$state(new Map())`), אחרת
- * פעולות `.set`/`.delete` לא יטריגרו re-render בקומפוננטות הצרכניות.
- */
+import { SvelteMap } from 'svelte/reactivity';
+import { err, ok, type Result } from 'learn-booster-kit';
+import {
+	createImageStorage,
+	type ImageStorageError,
+	type ImageWrite
+} from '$lib/content/image-storage';
+import { decodeImage, decodeImageUrl, type ImageError } from './image-validation';
 
-import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+export type CardImageState =
+	| { status: 'loading'; revision: number }
+	| { status: 'ready'; source: 'custom' | 'cdn'; url: string; revision: number }
+	| { status: 'missing'; revision: number }
+	| { status: 'error'; kind: string; reason: string; revision: number };
+export const imageStorage = createImageStorage(() =>
+	typeof indexedDB === 'undefined' ? undefined : indexedDB
+);
+const cache = new SvelteMap<string, CardImageState>();
+const revisions = new SvelteMap<string, number>();
+const pending = new SvelteMap<string, Promise<CardImageState>>();
+const revisionOf = (id: string) => revisions.get(id) ?? 0;
+function release(id: string) {
+	const previous = cache.get(id);
+	if (previous?.status === 'ready' && previous.source === 'custom')
+		URL.revokeObjectURL(previous.url);
+}
+function invalidate(id: string) {
+	revisions.set(id, revisionOf(id) + 1);
+	pending.delete(id);
+	release(id);
+	cache.delete(id);
+}
 
-const DB_NAME = 'wordys-game-images';
-const DB_VERSION = 1;
-const STORE_NAME = 'cards';
-
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function getDB(): Promise<IDBDatabase> {
-	if (typeof indexedDB === 'undefined') {
-		return Promise.reject(new Error('IndexedDB not available (SSR?)'));
+/** קריאה תגובתית בלבד. הטעינה מופעלת ב-ensure מתוך lifecycle. */
+function state(id: string): CardImageState {
+	return cache.get(id) ?? { status: 'loading', revision: revisionOf(id) };
+}
+function publish(id: string, blob: Blob | null) {
+	invalidate(id);
+	if (blob) {
+		try {
+			cache.set(id, {
+				status: 'ready',
+				source: 'custom',
+				url: URL.createObjectURL(blob),
+				revision: revisionOf(id)
+			});
+		} catch {
+			cache.set(id, {
+				status: 'error',
+				kind: 'image',
+				reason: 'unavailable',
+				revision: revisionOf(id)
+			});
+		}
 	}
-	if (!dbPromise) {
-		dbPromise = new Promise((resolve, reject) => {
-			const req = indexedDB.open(DB_NAME, DB_VERSION);
-			req.onupgradeneeded = () => {
-				const db = req.result;
-				if (!db.objectStoreNames.contains(STORE_NAME)) {
-					db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+}
+async function ensure(id: string, cdnUrl: string | null): Promise<CardImageState> {
+	const known = cache.get(id);
+	if (known) return known;
+	const underway = pending.get(id);
+	if (underway) return underway;
+	const revision = revisionOf(id);
+	const task = (async (): Promise<CardImageState> => {
+		const loaded = await imageStorage.load(id);
+		let next: CardImageState;
+		if (loaded.isErr())
+			next = { status: 'error', kind: loaded.error.kind, reason: loaded.error.reason, revision };
+		else if (loaded.value) {
+			const decoded = await decodeImage(loaded.value);
+			if (decoded.isErr())
+				next = {
+					status: 'error',
+					kind: decoded.error.kind,
+					reason: decoded.error.reason,
+					revision
+				};
+			else if (revision !== revisionOf(id)) return state(id);
+			else {
+				try {
+					next = {
+						status: 'ready',
+						source: 'custom',
+						url: URL.createObjectURL(loaded.value),
+						revision
+					};
+				} catch {
+					next = { status: 'error', kind: 'image', reason: 'unavailable', revision };
 				}
-			};
-			req.onsuccess = () => resolve(req.result);
-			req.onerror = () => reject(req.error);
-		});
+			}
+		} else if (cdnUrl) {
+			const decoded = await decodeImageUrl(cdnUrl);
+			next = decoded.isOk()
+				? { status: 'ready', source: 'cdn', url: cdnUrl, revision }
+				: { status: 'error', kind: decoded.error.kind, reason: decoded.error.reason, revision };
+		} else next = { status: 'missing', revision };
+		if (revision !== revisionOf(id)) {
+			if (next.status === 'ready' && next.source === 'custom') URL.revokeObjectURL(next.url);
+			return state(id);
+		}
+		cache.set(id, next);
+		return next;
+	})();
+	pending.set(id, task);
+	try {
+		return await task;
+	} finally {
+		if (pending.get(id) === task) pending.delete(id);
 	}
-	return dbPromise;
-}
-
-async function dbGet(cardId: string): Promise<Blob | null> {
-	const db = await getDB();
-	return new Promise((resolve, reject) => {
-		const tx = db.transaction(STORE_NAME, 'readonly');
-		const store = tx.objectStore(STORE_NAME);
-		const req = store.get(cardId);
-		req.onsuccess = () => {
-			const entry = req.result as { id: string; blob: Blob; savedAt: number } | undefined;
-			resolve(entry?.blob ?? null);
-		};
-		req.onerror = () => reject(req.error);
-	});
-}
-
-async function dbPut(cardId: string, blob: Blob): Promise<void> {
-	const db = await getDB();
-	return new Promise((resolve, reject) => {
-		const tx = db.transaction(STORE_NAME, 'readwrite');
-		const store = tx.objectStore(STORE_NAME);
-		const req = store.put({ id: cardId, blob, savedAt: Date.now() });
-		req.onsuccess = () => resolve();
-		req.onerror = () => reject(req.error);
-	});
-}
-
-async function dbDelete(cardId: string): Promise<void> {
-	const db = await getDB();
-	return new Promise((resolve, reject) => {
-		const tx = db.transaction(STORE_NAME, 'readwrite');
-		const store = tx.objectStore(STORE_NAME);
-		const req = store.delete(cardId);
-		req.onsuccess = () => resolve();
-		req.onerror = () => reject(req.error);
-	});
-}
-
-/** מצב פנימי של הקאש (תגובתי דרך SvelteMap). */
-const cache = new SvelteMap<string, string | null>();
-const inFlight = new SvelteSet<string>();
-let cacheGeneration = 0;
-
-function revoke(cardId: string) {
-	const url = cache.get(cardId);
-	if (url) URL.revokeObjectURL(url);
-	cache.delete(cardId);
 }
 
 export const cardImageStore = {
-	/**
-	 * מחזיר blob: URL לתמונה (תגובתי).
-	 * - אם בקאש → מחזיר מיד.
-	 * - אחרת → מתחיל טעינה אסינכרונית ומחזיר null. כשהטעינה מסתיימת,
-	 *   הקאש מתעדכן והקומפוננטה הקוראת תרונדר מחדש אוטומטית.
-	 * - אם אין תמונה לכרטיס ב-IDB → הקאש יישאר עם null לכרטיס הזה.
-	 */
-	get(cardId: string): string | null {
-		if (cache.has(cardId)) return cache.get(cardId)!;
-
-		// SSR / סביבה ללא IndexedDB → אין מה לטעון. לא שומרים בקאש כי בריצה הבאה
-		// בצד לקוח כן ננסה.
-		if (typeof indexedDB === 'undefined') return null;
-
-		// מציין שטעינה התחילה (כדי לא לטעון פעמיים) ומחזיר null זמני.
-		if (inFlight.has(cardId)) return null;
-
-		// חשוב: get() נקראת לעיתים קרובות מתוך render של Svelte. מוטציה של state
-		// תגובתי (SvelteSet/SvelteMap) בזמן render אסורה ומפילה state_unsafe_mutation.
-		// לכן דוחים את כל המוטציות ל-microtask הבא — ה-render יסיים קודם.
-		queueMicrotask(() => {
-			if (cache.has(cardId)) return; // קרה תוך כדי — לא לטעון שוב
-			const generation = cacheGeneration;
-			inFlight.add(cardId);
-
-			dbGet(cardId)
-				.then((blob) => {
-					if (generation !== cacheGeneration) return;
-					if (blob) {
-						cache.set(cardId, URL.createObjectURL(blob));
-					} else {
-						// סימון שאין תמונה — מונע ניסיונות חוזרים
-						cache.set(cardId, null);
-					}
-				})
-				.catch((e) => {
-					if (generation !== cacheGeneration) return;
-					console.error(`Failed to load custom image for card ${cardId}`, e);
-					cache.set(cardId, null);
-				})
-				.finally(() => {
-					if (generation === cacheGeneration) inFlight.delete(cardId);
-				});
-		});
-
-		return null;
+	/** מבטל את כל ההבטחות והקאש אחרי ייבוא תוכן, כולל תוצאות שיגיעו באיחור. */
+	invalidateAll() {
+		for (const id of new Set([...cache.keys(), ...revisions.keys(), ...pending.keys()]))
+			invalidate(id);
 	},
-
-	/**
-	 * שומר תמונה חדשה לכרטיס (Blob/File). מחליף תמונה קיימת אם יש.
-	 */
-	async save(cardId: string, blob: Blob): Promise<void> {
-		await dbPut(cardId, blob);
-		// revoke הישן (אם קיים) ויצירת URL חדש
-		revoke(cardId);
-		cache.set(cardId, URL.createObjectURL(blob));
+	state,
+	ensure,
+	load: imageStorage.load,
+	get(id: string): string | null {
+		const current = state(id);
+		return current.status === 'ready' && current.source === 'custom' ? current.url : null;
 	},
-
-	/**
-	 * מוחק תמונה לכרטיס (כשמוחקים את הכרטיס עצמו).
-	 */
-	async remove(cardId: string): Promise<void> {
-		await dbDelete(cardId);
-		revoke(cardId);
-		// סימון שאין תמונה — לא רוצים שניסיון get יחזור ל-IDB שוב
-		cache.set(cardId, null);
+	hasCached(id: string) {
+		return this.get(id) !== null;
 	},
-
-	/**
-	 * בודק האם לכרטיס יש תמונה מותאמת (לפי הקאש בלבד — לא טוען מ-IDB אם לא בקאש).
-	 * שימושי ל-UI כדי לדעת אם להציג כפתור "הסר תמונה" וכו'.
-	 */
-	hasCached(cardId: string): boolean {
-		return cache.get(cardId) != null;
+	/** כתיבה ישירה מוגנת; שירות העריכה משתמש ב-writeMany לפני פרסום משותף. */
+	async save(id: string, blob: Blob): Promise<Result<void, ImageStorageError | ImageError>> {
+		const decoded = await decodeImage(blob);
+		if (decoded.isErr()) return err(decoded.error);
+		const saved = await imageStorage.save(id, blob);
+		if (saved.isErr()) return err(saved.error);
+		publish(id, blob);
+		return ok(undefined);
 	},
-
-	/** מבטל תמונות וממתינים ישנים אחרי החלפת תוכן מוצלחת. */
-	invalidateAll(): void {
-		cacheGeneration++;
-		for (const cardId of cache.keys()) revoke(cardId);
-		inFlight.clear();
+	async remove(id: string): Promise<Result<void, ImageStorageError>> {
+		const removed = await imageStorage.remove(id);
+		if (removed.isErr()) return err(removed.error);
+		invalidate(id);
+		return ok(undefined);
+	},
+	/** מפרסם רק אחרי commit של metadata; URLs שמורים שייכים לקאש. */
+	publish(writes: readonly ImageWrite[]) {
+		for (const write of writes) publish(write.id, write.blob);
+	},
+	reportError(id: string, revision: number) {
+		if (revision === revisionOf(id)) {
+			release(id);
+			cache.set(id, { status: 'error', kind: 'image', reason: 'decode', revision });
+		}
+	},
+	retry(id: string) {
+		invalidate(id);
 	}
 };

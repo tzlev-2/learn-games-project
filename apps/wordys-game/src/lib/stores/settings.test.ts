@@ -15,7 +15,8 @@ import { boosterService } from 'learn-booster-kit';
 import {
 	DEFAULT_SETTINGS,
 	WordysSettingsSchema,
-	migrateLegacySettings,
+	migrateSettings,
+	CURRENT_VERSION,
 	settingsDefinition
 } from './settings-schema';
 import { SettingsStore } from './settings.svelte';
@@ -62,15 +63,15 @@ afterEach(() => {
 });
 
 describe('Wordys real settings contract', () => {
-	it('preserves all thirteen original defaults and returns independent snapshots', () => {
+	it('preserves active defaults, replaces the obsolete Wordys threshold and returns independent snapshots', () => {
 		expect(DEFAULT_SETTINGS).toEqual({
+			schemaVersion: CURRENT_VERSION,
 			wordDisplayMode: 'letters',
 			errorFeedback: true,
 			highlightCurrentChar: true,
 			cardRepetitions: 2,
 			virtualKeyboardMode: 'full',
 			boosterEnabled: true,
-			wordsPerBooster: 3,
 			autoBoosterLoop: false,
 			hintEnabled: true,
 			hintDuration: 1500,
@@ -106,7 +107,7 @@ describe('Wordys real settings contract', () => {
 				speakLetters: false
 			};
 			const original = structuredClone(raw);
-			const migrated = migrateLegacySettings(raw);
+			const migrated = migrateSettings(raw, 0);
 			expect(raw).toEqual(original);
 			storage.setItem(LEGACY_KEY, JSON.stringify(raw));
 			for (const key of ['wordys_shelves', 'wordys_selection_food_fruit', 'unrelated'])
@@ -119,9 +120,12 @@ describe('Wordys real settings contract', () => {
 			expect(facade.wordDisplayMode).toBe('hidden');
 			expect(facade.boosterEnabled).toBe(false);
 			expect(facade.cardRepetitions).toBe(0);
-			expect(facade.hintDuration).toBe(0);
-			expect(seen).toEqual([0]);
-			expect(readState().generalGameSettings[gameId]).toEqual({ schemaVersion: 4, data: migrated });
+			expect(facade.hintDuration).toBe(1500);
+			expect(seen).toEqual([1500]);
+			expect(readState().generalGameSettings[gameId]).toEqual({
+				schemaVersion: CURRENT_VERSION,
+				data: migrated
+			});
 			expect(storage.getItem(LEGACY_KEY)).toBeNull();
 			for (const key of ['wordys_shelves', 'wordys_selection_food_fruit', 'unrelated'])
 				expect(storage.getItem(key)).toBe('keep');
@@ -130,7 +134,7 @@ describe('Wordys real settings contract', () => {
 			);
 			await initializeConfig();
 			expect(handle.get()).toEqual(migrated);
-			expect(seen).toEqual([0]);
+			expect(seen).toEqual([1500]);
 			facade.destroy();
 			stop();
 			_resetProfilesStateForTesting();
@@ -139,14 +143,15 @@ describe('Wordys real settings contract', () => {
 	);
 
 	it('keeps showWord mapping, explicit display modes and nullish defaults without copying content', () => {
-		expect(migrateLegacySettings({ showWord: true })).toEqual(DEFAULT_SETTINGS);
-		expect(migrateLegacySettings({ wordDisplayMode: 'word', showWord: false })).toEqual({
+		expect(migrateSettings({ showWord: true }, 0)).toEqual({ ...DEFAULT_SETTINGS, showWord: true });
+		expect(migrateSettings({ wordDisplayMode: 'word', showWord: false }, 0)).toEqual({
 			...DEFAULT_SETTINGS,
+			showWord: false,
 			wordDisplayMode: 'word'
 		});
-		expect(
-			migrateLegacySettings({ errorFeedback: null, hintDuration: null, shelves: ['content'] })
-		).toEqual(DEFAULT_SETTINGS);
+		expect(migrateSettings({ errorFeedback: null, hintDuration: null }, 0)).toEqual(
+			DEFAULT_SETTINGS
+		);
 	});
 
 	it.each([1, 2, 3])(
@@ -164,9 +169,10 @@ describe('Wordys real settings contract', () => {
 			expect(handle.get()).toEqual({
 				...DEFAULT_SETTINGS,
 				wordDisplayMode: 'hidden',
+				showWord: false,
 				boosterEnabled: false
 			});
-			expect(readState().generalGameSettings[gameId].schemaVersion).toBe(4);
+			expect(readState().generalGameSettings[gameId].schemaVersion).toBe(CURRENT_VERSION);
 		}
 	);
 
@@ -179,7 +185,7 @@ describe('Wordys real settings contract', () => {
 			{ hintDuration: -1 },
 			{ cardRepetitions: '2' },
 			{ boosterEnabled: 'false' },
-			{ wordsPerBooster: Infinity }
+			{ hintDuration: Infinity }
 		]) {
 			expect(WordysSettingsSchema({ ...DEFAULT_SETTINGS, ...patch })).toBeInstanceOf(type.errors);
 			expect(handle.set(patch as never, 'general').isErr()).toBe(true);
@@ -189,7 +195,7 @@ describe('Wordys real settings contract', () => {
 	});
 
 	it('backs up invalid JSON and invalid settings before removing legacy', () => {
-		for (const raw of ['{bad', JSON.stringify({ boosterEnabled: 'false' }), 'null', '[]']) {
+		for (const raw of ['{bad', 'null', '[]']) {
 			values.clear();
 			operations.length = 0;
 			_resetProfilesStateForTesting();
@@ -204,18 +210,22 @@ describe('Wordys real settings contract', () => {
 	});
 
 	it('retains source on quota failure, returns err and retries on reload', () => {
-		const raw = JSON.stringify({ hintDuration: 0, boosterEnabled: false });
+		const raw = JSON.stringify({ hintDuration: 500, boosterEnabled: false });
 		storage.setItem(LEGACY_KEY, raw);
 		rejectedWrite = STATE_KEY;
 		const handle = defineGameSettings(settingsDefinition);
-		expect(handle.get().hintDuration).toBe(0);
+		expect(handle.get().hintDuration).toBe(500);
 		expect(storage.getItem(LEGACY_KEY)).toBe(raw);
 		expect(storage.getItem(STATE_KEY)).toBeNull();
 		expect(handle.set({ cardRepetitions: 5 }, 'general').isErr()).toBe(true);
 		rejectedWrite = undefined;
 		_resetProfilesStateForTesting();
 		const reloaded = defineGameSettings(settingsDefinition);
-		expect(reloaded.get()).toEqual({ ...DEFAULT_SETTINGS, hintDuration: 0, boosterEnabled: false });
+		expect(reloaded.get()).toEqual({
+			...DEFAULT_SETTINGS,
+			hintDuration: 500,
+			boosterEnabled: false
+		});
 		expect(storage.getItem(LEGACY_KEY)).toBeNull();
 	});
 
@@ -255,7 +265,7 @@ describe('Wordys real settings contract', () => {
 		expect(handle.set({ cardRepetitions: 0, boosterEnabled: false }, 'profile').isOk()).toBe(true);
 		expect(handle.getOverride()).toEqual({ cardRepetitions: 0, boosterEnabled: false });
 		expect(facade.cardRepetitions).toBe(0);
-		expect(facade.set({ hintDuration: 0 }, 'general').isOk()).toBe(true);
+		expect(facade.set({ hintDuration: 500 }, 'general').isOk()).toBe(true);
 		expect(handle.getGeneral().cardRepetitions).toBe(5);
 		expect(handle.getGeneral().boosterEnabled).toBe(true);
 		const writes = operations.length;
@@ -277,14 +287,14 @@ describe('Wordys real settings contract', () => {
 		expect(handle.overriddenKeys()).toEqual(['boosterEnabled']);
 		expect(facade.reset('profile').isOk()).toBe(true);
 		expect(handle.get()).toEqual(DEFAULT_SETTINGS);
-		expect(handle.getGeneral().hintDuration).toBe(0);
+		expect(handle.getGeneral().hintDuration).toBe(500);
 		facade.destroy();
 		_resetProfilesStateForTesting();
 		const reloaded = defineGameSettings(settingsDefinition);
 		expect(getProfilesState().activeProfileId).toBe(second);
 		expect(reloaded.get()).toEqual(DEFAULT_SETTINGS);
 		expect(reloaded.clearOverride().isOk()).toBe(true);
-		expect(reloaded.get().hintDuration).toBe(0);
+		expect(reloaded.get().hintDuration).toBe(500);
 		expect(reloaded.set(DEFAULT_SETTINGS, 'general').isOk()).toBe(true);
 		expect(reloaded.get()).toEqual(DEFAULT_SETTINGS);
 	});

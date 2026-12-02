@@ -67,5 +67,7 @@ export async function getIDBCardImages(
  * `expect(...).toHaveAttribute('src', /.../)`.
  */
 export function getCardImageLocator(page: Page, word: string) {
-	return page.getByRole('heading', { level: 4, name: word }).locator('xpath=../..//img');
+	return page
+		.getByRole('heading', { level: 4, name: word })
+		.locator('xpath=ancestor::article[1]//img');
 }

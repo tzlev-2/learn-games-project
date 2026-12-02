@@ -42,7 +42,9 @@ const defaultBoosterConfig: BoosterConfig = {
   video: {
     videos: [],
     source: "google-drive",
-    googleDriveFolderUrl: GOOGLE_DRIVE_DEFAULT_FOLDER?? "https://drive.google.com/drive/u/0/folders/1G3cbW10H6Oe-5VFBJtjJn7okuA3vHaUA",
+    googleDriveFolderUrl:
+      GOOGLE_DRIVE_DEFAULT_FOLDER ??
+      "https://drive.google.com/drive/u/0/folders/1G3cbW10H6Oe-5VFBJtjJn7okuA3vHaUA",
     hideProgressBar: false,
   },
 
@@ -61,7 +63,7 @@ const defaultBoosterConfig: BoosterConfig = {
 };
 
 export function getDefaultBoosterConfig(): BoosterConfig {
-  return { ...defaultBoosterConfig };
+  return structuredClone(defaultBoosterConfig);
 }
 
 // alias לתאימות לאחור — יוסר כשכל callers יועברו ל-getDefaultBoosterConfig

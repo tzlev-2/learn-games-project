@@ -309,8 +309,9 @@ describe('Wordys content archive and storage boundaries', () => {
 		expect(value(readContentLocal(h.local))).toEqual(before);
 	});
 
-	it('round-trips stale selections, cover references and orphan images produced by the real shelf deletion actions, including automatic backup', async () => {
+	it('round-trips stale selections and orphan images after the merged deletion actions, while cover references are repaired', async () => {
 		const original = fixture();
+		original.wordys_shelves[0].boxes[1].cards[0].word = 'Third';
 		const h = harness(
 			value(
 				validateContentArchive({
@@ -342,18 +343,35 @@ describe('Wordys content archive and storage boundaries', () => {
 		);
 		vi.stubGlobal('localStorage', h.local);
 		vi.doMock('$app/environment', () => ({ browser: true }));
-		const { cardImageStore } = await import('./card-images.svelte');
+		const { imageStorage } = await import('./card-images.svelte');
 		// מדמים רק IO תמונות ממתין/שנכשל; פעולות המחיקה והכתיבה המקומית הן של המוצר.
-		const remove = vi.spyOn(cardImageStore, 'remove').mockResolvedValue(undefined);
+		const readImages = vi.spyOn(imageStorage, 'readMany').mockResolvedValue(ok(new Map()));
+		const remove = vi.spyOn(imageStorage, 'writeMany').mockResolvedValue(ok(undefined));
 		try {
 			const { shelvesStore } = await import('../stores/shelves.svelte');
-			shelvesStore.deleteCard('teacher_shelf', 'box_a', 'custom-card');
+			const { cardEditor } = await import('./card-editor');
+			await cardEditor.deleteContent({
+				kind: 'delete-card',
+				shelfId: 'teacher_shelf',
+				boxId: 'box_a',
+				cardId: 'custom-card',
+				expectedRevision: shelvesStore.revision
+			});
 			shelvesStore.updateShelf('teacher_shelf', 'Custom shelf', '#123456', 'box_b');
-			shelvesStore.deleteBox('teacher_shelf', 'box_b');
-			shelvesStore.deleteShelf('removed_shelf');
+			await cardEditor.deleteContent({
+				kind: 'delete-box',
+				shelfId: 'teacher_shelf',
+				boxId: 'box_b',
+				expectedRevision: shelvesStore.revision
+			});
+			await cardEditor.deleteContent({
+				kind: 'delete-shelf',
+				shelfId: 'removed_shelf',
+				expectedRevision: shelvesStore.revision
+			});
 			const persisted = JSON.parse(h.local.getItem('wordys_shelves')!);
-			expect(persisted[0].coverBoxId).toBe('box_b');
-			expect(persisted[0].boxes[0].coverCardId).toBe('custom-card');
+			expect(persisted[0].coverBoxId).toBeUndefined();
+			expect(persisted[0].boxes[0].coverCardId).toBeUndefined();
 			expect(persisted[0].boxes[0].cards.map((card: { id: string }) => card.id)).toEqual([
 				'other-card'
 			]);
@@ -364,7 +382,7 @@ describe('Wordys content archive and storage boundaries', () => {
 			expect(h.local.getItem('wordys_selection_removed_shelf_removed_box')).toBe(
 				'["removed-card"]'
 			);
-			expect(remove).toHaveBeenCalledWith('custom-card');
+			expect(remove).toHaveBeenCalledWith([{ id: 'custom-card', blob: null }]);
 			expect((await h.service.exportContent()).isOk()).toBe(true);
 			const exported = h.files[0].json;
 			const expected = value(parseContentArchive(exported));
@@ -393,6 +411,7 @@ describe('Wordys content archive and storage boundaries', () => {
 				expect(bytesToBase64(new Uint8Array(await image.blob.arrayBuffer()))).toBe(png);
 		} finally {
 			remove.mockRestore();
+			readImages.mockRestore();
 			vi.doUnmock('$app/environment');
 			vi.unstubAllGlobals();
 		}
