@@ -56,6 +56,34 @@ export function getCardAudioUrl(cardId: string, word?: string): string | null {
 	);
 	return file ? getAssetUrl(`audio/${file}`) : null;
 }
+// אלמנטים שמחזיקים את הקבצים בזיכרון המדיה של הדפדפן; ההשמעה עצמה יוצרת אלמנט חדש
+// ומקבלת את הקובץ מהזיכרון, בלי לחכות לרשת. מוגבל כדי לא לצבור בלי סוף.
+const preloadedAudio = new Map<string, HTMLAudioElement>();
+const MAX_PRELOADED_AUDIO = 200;
+export const UI_SOUND_PATHS = ['ui_sounds/success.mp3', 'ui_sounds/error.wav'] as const;
+
+/** טעינה מראש של צלילי המשוב והקלטות המילים של הסבב; לא חוסמת ולא מדווחת כשל. */
+export function preloadSessionAudio(cards: readonly Pick<Card, 'id' | 'word'>[]): string[] {
+	if (typeof Audio === 'undefined') return [];
+	const urls = [
+		...UI_SOUND_PATHS.map((path) => getAssetUrl(path)),
+		...cards.map((card) => getCardAudioUrl(card.id, card.word))
+	].filter((url): url is string => !!url && !preloadedAudio.has(url));
+	for (const url of urls) {
+		const audio = new Audio();
+		audio.preload = 'auto';
+		audio.src = url;
+		audio.load();
+		preloadedAudio.set(url, audio);
+	}
+	while (preloadedAudio.size > MAX_PRELOADED_AUDIO) {
+		const oldest = preloadedAudio.keys().next().value;
+		if (oldest === undefined) break;
+		preloadedAudio.get(oldest)?.removeAttribute('src');
+		preloadedAudio.delete(oldest);
+	}
+	return urls;
+}
 export function preloadCards(cardIds: string[]) {
 	if (typeof window !== 'undefined') return ensureCardImages(cardIds.map((id) => ({ id })));
 }

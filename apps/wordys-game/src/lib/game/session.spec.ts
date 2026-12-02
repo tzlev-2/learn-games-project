@@ -413,3 +413,44 @@ describe('terminal session reconciliation A02/A04/A07', () => {
 		});
 	});
 });
+
+describe('הקראת אותיות מול צליל ההצלחה', () => {
+	function type(activePolicy: SessionPolicy, value: string, letter: string) {
+		const state = initial(activePolicy);
+		const next = transition(
+			state,
+			{
+				type: 'edit',
+				generation: state.generation,
+				occurrenceId: state.current!.occurrenceId,
+				value,
+				letter,
+				source: 'virtual',
+				now: 100
+			},
+			activePolicy
+		);
+		return next.commands.find((command) => command.type === 'sound');
+	}
+	const beginner = { ...policy, beginnerMode: true };
+
+	it('אות נכונה עם הקראה משמיעה רק את שם האות, בלי צליל הצלחה', () => {
+		const word = initial(beginner).current!.targetWord;
+		const first = Array.from(word)[0];
+		expect(type({ ...beginner, speakLetters: true }, first, first)).toMatchObject({
+			sound: 'none',
+			letter: first
+		});
+	});
+	it('אות נכונה בלי הקראה שומרת את צליל ההצלחה', () => {
+		const word = initial(beginner).current!.targetWord;
+		const first = Array.from(word)[0];
+		expect(type(beginner, first, first)).toMatchObject({ sound: 'letter', letter: undefined });
+	});
+	it('אות שגויה עם הקראה שומרת את צליל השגיאה ואת שם האות', () => {
+		expect(type({ ...policy, speakLetters: true }, 'ז', 'ז')).toMatchObject({
+			sound: 'error',
+			letter: 'ז'
+		});
+	});
+});

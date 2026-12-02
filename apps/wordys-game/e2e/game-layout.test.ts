@@ -121,12 +121,11 @@ for (const [width, height] of viewports) {
 		await expect(counter).toHaveText('0/2');
 		const bar = (await bars.boundingBox())!;
 		expect(Math.abs(bar.x + bar.width / 2 - width / 2)).toBeLessThan(1);
-		expect(bar.height).toBeGreaterThanOrEqual(28);
-		expect(
-			await page
-				.locator('header .compact-info')
-				.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
-		).toBeGreaterThanOrEqual(24);
+		// פס דק ושקט; הכיתוב לצדו או מתחתיו — לעולם לא מעליו.
+		expect(bar.height).toBeGreaterThanOrEqual(14);
+		expect(bar.height).toBeLessThanOrEqual(24);
+		const caption = (await page.locator('header .caption').boundingBox())!;
+		expect(caption.y + caption.height).toBeGreaterThan(bar.y);
 		await page.getByRole('textbox', { name: 'הקלדת המילה' }).fill('תה');
 		await expect(counter).toHaveText('1/2');
 		await expect(bars).toHaveAttribute('aria-valuenow', '1');
