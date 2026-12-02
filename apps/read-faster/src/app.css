@@ -7,6 +7,11 @@ body {
 	box-sizing: content-box;
 }
 
+html,
+body {
+	background-color: #fff;
+}
+
 @theme {
 	/* צבעי בסיס */
 	--color-primary: oklch(0.55 0.18 250);
