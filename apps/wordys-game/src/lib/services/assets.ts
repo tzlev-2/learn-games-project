@@ -18,7 +18,7 @@ export function getAssetUrl(path: string): string {
 	return `${baseUrl}/${path.replace(/^\//, '')}`;
 }
 // גרסת ההקלטות: קבצים מוחלפים באותו שם, והגרסה בכתובת מאלצת דפדפן ששמר עותק ישן לטעון מחדש.
-const AUDIO_VERSION = 'danit-1';
+const AUDIO_VERSION = 'danit-2';
 function versionedAudio(path: string): string {
 	return `${getAssetUrl(path)}?v=${AUDIO_VERSION}`;
 }
