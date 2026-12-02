@@ -3,9 +3,13 @@ import { fitWordLayout } from './word-layout';
 
 describe('התאמת אותיות לשטח המשחק', () => {
 	it('מגדיל מילה קצרה עד מגבלת הגובה', () => {
-		expect(fitWordLayout('תה', 600, 200)).toEqual({ size: 200, rows: [{ start: 0, end: 2 }] });
+		expect(fitWordLayout('תה', 600, 200)).toEqual({
+			size: 200,
+			gap: 8,
+			rows: [{ start: 0, end: 2 }]
+		});
 	});
-	it('מוצא את הגודל המרבי לרצף ללא רווחים גם במסך נמוך', () => {
+	it('שומר מילה ארוכה בשורה אחת גם במסך נמוך וצר', () => {
 		for (const [width, height] of [
 			[292, 100],
 			[680, 270],
@@ -13,14 +17,7 @@ describe('התאמת אותיות לשטח המשחק', () => {
 		]) {
 			const word = 'אלקטרואנצפלוגרפיה';
 			const count = Array.from(word).length;
-			const optimum = Math.max(
-				...Array.from({ length: count }, (_, index) => {
-					const columns = index + 1;
-					const rows = Math.ceil(count / columns);
-					return Math.min((width - (columns - 1) * 8) / columns, (height - (rows - 1) * 8) / rows);
-				})
-			);
-			expect(fitWordLayout(word, width, height).size).toBeCloseTo(optimum);
+			expect(fitWordLayout(word, width, height).rows).toEqual([{ start: 0, end: count }]);
 		}
 	});
 	it('שומר את כל אינדקסי המטרה כולל רווחים ואימוג׳י', () => {
@@ -42,20 +39,48 @@ describe('התאמת אותיות לשטח המשחק', () => {
 		for (const word of ['תה', 'אנציקלופדיה', 'אני רוצה לשתות מים']) {
 			const layout = fitWordLayout(word, 292, 104);
 			expect(layout.size).toBeGreaterThan(0);
-			expect(layout.rows.length * layout.size + (layout.rows.length - 1) * 8).toBeLessThanOrEqual(
-				104.001
-			);
+			expect(
+				layout.rows.length * layout.size + (layout.rows.length - 1) * layout.gap
+			).toBeLessThanOrEqual(104.001);
 			for (const row of layout.rows)
 				expect(
-					(row.end - row.start) * layout.size + (row.end - row.start - 1) * 8
+					(row.end - row.start) * layout.size + (row.end - row.start - 1) * layout.gap
 				).toBeLessThanOrEqual(292.001);
 		}
 	});
-	it('מאזן שורות בגודל זהה במקום להשאיר אות יחידה', () => {
-		expect(fitWordLayout('עוגה', 362, 194).rows).toEqual([
-			{ start: 0, end: 2 },
-			{ start: 2, end: 4 }
-		]);
+	it('מקטין מרווחים לפני שמילה ארוכה מאבדת את שטח האותיות', () => {
+		const word = 'אלקטרואנצפלוגרפיה';
+		const count = Array.from(word).length;
+		const layout = fitWordLayout(word, 100, 100);
+		expect(layout.rows).toEqual([{ start: 0, end: count }]);
+		expect(layout.size).toBeGreaterThan(0);
+		expect(layout.gap).toBeLessThan(8);
+		expect(layout.gap).toBeCloseTo(layout.size * 0.12);
+		expect(count * layout.size + (count - 1) * layout.gap).toBeCloseTo(100);
+	});
+	it('אינו מפצל מילה קצרה כדי להגדיל את הקוביות', () => {
+		for (const word of ['חטיף', 'עוגה', 'שוקולד'])
+			for (const [width, height] of [
+				[692, 470],
+				[362, 194],
+				[292, 104]
+			])
+				expect(fitWordLayout(word, width, height).rows).toEqual([
+					{ start: 0, end: Array.from(word).length }
+				]);
+	});
+	it('שובר צירופים רק ברווח ושומר רצף תווים ללא אובדן', () => {
+		for (const word of ['תחנת רכבת', 'אני רוצה לשתות מים', 'אני 🧩 רוצה מים', ' אב  גד '])
+			for (const [width, height] of [
+				[700, 450],
+				[292, 104],
+				[100, 200]
+			]) {
+				const characters = Array.from(word);
+				const { rows } = fitWordLayout(word, width, height);
+				expect(rows.flatMap(({ start, end }) => characters.slice(start, end))).toEqual(characters);
+				for (const row of rows.slice(0, -1)) expect(characters[row.end - 1]).toBe(' ');
+			}
 	});
 	it('ממתין למדידת שטח ולתוכן', () => {
 		for (const [word, width, height] of [
@@ -63,6 +88,6 @@ describe('התאמת אותיות לשטח המשחק', () => {
 			['תה', 0, 100],
 			['תה', 100, 0]
 		] as const)
-			expect(fitWordLayout(word, width, height)).toEqual({ size: 0, rows: [] });
+			expect(fitWordLayout(word, width, height)).toEqual({ size: 0, gap: 0, rows: [] });
 	});
 });
