@@ -1,8 +1,9 @@
 <script lang="ts">
+	import BookOpenIcon from 'learn-booster-kit/ui/primitives/icons/BookOpenIcon.svelte';
 	import { AVAILABLE_GAMES } from '$lib/defaults';
 	import { language } from '$lib/services/language';
-
-	const gamesCount = AVAILABLE_GAMES.length;
+	import GameCard from './_components/GameCard.svelte';
+	import ExternalLinkIcon from './_components/ExternalLinkIcon.svelte';
 </script>
 
 <svelte:head>
@@ -10,235 +11,193 @@
 	<meta name="description" content={language.heroDescription} />
 </svelte:head>
 
-<main class="min-h-screen overflow-hidden bg-[#f7f2e8] text-slate-950">
-	<section class="relative mx-auto flex min-h-screen w-full max-w-7xl flex-col px-5 py-6 sm:px-8 lg:px-10">
-		<div class="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(circle_at_70%_0%,rgba(245,158,11,0.28),transparent_38%),radial-gradient(circle_at_18%_8%,rgba(14,165,233,0.20),transparent_34%)]"></div>
-
-		<header class="relative grid gap-5 rounded-[2rem] border border-white/70 bg-white/65 p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur sm:p-7 lg:grid-cols-[1fr_auto] lg:items-end">
-			<div class="space-y-4">
-				<p class="w-fit rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-bold text-amber-900">
-					{language.heroEyebrow}
-				</p>
-				<div class="max-w-3xl space-y-3">
-					<h1 class="text-4xl font-black tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
-						{language.heroTitle}
-					</h1>
-					<p class="text-lg leading-8 text-slate-700 sm:text-xl">
-						{language.heroDescription}
-					</p>
-				</div>
-			</div>
-
-			<div class="flex h-32 w-full items-center justify-center rounded-[1.5rem] bg-slate-950 text-white shadow-inner sm:w-48">
-				<div class="text-center">
-					<div class="text-5xl font-black leading-none">{gamesCount}</div>
-					<div class="mt-2 text-sm font-bold text-amber-100">{language.gamesCountLabel}</div>
-				</div>
-			</div>
+<div class="activities-shell">
+	<main class="activities">
+		<header class="page-header">
+			<div class="brand"><BookOpenIcon size={25} /><span>{language.pageTitle}</span></div>
+			<p class="activity-count"><bdi>{AVAILABLE_GAMES.length}</bdi> {language.gamesCountLabel}</p>
 		</header>
-
-		<div class="relative mt-6 grid flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-			{#each AVAILABLE_GAMES as game (game.id)}
-				{@const gameText = language.games[game.id]}
-				{@const opensNewTab = !game.href.startsWith('/games/')}
-				<article class={`game-card game-card--${game.accent}`}>
-					<div class="flex items-start justify-between gap-4">
-						<div class="game-icon" aria-hidden="true">{game.icon}</div>
-						<span class="status-pill">{language.statuses[game.status]}</span>
-					</div>
-
-					<div class="mt-7 space-y-3">
-						<div class="space-y-2">
-							<p class="text-sm font-black tracking-wide text-slate-500">
-								{language.categories[game.category]}
-							</p>
-							<h2 class="text-3xl font-black tracking-tight text-slate-950">{gameText.title}</h2>
-						</div>
-						<p class="min-h-20 text-lg leading-8 text-slate-700">{gameText.description}</p>
-					</div>
-
-					<div class="mt-7 space-y-4">
-						<div class="rounded-2xl bg-white/70 p-4 text-sm text-slate-600">
-							<div class="font-bold text-slate-500">{language.appPathLabel}</div>
-							<code class="mt-1 block text-left text-slate-900" dir="ltr">{game.appPath}</code>
-						</div>
-
-						<div class={game.devHref ? 'grid grid-cols-2 gap-2' : ''}>
+		<section aria-labelledby="activities-title">
+			<div class="section-heading">
+				<h1 id="activities-title">{language.heroTitle}</h1>
+				<p>{language.heroDescription}</p>
+			</div>
+			<div class="games-grid">
+				{#each AVAILABLE_GAMES as game (game.id)}
+					<GameCard {game} />
+				{/each}
+			</div>
+		</section>
+		<details class="staff-tools">
+			<summary>{language.staffToolsLabel}</summary>
+			<p class="staff-description">{language.staffToolsDescription}</p>
+			<div class="staff-games">
+				{#each AVAILABLE_GAMES as game (game.id)}
+					<div class="staff-game">
+						<span class="staff-title"><bdi>{language.games[game.id].title}</bdi></span>
+						<code dir="ltr">{game.appPath}</code>
+						{#if game.devHref}
 							<a
-								class="open-link"
-								href={game.href}
-								target={opensNewTab ? '_blank' : undefined}
-								rel={opensNewTab ? 'noreferrer' : undefined}
-								aria-label={`${language.openGameLabel}: ${gameText.title}`}
+								href={game.devHref}
+								target="_blank"
+								rel="noreferrer"
+								aria-label={`${language.openDevLabel}: ${language.games[game.id].title}, ${language.newTabLabel}`}
 							>
-								<span>{language.openGameLabel}</span>
-								<span aria-hidden="true">↗</span>
-								{#if opensNewTab}
-									<span class="sr-only">{language.newTabLabel}</span>
-								{/if}
+								{language.openDevLabel}<ExternalLinkIcon />
 							</a>
-
-							{#if game.devHref}
-								<a
-									class="open-link open-link--dev"
-									href={game.devHref}
-									target="_blank"
-									rel="noreferrer"
-									aria-label={`${language.openDevLabel}: ${gameText.title}`}
-								>
-									<span>{language.openDevLabel}</span>
-									<span aria-hidden="true">↗</span>
-									<span class="sr-only">{language.newTabLabel}</span>
-								</a>
-							{/if}
-						</div>
+						{/if}
 					</div>
-				</article>
-			{/each}
-		</div>
-
-		<footer class="relative py-6 text-center text-sm font-semibold text-slate-500">
-			{language.footerNote}
-		</footer>
-	</section>
-</main>
+				{/each}
+			</div>
+		</details>
+		<footer>{language.footerNote}</footer>
+	</main>
+</div>
 
 <style>
-	.game-card {
-		--card-accent: #0f172a;
-		position: relative;
+	.activities-shell {
+		min-height: 100vh;
+		background: #f7f7f2;
+		font-family: 'Heebo', Arial, sans-serif;
+	}
+	.activities {
+		max-width: 1360px;
+		margin-inline: auto;
+		padding: 24px 32px 28px;
+		color: #233d36;
+	}
+	.page-header {
 		display: flex;
-		min-height: 27rem;
-		flex-direction: column;
 		justify-content: space-between;
-		overflow: hidden;
-		border: 1px solid rgba(255, 255, 255, 0.86);
-		border-radius: 2rem;
-		background:
-			linear-gradient(145deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.74)),
-			radial-gradient(circle at 12% 14%, color-mix(in srgb, var(--card-accent) 22%, transparent), transparent 32%);
-		padding: 1.5rem;
-		box-shadow: 0 24px 70px rgba(15, 23, 42, 0.09);
-		transition:
-			transform 180ms ease,
-			box-shadow 180ms ease,
-			border-color 180ms ease;
+		align-items: center;
+		gap: 16px;
+		padding-block-end: 20px;
+		border-block-end: 1px solid #dcded6;
 	}
-
-	.game-card::before {
-		content: '';
-		position: absolute;
-		inset: auto -18% -34% 22%;
-		height: 12rem;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--card-accent) 16%, transparent);
-		filter: blur(12px);
-	}
-
-	.game-card:hover {
-		transform: translateY(-0.25rem);
-		border-color: color-mix(in srgb, var(--card-accent) 32%, white);
-		box-shadow: 0 30px 90px rgba(15, 23, 42, 0.14);
-	}
-
-	.game-card--rose {
-		--card-accent: #e11d48;
-	}
-
-	.game-card--sky {
-		--card-accent: #0284c7;
-	}
-
-	.game-card--emerald {
-		--card-accent: #059669;
-	}
-
-	.game-card--amber {
-		--card-accent: #d97706;
-	}
-
-	.game-card--violet {
-		--card-accent: #7c3aed;
-	}
-
-	.game-card--teal {
-		--card-accent: #0d9488;
-	}
-
-	.game-card--indigo {
-		--card-accent: #4f46e5;
-	}
-
-	.game-icon {
-		display: grid;
-		min-width: 4.5rem;
-		height: 4.5rem;
-		place-items: center;
-		border-radius: 1.4rem;
-		background: var(--card-accent);
-		color: white;
-		font-size: 1.35rem;
-		font-weight: 950;
-		letter-spacing: -0.04em;
-		box-shadow: 0 16px 36px color-mix(in srgb, var(--card-accent) 28%, transparent);
-	}
-
-	.status-pill {
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--card-accent) 10%, white);
-		padding: 0.55rem 0.85rem;
-		color: color-mix(in srgb, var(--card-accent) 72%, #0f172a);
-		font-size: 0.875rem;
-		font-weight: 900;
-	}
-
-	.open-link {
-		position: relative;
+	.brand {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		border-radius: 1.25rem;
-		background: #0f172a;
-		padding: 1rem 1.1rem;
-		color: white;
-		font-size: 1.05rem;
-		font-weight: 950;
-		text-decoration: none;
-		transition:
-			background 160ms ease,
-			transform 160ms ease;
+		gap: 10px;
+		font-size: 19px;
+		font-weight: 500;
 	}
-
-	.open-link:hover,
-	.open-link:focus-visible {
-		background: var(--card-accent);
-		transform: translateY(-0.125rem);
-		outline: none;
+	.activity-count {
+		margin: 0;
+		color: #65756a;
+		font-size: 15px;
+		white-space: nowrap;
 	}
-
-	.open-link:focus-visible {
-		box-shadow: 0 0 0 4px color-mix(in srgb, var(--card-accent) 26%, transparent);
+	.section-heading {
+		padding-block: 24px 22px;
 	}
-
-	.open-link--dev {
-		background: transparent;
-		border: 2px solid color-mix(in srgb, var(--card-accent) 38%, transparent);
-		color: color-mix(in srgb, var(--card-accent) 80%, #0f172a);
-		font-weight: 800;
+	h1 {
+		margin: 0;
+		font-size: 36px;
+		line-height: 1.3;
+		font-weight: 500;
 	}
-
-	.open-link--dev:hover,
-	.open-link--dev:focus-visible {
-		background: color-mix(in srgb, var(--card-accent) 12%, transparent);
-		border-color: var(--card-accent);
+	.section-heading p {
+		margin: 8px 0 0;
+		color: #65756a;
+		font-size: 18px;
+		line-height: 1.6;
 	}
-
-	@media (max-width: 640px) {
-		.game-card {
-			min-height: auto;
-			border-radius: 1.5rem;
-			padding: 1.15rem;
+	.games-grid {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 20px;
+	}
+	.staff-tools {
+		margin-block-start: 30px;
+		border-block-start: 1px solid #dcded6;
+		padding-block-start: 8px;
+	}
+	summary {
+		width: fit-content;
+		min-height: 48px;
+		align-content: center;
+		cursor: pointer;
+		color: #52665a;
+		font-size: 15px;
+		border-radius: 6px;
+	}
+	.staff-description {
+		margin: 0 0 16px;
+		color: #65756a;
+		font-size: 15px;
+	}
+	.staff-games {
+		display: grid;
+		gap: 0;
+	}
+	.staff-game {
+		display: grid;
+		grid-template-columns: 1fr 2fr 1fr;
+		align-items: center;
+		gap: 16px;
+		min-height: 56px;
+		padding-block: 8px;
+		border-block-end: 1px solid #e3e5de;
+	}
+	.staff-title {
+		font-weight: 500;
+	}
+	code {
+		font-size: 13px;
+		overflow-wrap: anywhere;
+		color: #65756a;
+	}
+	.staff-game a {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		color: #235d4f;
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+	footer {
+		padding-block-start: 24px;
+		color: #65756a;
+		font-size: 14px;
+	}
+	summary:focus-visible,
+	.staff-game a:focus-visible {
+		outline: 3px solid #b9742f;
+		outline-offset: 4px;
+	}
+	@media (max-width: 959px) {
+		.games-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 599px) {
+		.activities {
+			padding: 20px 20px 24px;
+		}
+		.brand {
+			font-size: 17px;
+		}
+		.activity-count {
+			font-size: 14px;
+		}
+		.section-heading {
+			padding-block: 24px 20px;
+		}
+		h1 {
+			font-size: 32px;
+		}
+		.section-heading p {
+			font-size: 16px;
+		}
+		.games-grid {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 20px;
+		}
+		.staff-game {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 4px;
+			padding-block: 14px;
 		}
 	}
 </style>
