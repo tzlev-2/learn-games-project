@@ -127,7 +127,13 @@ export function speakTextResult(text: string, options: SpeakOptions = {}): Promi
       utterance = env.createUtterance!(text);
       utterance.lang = lang; utterance.rate = rate;
       utterance.onend = () => finish(ok({ engine: 'web-speech', reason: 'ended' }));
-      utterance.onerror = cause => finish(err({ kind: 'playback', summary: 'TTS playback failed', cause }));
+      utterance.onerror = cause => {
+        // דפדפנים מדווחים קטיעה בידי הקראה אחרת כשגיאה; זו אינה תקלת השמעה.
+        const code = (cause as { error?: string } | undefined)?.error;
+        finish(err(code === 'interrupted' || code === 'canceled'
+          ? { kind: 'cancelled', summary: 'TTS interrupted', cause }
+          : { kind: 'playback', summary: 'TTS playback failed', cause }));
+      };
       synth.speak(utterance as never);
     } catch (cause) { finish(err({ kind: 'playback', summary: 'TTS dispatch failed', cause })); }
   });

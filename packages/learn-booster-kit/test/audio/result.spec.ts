@@ -39,6 +39,10 @@ describe('observable audio results and legacy adapters', () => {
     const third = speakTextResult('third', { env });
     utterances[2].onerror?.('failure');
     expect((await third)._unsafeUnwrapErr().kind).toBe('playback');
+    // קטיעה שהדפדפן מדווח עליה כ־onerror היא ביטול, לא תקלת השמעה.
+    const interrupted = speakTextResult('fourth', { env });
+    utterances[3].onerror?.({ error: 'interrupted' } as never);
+    expect((await interrupted)._unsafeUnwrapErr().kind).toBe('cancelled');
     expect((await speakTextResult('none', { env: {} }))._unsafeUnwrapErr().kind).toBe('unavailable');
     await expect(speakText('none', { env: {} })).resolves.toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
