@@ -190,13 +190,11 @@ describe('config decoding and persistence', () => {
     expect(manager.getAllConfig()).toEqual(before);
     expect(JSON.parse(localStorage.getItem(CONFIG_KEY)!).turnsPerReward).toBe(5);
   });
-  it('rejects a stale candidate after another profile write, without changing config', async () => {
+  it('commits before a later profile write: saving has no media-loading window to go stale in', async () => {
     await manager.updateConfigResult(cfg());
-    const before = manager.getAllConfig();
     const pending = manager.updateConfigResult({ turnsPerReward: 8 });
     profiles.createProfile({ name: 'Second profile', boosterConfig: cfg() });
-    expect((await pending)._unsafeUnwrapErr().kind).toBe('conflict');
-    expect(manager.getAllConfig()).toEqual(before);
+    expect((await pending)._unsafeUnwrap().turnsPerReward).toBe(8);
   });
   it('migrates v1 imports and preserves malformed profiles raw during recovery', async () => {
     const profile = profiles.getActiveProfile()!;
@@ -223,5 +221,23 @@ describe('config decoding and persistence', () => {
     expect(localStorage.getItem(CONFIG_KEY)).toBe(raw);
     localStorage.removeItem(CONFIG_KEY);
     manager.loadConfigResult();
+  });
+});
+
+describe('שמירה אינה תלויה בטעינת סרטונים', () => {
+  it('שומר הגדרה כש־Drive נכשל, ואינו פונה ל־Drive בשינוי שאינו של מקור', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 403 }));
+    const base = await manager.updateConfigResult({ rewardType: 'video', video: { source: 'google-drive' } });
+    expect(base.isOk()).toBe(true);
+    fetchSpy.mockClear();
+    const saved = await manager.updateConfigResult({ turnsPerReward: 4 });
+    expect(saved._unsafeUnwrap().turnsPerReward).toBe(4);
+    expect(manager.getAllConfig().turnsPerReward).toBe(4);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+  it('שינוי תיקייה נשמר ומנקה את רשימת המקור הקודם', async () => {
+    await manager.updateConfigResult({ rewardType: 'video', video: { videos: [{ url: 'old', mimeType: 'video/mp4' }] } });
+    const saved = await manager.updateConfigResult({ video: { googleDriveFolderUrl: 'https://drive.google.com/drive/folders/abc' } });
+    expect(saved._unsafeUnwrap().video).toMatchObject({ googleDriveFolderUrl: 'https://drive.google.com/drive/folders/abc', videos: [] });
   });
 });

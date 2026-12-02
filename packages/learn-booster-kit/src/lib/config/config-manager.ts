@@ -60,8 +60,8 @@ let configWarnings: string[] = [];
 export function getConfigWarnings(): readonly string[] { return [...configWarnings]; }
 export function getConfigRecoveryError(): ConfigError | null { return configRecoveryError; }
 
-/** אימות וטעינת מדיה במועמד מבודד, ללא כתיבה או שינוי ה-global. */
-export async function preparePreviewConfigResult(updates: ConfigOverrides): Promise<Result<BoosterConfig, ConfigError>> {
+/** מיזוג ואימות מועמד מבודד, בלי טעינת מדיה, כתיבה או שינוי ה-global. */
+function prepareConfigCandidateResult(updates: ConfigOverrides): Result<BoosterConfig, ConfigError> {
   let merged: unknown;
   try { merged = mergeConfigCandidate(appConfig, updates); }
   catch (cause) { return err({ kind: 'validation', summary: 'Invalid config patch', cause }); }
@@ -70,10 +70,23 @@ export async function preparePreviewConfigResult(updates: ConfigOverrides): Prom
   }
   const candidate = decodeBoosterConfig(merged, false);
   if (candidate.isErr()) return err(candidate.error);
-  const value = candidate.value.value;
+  return ok(candidate.value.value);
+}
+
+/** האם השינוי מחליף את מקור הסרטונים — ואז הרשימה השמורה כבר אינה שייכת אליו. */
+function changesVideoSource(updates: ConfigOverrides): boolean {
+  return updates.video?.source !== undefined || updates.video?.googleDriveFolderUrl !== undefined ||
+    updates.rewardType === 'video';
+}
+
+/** אימות וטעינת מדיה במועמד מבודד, ללא כתיבה או שינוי ה-global. משמש לתצוגה מקדימה. */
+export async function preparePreviewConfigResult(updates: ConfigOverrides): Promise<Result<BoosterConfig, ConfigError>> {
+  const candidate = prepareConfigCandidateResult(updates);
+  if (candidate.isErr()) return candidate;
+  const value = candidate.value;
   // רשימה מפורשת שייכת למקור שנבחר; החלפת מקור בלי רשימה טוענת אותו מחדש.
   const needsLoad = value.rewardType === 'video' && updates.video?.videos === undefined &&
-    (value.video.videos.length === 0 || updates.video?.source !== undefined || updates.video?.googleDriveFolderUrl !== undefined);
+    (value.video.videos.length === 0 || changesVideoSource(updates));
   if (needsLoad) {
     const loaded = await loadVideoUrlsResult(value);
     if (loaded.isErr()) return err({ kind: 'media-load', summary: 'Video source failed', cause: loaded.error });
@@ -93,10 +106,13 @@ export async function updateConfigResult(updates: ConfigOverrides): Promise<Resu
   const beforeProfiles = readStored(PROFILES_KEY);
   if (beforeConfig.isErr()) return err(beforeConfig.error);
   if (beforeProfiles.isErr()) return err(beforeProfiles.error);
-  const prepared = await preparePreviewConfigResult(updates);
+  // שמירת הגדרה אינה תלויה בטעינת סרטונים: הרשימה נטענת כשהמחזק מופעל,
+  // ובדיקת המקור נעשית בנפרד דרך loadVideoUrlsResult.
+  const prepared = prepareConfigCandidateResult(updates);
   if (prepared.isErr()) return err(prepared.error);
+  if (updates.video?.videos === undefined && changesVideoSource(updates)) prepared.value.video.videos = [];
   if (revision !== configRevision || profileRevision !== getProfilesRevision())
-    return err({ kind: 'conflict', summary: 'Config or active profile changed while loading media' });
+    return err({ kind: 'conflict', summary: 'Config or active profile changed while saving' });
   return commitConfigCandidateResult(prepared.value, beforeConfig.value, beforeProfiles.value);
 }
 
