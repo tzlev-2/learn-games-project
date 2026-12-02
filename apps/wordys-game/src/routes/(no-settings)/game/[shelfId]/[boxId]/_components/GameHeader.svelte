@@ -70,10 +70,10 @@
 		min-inline-size: 0;
 	}
 	.header-progress {
-		inline-size: min(100%, 42rem);
+		inline-size: min(100%, 72rem);
 		min-inline-size: 0;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) minmax(0, 4fr) minmax(0, 1fr);
 		align-items: center;
 		gap: clamp(0.5rem, 2vw, 1.5rem);
 	}
@@ -82,6 +82,17 @@
 		grid-row: 1;
 		min-inline-size: 0;
 	}
+	/* מידות לתלמיד חלות רק בכותרת המשחק, בלי להגדיל את צרכני הקיט האחרים. */
+	.reward-progress :global(.compact-info) {
+		font-size: clamp(24px, 2.4vw, 32px);
+		font-weight: 700;
+		line-height: 1.2;
+		margin-block-end: 8px;
+	}
+	.reward-progress :global(.compact-track) {
+		block-size: clamp(28px, 3vw, 40px);
+		border: 2px solid #94a3b8;
+	}
 	.round-progress {
 		grid-column: 1;
 		grid-row: 1;
@@ -89,7 +100,7 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 0.125rem;
-		font-size: 0.75rem;
+		font-size: clamp(14px, 1.3vw, 18px);
 		line-height: 1.4;
 		text-align: center;
 	}
