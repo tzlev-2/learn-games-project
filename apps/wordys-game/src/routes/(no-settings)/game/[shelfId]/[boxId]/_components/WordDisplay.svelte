@@ -17,8 +17,8 @@
 	<div class="word-board" bind:clientWidth={width} bind:clientHeight={height}>
 		<div
 			class="word-rows"
-			class:whole-word={settings.wordDisplayMode === 'word'}
 			style:--cube-size={`${layout.size}px`}
+			style:--cube-gap={`${layout.gap}px`}
 		>
 			{#each layout.rows as row (row.start)}
 				{#if settings.wordDisplayMode === 'word'}
@@ -47,7 +47,7 @@
 											aria-label={language.game.space}
 										></span>
 									{:else}<span class="cube-letter">{char}</span>{/if}
-								{:else}<span aria-hidden="true">&nbsp;</span>{/if}
+								{:else}<span class="cube-letter" aria-hidden="true">&nbsp;</span>{/if}
 							</span>
 						{/each}
 					</div>{/if}
@@ -73,13 +73,13 @@
 	.word-rows {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: var(--cube-gap);
 		align-items: center;
 	}
 	.word-row {
 		display: flex;
 		justify-content: center;
-		gap: 8px;
+		gap: var(--cube-gap);
 		align-items: center;
 	}
 	.cube {
@@ -118,9 +118,6 @@
 	.future {
 		opacity: 0.3;
 		filter: blur(2px);
-	}
-	.whole-word {
-		gap: 8px;
 	}
 	.word-line {
 		block-size: var(--cube-size);
