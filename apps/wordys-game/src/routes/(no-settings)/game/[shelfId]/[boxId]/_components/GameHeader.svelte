@@ -34,25 +34,25 @@
 		</IconButton>
 	{/snippet}
 	{#snippet centerInfo()}
-		<div class="header-progress">
-			{#if total > 0 && !endless}
-				<ProgressWidget
-					value={completed}
-					max={total}
-					label={language.game.roundProgress}
-					variant="compact"
-				/>
-			{:else if endless}
-				<p>{language.game.roundProgress}: <bdi>{completed}</bdi></p>
-			{:else}<span class="game-title">{language.gameTitle}</span>{/if}
+		<div class="header-progress" class:without-reward={!rewardEnabled}>
 			{#if rewardEnabled}
-				<ProgressWidget
-					value={rewardWins}
-					max={turnsPerReward}
-					label={language.game.progress}
-					variant="compact"
-				/>
+				<div class="reward-progress">
+					<ProgressWidget
+						value={rewardWins}
+						max={turnsPerReward}
+						label={language.game.progress}
+						variant="compact"
+					/>
+				</div>
 			{/if}
+			{#if total > 0 || endless}
+				<div class="round-progress" role="group" aria-label={language.game.roundProgress}>
+					<span>{language.game.roundProgress}</span>
+					<bdi dir="ltr"
+						>{completed}{#if !endless}/{total}{/if}</bdi
+					>
+				</div>
+			{:else if !rewardEnabled}<span class="game-title">{language.gameTitle}</span>{/if}
 		</div>
 	{/snippet}
 	{#snippet rightActions()}<SettingsButton />{/snippet}
@@ -72,26 +72,52 @@
 	.header-progress {
 		inline-size: min(100%, 42rem);
 		min-inline-size: 0;
-		display: flex;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
 		align-items: center;
-		gap: clamp(1rem, 4vw, 3rem);
+		gap: clamp(0.5rem, 2vw, 1.5rem);
 	}
-	.header-progress > :global(*) {
-		flex: 1;
+	.reward-progress {
+		grid-column: 2;
+		grid-row: 1;
+		min-inline-size: 0;
+	}
+	.round-progress {
+		grid-column: 1;
+		grid-row: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.125rem;
+		font-size: 0.75rem;
+		line-height: 1.4;
+		text-align: center;
+	}
+	.round-progress bdi {
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+	.without-reward {
+		display: flex;
+		justify-content: center;
 	}
 	.game-title {
 		text-align: center;
 		font-weight: 800;
 	}
-	p {
-		font-size: 0.875rem;
-		text-align: center;
-	}
 	@media (max-width: 600px) {
 		.header-progress {
-			flex-direction: column;
-			align-items: stretch;
+			grid-template-columns: minmax(0, 1fr);
 			gap: 0.25rem;
+		}
+		.reward-progress {
+			grid-column: 1;
+		}
+		.round-progress {
+			grid-row: 2;
+			flex-direction: row;
+			justify-content: center;
+			gap: 0.375rem;
 		}
 	}
 </style>
