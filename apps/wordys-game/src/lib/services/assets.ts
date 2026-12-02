@@ -17,6 +17,47 @@ export function getAssetUrl(path: string): string {
 	if (/^(https?|blob|data):/.test(path)) return path;
 	return `${baseUrl}/${path.replace(/^\//, '')}`;
 }
+// גרסת ההקלטות: קבצים מוחלפים באותו שם, והגרסה בכתובת מאלצת דפדפן ששמר עותק ישן לטעון מחדש.
+const AUDIO_VERSION = 'danit-1';
+function versionedAudio(path: string): string {
+	return `${getAssetUrl(path)}?v=${AUDIO_VERSION}`;
+}
+// שם קובץ ההקלטה לכל אות (audio/letters/<slug>.wav), בקול של הקלטות המילים.
+const LETTER_AUDIO: Record<string, string> = {
+	א: 'alef',
+	ב: 'bet',
+	ג: 'gimel',
+	ד: 'dalet',
+	ה: 'he',
+	ו: 'vav',
+	ז: 'zayin',
+	ח: 'het',
+	ט: 'tet',
+	י: 'yod',
+	כ: 'kaf',
+	ך: 'kaf_sofit',
+	ל: 'lamed',
+	מ: 'mem',
+	ם: 'mem_sofit',
+	נ: 'nun',
+	ן: 'nun_sofit',
+	ס: 'samekh',
+	ע: 'ayin',
+	פ: 'pe',
+	ף: 'pe_sofit',
+	צ: 'tsadi',
+	ץ: 'tsadi_sofit',
+	ק: 'qof',
+	ר: 'resh',
+	ש: 'shin',
+	ת: 'tav'
+};
+/** הקלטת שם האות, או null לתו שאין לו הקלטה (רווח, סימן). */
+export function getLetterAudioUrl(char: string): string | null {
+	const slug = LETTER_AUDIO[char];
+	return slug ? versionedAudio(`audio/letters/${slug}.wav`) : null;
+}
+export const praiseAudioUrl = versionedAudio('audio/ui/well_done.wav');
 /** סמל ממשק בלבד; אינו תמונת כרטיס ואינו מקנה כשירות לתרגול. */
 export const missingImageUrl = getAssetUrl('ui/missing-image.png');
 /** מועמד CDN בלבד. אין fallback לאיור של אובייקט אחר. */
@@ -54,7 +95,7 @@ export function getCardAudioUrl(cardId: string, word?: string): string | null {
 	const file = [`${cardId}.wav`, `${cardId}.mp3`].find((name) =>
 		assetsManifest.value.assets.audio.files.includes(name)
 	);
-	return file ? getAssetUrl(`audio/${file}`) : null;
+	return file ? versionedAudio(`audio/${file}`) : null;
 }
 // אלמנטים שמחזיקים את הקבצים בזיכרון המדיה של הדפדפן; ההשמעה עצמה יוצרת אלמנט חדש
 // ומקבלת את הקובץ מהזיכרון, בלי לחכות לרשת. מוגבל כדי לא לצבור בלי סוף.
@@ -65,9 +106,12 @@ export const UI_SOUND_PATHS = ['ui_sounds/success.mp3', 'ui_sounds/error.wav'] a
 /** טעינה מראש של צלילי המשוב והקלטות המילים של הסבב; לא חוסמת ולא מדווחת כשל. */
 export function preloadSessionAudio(cards: readonly Pick<Card, 'id' | 'word'>[]): string[] {
 	if (typeof Audio === 'undefined') return [];
+	const letters = new Set(cards.flatMap((card) => Array.from(card.word)));
 	const urls = [
 		...UI_SOUND_PATHS.map((path) => getAssetUrl(path)),
-		...cards.map((card) => getCardAudioUrl(card.id, card.word))
+		praiseAudioUrl,
+		...cards.map((card) => getCardAudioUrl(card.id, card.word)),
+		...[...letters].map((char) => getLetterAudioUrl(char))
 	].filter((url): url is string => !!url && !preloadedAudio.has(url));
 	for (const url of urls) {
 		const audio = new Audio();
