@@ -1,5 +1,70 @@
 # יומן פיתוח — apps/main
 
+## 2026-12-02 — משחקי אינטגרציה באותו טאב
+
+ב־`src/routes/+page.svelte`, בקישורים שה־href שלהם מתחיל ב־`/games/`, מושמטים כעת המאפיינים `target` ו־`rel` וגם הודעת הקורא "נפתח בלשונית חדשה". שאר הכתובות נשארו עם `_blank`, `noreferrer` וההודעה הקיימת. `language.ts` לא שונה כי המחרוזת עדיין נדרשת לקישורים חיצוניים. נוספה זהות `game.id` ללולאה כדי לסגור ממצא MCP קיים; בלוק CSS זהה בבתים, ללא שינוי בעיצוב, בטקסט הגלוי או בכתובות. בסיס `2ee675e37080d02c0816990759ceb8f9ac28d797`.
+
+check עבר ללא שגיאות (9 אזהרות קיט קיימות), 11 בדיקות proxy עברו והבנייה עברה. Svelte MCP נקי מבעיות ומהצעות. קובץ main.env המורשה הועתק במצב 0600 ואומת כ־gitignored; המפתח לא הודפס. נפרס רק פרויקט learn-games בענף preview בשם integration: `2afa1437`, ללא פריסת ייצור. חתימת קוד העמוד בפריסה ובמדידה: `df8486a46c6a3f8e3f13c7b8e5a8df795ff4b151157d470c77fcd6c133331c7e`.
+
+### Fully — ריצת קבלה בנגיעות Android
+
+`native-qa-r2.json` הוא מקור הקבלה: לחיצות `adb input tap` על מרכזי הקישורים בפורטל ובקרי המשחק, bridge אמיתי, ללא overrides של מסך. רק `10.90.90.9` נבדק. כל ששת המשחקים נפתחו באותו טאב אינדקס 0, והמספר נשאר 1. בסיום נשאר פורטל האינטגרציה בלבד. נצפו בפועל כל 13 תמונות R2.
+
+| משחק | אותו טאב | מספר טאבים | כפתור הבית מחזיר לפורטל | צילום |
+|---|---|---|---|---|
+| תרגול סיסמה | כן | 1 | לא — חוזר לפתיחת המשחק | [צילום](https://drive.google.com/file/d/1wlwIEn_e4K4pNmo0kIZ0LcZxDrMqmBAG/view?usp=drivesdk) |
+| איפה האות | כן | 1 | לא — אין כפתור במסך שנבדק | [צילום](https://drive.google.com/file/d/1K18kf0zvKTpx1EPk8syLFIcT-mKXrK1N/view?usp=drivesdk) |
+| לוטו | כן | 1 | לא — אין כפתור במסך שנבדק | [צילום](https://drive.google.com/file/d/1C9fKESk7ekYSw6O0bRX-XqYeNo11SOUM/view?usp=drivesdk) |
+| מיון כרטיסים | כן | 1 | לא — חוזר לפתיחת המשחק | [צילום](https://drive.google.com/file/d/1vedK8rTr07XOIx4kS8as2avDkl9M18GD/view?usp=drivesdk) |
+| רכבת החיבור | כן | 1 | לא — חוזר לפתיחת המשחק | [צילום](https://drive.google.com/file/d/1BETvoi4HRfNjnpPag2b2XWHIQ_89P8xw/view?usp=drivesdk) |
+| Wordys | כן | 1 | לא — אין כפתור במסך שנבדק | [צילום](https://drive.google.com/file/d/1hyVkM5iL9iDqecEoA8Opsl_bMpcIfyxW/view?usp=drivesdk) |
+
+**מניין API:** `getDeviceInfo` משמיט `currentPageUrlList` כאשר יש טאב אחד, ומחזיר `currentPageUrl`/`currentTabIndex`; `getTabList` מאמת מניין 1. זה נבדק לכל משחק ב־`tabs-rest-supplement.json`. בבדיקת הקישור החיצוני read-faster נוצר טאב נוסף; אז `currentPageUrlList` הופיע עם שתי כתובות. הטאב שנוצר נסגר, והמניין חזר ל־1. אין שדה רשימה ריק שמשמעותו אפס טאבים.
+
+**פער ניווט קיים, מחוץ לתיקון הפורטל:** ב־passcode/sort-cards/train-addition כפתור "חזרה לתפריט" מבצע goto ל־`${base}/` ולכן נשאר בפתיחת המשחק, באותו טאב. נלחץ בפועל; באחרונים נבדק אחרי כניסה ל־game. ב־find-letter נבדקו הפתיחה והלוח, בלוטו הלוח, וב־Wordys הפתיחה ובחירת המדפים — אין בהם כפתור בית. לא נטענת בדיקת בית במסכי Wordys שלא נפתחו. קוד המשחקים לא שונה. כדי לקבל חזרה אחידה לפורטל נדרשת החלטת המשך נפרדת על ניווט/כפתור יציאה במצב LG; אין שינוי עיצוב נוסף במשימה זו.
+
+**היסטוריה חזותית:** R1 השתמש בלחיצות CDP; ספירות הטאבים תואמות ל־R2, אך צילומי ADB נראו חיוורים. בדיקת WebView הראתה תוכן בצבעים תקינים; לאחר הלכידה גם צילום Android חזר לצבעים תקינים, בלי שינוי מקור או הגדרות. R2 בנגיעות Android ותמונותיו הם המקור החזותי הסופי. ההיסטוריה והאבחון נשמרו, ללא ייחוס סיבתי בלתי מוכח וללא טענת זהות פיקסלים כוללת.
+
+חתימת HTML של פורטל הייצור `learn-games.pages.dev` זהה לפני ואחרי הפריסה. אין מיזוג ל־dev/main, אין פריסה ל־Vercel ואין מגע ב־10.90.90.18 או בחומת אש. שער 3 נשאר סגור.
+
+### קטלוג צילומים — קבלה והיסטוריה
+
+הצילומים הועלו כקבצים בודדים לתיקיית portal-same-tab תחת תיקיית המשימה ב־AgentsBackup, ואומתו מול bytes ו־MD5. נתיבים לוגיים ו־SHA-256 להלן. אין שינוי שיתוף. רישומים וטקסט מלא ב־`/home/user/projects/orchestrator-tasks/learn-games-integration-20261125/portal-same-tab/`.
+
+| נתיב לוגי | Drive | SHA-256 |
+|---|---|---|
+| `portal-same-tab/diagnostic-after-foreground.png` | [צילום](https://drive.google.com/file/d/1WYpgLKrhpdvymFfD6kIWcZy5yXhy-PcY/view?usp=drivesdk) | `60675c9f306ad540cbee84a623bb2645b6a2fc2fd9ce064386c15e559a1f8f7d` |
+| `portal-same-tab/diagnostic-after-native-tap.png` | [צילום](https://drive.google.com/file/d/1E4JeTAu-pjX__2zsRH8ADDN_JvkQAPxQ/view?usp=drivesdk) | `827a5088cdfb85fbb9d8394f0e0a5b234c78d84d44df55d43d4c90f2838e10f0` |
+| `portal-same-tab/diagnostic-after-wake.png` | [צילום](https://drive.google.com/file/d/1tB4W1cc3oXYNfyFaDUb33V8ZmrjNG6qR/view?usp=drivesdk) | `60675c9f306ad540cbee84a623bb2645b6a2fc2fd9ce064386c15e559a1f8f7d` |
+| `portal-same-tab/final-portal.png` | [צילום](https://drive.google.com/file/d/10TnmnkBRCXWenpWZLAbBQFRXNcIOLyld/view?usp=drivesdk) | `827a5088cdfb85fbb9d8394f0e0a5b234c78d84d44df55d43d4c90f2838e10f0` |
+| `portal-same-tab/find-letter-home-controls.png` | [צילום](https://drive.google.com/file/d/1S02aJ9mGiU0roK01iCseVTry1bxdEx_U/view?usp=drivesdk) | `bdd1aacbec4965c63cdf8cc8b97a8ce2f03c81ca9d3a5435699b1ead93e72c7c` |
+| `portal-same-tab/find-letter-opened.png` | [צילום](https://drive.google.com/file/d/1fcwGiWc8s_R79stss_fAlgDr6Sc77iPi/view?usp=drivesdk) | `c87e4b682d31455dee3579bfdbd03b1a6e91bd0d90ac16805ef90324bad69da9` |
+| `portal-same-tab/lotto-home-controls.png` | [צילום](https://drive.google.com/file/d/12Sgs-v9Z9qx9pYUwhdJpt-JCtUBnxd1O/view?usp=drivesdk) | `d2023a10db60bd1020f00b9b8526f15f9fb7f9d1cccc0bd89c053524d91fc3c2` |
+| `portal-same-tab/lotto-opened.png` | [צילום](https://drive.google.com/file/d/1s2G6-XyTKHIOfmF90pQLIfQnozojJ0zo/view?usp=drivesdk) | `d2023a10db60bd1020f00b9b8526f15f9fb7f9d1cccc0bd89c053524d91fc3c2` |
+| `portal-same-tab/passcode-after-home.png` | [צילום](https://drive.google.com/file/d/1MxWAJfSNeKlSJVhp3cs-htOuSg8ui9tN/view?usp=drivesdk) | `ec1e2b765b318e5d075a3ceb4f52baf2311caf2a16b71589a279139e3bcf65d5` |
+| `portal-same-tab/passcode-opened.png` | [צילום](https://drive.google.com/file/d/1bp9be_OjtU-OcboVxhvfbfTgtVCGDGlp/view?usp=drivesdk) | `03e7e38e135835d914565fc44a4dcccd900fb3b98d9122714d972c4c0c809b29` |
+| `portal-same-tab/sort-cards-after-home.png` | [צילום](https://drive.google.com/file/d/14kE08IvWllp41IYgWqJPIggJVuynxCar/view?usp=drivesdk) | `f8bb019bdb900329c9ab8963c0661d8d63f49624fe9eb7e99d982e1378b4b584` |
+| `portal-same-tab/sort-cards-opened.png` | [צילום](https://drive.google.com/file/d/1V7JpaUL50gW-Jy7UHky-_onFU-di24My/view?usp=drivesdk) | `f8bb019bdb900329c9ab8963c0661d8d63f49624fe9eb7e99d982e1378b4b584` |
+| `portal-same-tab/train-addition-after-home.png` | [צילום](https://drive.google.com/file/d/1HejGJfcJSy7JsDTECJRpcEWHB-WieUmt/view?usp=drivesdk) | `c615ff4e7a7ffb817af764cd87ddec2ad6e9e7189aa4a3c164e851cb8d978dda` |
+| `portal-same-tab/train-addition-opened.png` | [צילום](https://drive.google.com/file/d/1xWh82n7EE6MxNPiSU1RBwvLm1rm2cl-F/view?usp=drivesdk) | `f00d4e2f700f6dbea0600bd33d94a16d07d25e4cbfc1b097329a2a8594240fcf` |
+| `portal-same-tab/wordys-home-controls.png` | [צילום](https://drive.google.com/file/d/1CZc_rw61hltA7GdBGO0pV6khnts-KQwf/view?usp=drivesdk) | `98ea8c0310d46e2c2002e97562e63639bb7bd1484c880de3f2aa7c5cb16469fe` |
+| `portal-same-tab/wordys-opened.png` | [צילום](https://drive.google.com/file/d/1KIcRcj7F4SdKl5em2i34OxowIS8U5rhc/view?usp=drivesdk) | `02bed829958418094a3a7887f35dd64efbe72e059034fadf6178c3858008151f` |
+| `portal-same-tab/diagnostic-native-same-frame.png` | [צילום](https://drive.google.com/file/d/158HAZoV4BXmi51Sx89Pm8SiQiLqDfivT/view?usp=drivesdk) | `fb23e89139269e4576499dff87ced1245740415c35eb4b71b6ea1010bdba5643` |
+| `portal-same-tab/diagnostic-webview-render.png` | [צילום](https://drive.google.com/file/d/1CUHx9SQwrus9ik18Gweihcl6KJ4DPJH1/view?usp=drivesdk) | `c8ba7a8f9ea6637f2d9bfeaa1bb69e2355d5d2ca6b397d5f6c173c5c14ebc720` |
+| `portal-same-tab/r2-final-portal.png` | [צילום](https://drive.google.com/file/d/1vLYRiPF8S72KgGc5Q1adEgTgSqFZDt6D/view?usp=drivesdk) | `fb23e89139269e4576499dff87ced1245740415c35eb4b71b6ea1010bdba5643` |
+| `portal-same-tab/r2-find-letter-home-controls.png` | [צילום](https://drive.google.com/file/d/10nXu8WBZVfRlaefq96GFbP8N7COyy_V4/view?usp=drivesdk) | `de43992931b0c62dd0243c8269e362dd3801b3a39151ccc360be8acef5ff2f0e` |
+| `portal-same-tab/r2-find-letter-opened.png` | [צילום](https://drive.google.com/file/d/1K18kf0zvKTpx1EPk8syLFIcT-mKXrK1N/view?usp=drivesdk) | `3731a8b445d2b223e8bca6e1b92149284264b244c71406683b7032c04ba20305` |
+| `portal-same-tab/r2-lotto-home-controls.png` | [צילום](https://drive.google.com/file/d/1Wcu6UGJUn6pTIrQHjMF5T16J-OwKOa80/view?usp=drivesdk) | `0327b5a6245e4bf3eaa900aa2091218e1bc360f951c4f97a067fb7962904d03c` |
+| `portal-same-tab/r2-lotto-opened.png` | [צילום](https://drive.google.com/file/d/1C9fKESk7ekYSw6O0bRX-XqYeNo11SOUM/view?usp=drivesdk) | `0327b5a6245e4bf3eaa900aa2091218e1bc360f951c4f97a067fb7962904d03c` |
+| `portal-same-tab/r2-passcode-after-home.png` | [צילום](https://drive.google.com/file/d/1SvX0-5Kml-yoWCik6OzoQYh9sLaqZOGn/view?usp=drivesdk) | `52fe19bf0e8945a1bba50d1b40f8c5ac410dc5dd155813e63b3c0b655cb7f9af` |
+| `portal-same-tab/r2-passcode-opened.png` | [צילום](https://drive.google.com/file/d/1wlwIEn_e4K4pNmo0kIZ0LcZxDrMqmBAG/view?usp=drivesdk) | `6ffb4894d486309aa45e46e0b912a95ac0765a8dd42aa5f9ca31bef8645d57d6` |
+| `portal-same-tab/r2-sort-cards-after-home.png` | [צילום](https://drive.google.com/file/d/1lHpv9BBaHEeIAK9IWNimH_BwDFgKItj2/view?usp=drivesdk) | `bb1ad2ba56510d89f34df206d9a98f4ee6c2e7891014c658c9f44ccb08db9f59` |
+| `portal-same-tab/r2-sort-cards-opened.png` | [צילום](https://drive.google.com/file/d/1vedK8rTr07XOIx4kS8as2avDkl9M18GD/view?usp=drivesdk) | `bb1ad2ba56510d89f34df206d9a98f4ee6c2e7891014c658c9f44ccb08db9f59` |
+| `portal-same-tab/r2-train-addition-after-home.png` | [צילום](https://drive.google.com/file/d/1pDT_DNrVI6_1bE-K8HDwEBWpWKJmZoiA/view?usp=drivesdk) | `735d960116c1ee01797c190d094b5679f782dd235e79538e04ddef29604fc7f9` |
+| `portal-same-tab/r2-train-addition-opened.png` | [צילום](https://drive.google.com/file/d/1BETvoi4HRfNjnpPag2b2XWHIQ_89P8xw/view?usp=drivesdk) | `4c76421117fbb112b5ef15594f8dcb49af7e5a660a553c560c9ff43fed55b859` |
+| `portal-same-tab/r2-wordys-home-controls.png` | [צילום](https://drive.google.com/file/d/1HTc7C655dCOmtEH5s2Ewvjw9v60sHSgN/view?usp=drivesdk) | `2b0d5a5b209e87f00f4d3dc2982c5156e65d0631d778ae8151f36a475b713cc3` |
+| `portal-same-tab/r2-wordys-opened.png` | [צילום](https://drive.google.com/file/d/1hyVkM5iL9iDqecEoA8Opsl_bMpcIfyxW/view?usp=drivesdk) | `346e7450ff30bd736a163c8b6bbecb7ac8bc64183fe87c7a41f0fe69690bf86c` |
+
 ## 2026-11-30 00:33 IST — קישור Wordys מפורטל האינטגרציה
 
 אחרי מיזוג מקור186d410 ו־PASS עצמאי עם התאמת34נתיבי קומיט, href של Wordys מפנה ל־/games/wordys/. devHref ויתר קישורי הפורטל נשמרו. check,11 בדיקות proxy ובניית הפורטל עברו; הפריסה מוגבלת ל־learn-games/integration. קישור הייצור המקורי נשאר ברשימת בסיס ההשוואה, ואין פריסתmain, שינויDNS או העברת תוכן Wordys. בדיקה חיה של חלון המשחק תושלם לאחר הפריסה ותתועד בתוצרי S8/S9.
