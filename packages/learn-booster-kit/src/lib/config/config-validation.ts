@@ -60,7 +60,10 @@ function decodeBoosterConfigInternal(
   if (!isRecord(raw))
     return err({ kind: "validation", summary: "Config must be a record" });
   const version = raw.schemaVersion ?? 1;
-  if (!Number.isSafeInteger(version) || (version !== 1 && version !== 2 && version !== 3)) {
+  if (
+    !Number.isSafeInteger(version) ||
+    (version !== 1 && version !== 2 && version !== 3 && version !== 4)
+  ) {
     return err({
       kind: "unsupported-version",
       summary: `Unsupported booster config version: ${version}`,
@@ -106,7 +109,7 @@ function decodeBoosterConfigInternal(
   return ok({
     value: structuredClone(checked),
     warnings,
-    migrated: version !== 3 || warnings.length > 0,
+    migrated: version !== 4 || warnings.length > 0,
     raw,
   });
 }

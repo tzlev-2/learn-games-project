@@ -20,7 +20,6 @@
         showVideo,
         embedStatus,
         boardField,
-        boardAvailable = false,
     }: {
         config: Config;
         displayTime: number;
@@ -35,7 +34,6 @@
         showVideo: () => void;
         embedStatus?: Snippet;
         boardField?: Snippet;
-        boardAvailable?: boolean;
     } = $props();
     const text = language.booster;
 </script>
@@ -57,7 +55,7 @@
                     >{text.app}</option
                 >
                 <option value="site">{text.site}</option>
-                {#if boardAvailable}<option value="board">{text.board}</option>{/if}
+                <option value="board">{text.board}</option>
             </select>
             <p class="field-help">{text.rewardHelp}</p>
         </div>

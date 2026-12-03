@@ -10,6 +10,7 @@ import {
   BoosterConfigSchemaV1,
   BoosterConfigSchemaV2,
   BoosterConfigSchemaV3,
+  BoosterConfigSchemaV4,
   BOOSTER_CONFIG_SCHEMA_VERSION,
   BOOSTER_CONFIG_SCHEMA_REGISTRY,
   ProfileSchema,
@@ -77,7 +78,16 @@ const validBoosterConfigV1 = {
 const validProfile = {
   id: "profile-1",
   name: "פרופיל ראשון",
-  boosterConfig: { ...validBoosterConfigV1, schemaVersion: 3, booster: { ...validBoosterConfigV1.booster, expectReady: false, readyTimeoutMs: 8000 } },
+  boosterConfig: {
+    ...validBoosterConfigV1,
+    schemaVersion: 4,
+    booster: {
+      ...validBoosterConfigV1.booster,
+      boardUrl: "",
+      expectReady: false,
+      readyTimeoutMs: 8000,
+    },
+  },
   meta: { createdAt: 1000, updatedAt: 1000 },
 };
 
@@ -222,8 +232,8 @@ describe("BOOSTER_CONFIG_SCHEMA_REGISTRY", () => {
     ).toBeDefined();
   });
 
-  it("גרסה נוכחית היא 3", () => {
-    expect(BOOSTER_CONFIG_SCHEMA_VERSION).toBe(3);
+  it("גרסה נוכחית היא 4", () => {
+    expect(BOOSTER_CONFIG_SCHEMA_VERSION).toBe(4);
   });
 
   it("registry[1] זהה ל-BoosterConfigSchemaV1", () => {
@@ -233,12 +243,26 @@ describe("BOOSTER_CONFIG_SCHEMA_REGISTRY", () => {
 
 describe("BoosterConfigSchemaV3", () => {
   it("מאמת מחזק לוח ודורש דגל פרוטוקול ו-timeout תחומים", () => {
-    const config = { ...validProfile.boosterConfig, rewardType: "board" };
+    const config = {
+      ...validProfile.boosterConfig,
+      schemaVersion: 3,
+      rewardType: "board",
+    };
     expect(BoosterConfigSchemaV3(config) instanceof type.errors).toBe(false);
     for (const readyTimeoutMs of [0, 999, 30001, Infinity, 1000.5]) {
-      expect(BoosterConfigSchemaV3({ ...config, booster: { ...config.booster, readyTimeoutMs } }) instanceof type.errors).toBe(true);
+      expect(
+        BoosterConfigSchemaV3({
+          ...config,
+          booster: { ...config.booster, readyTimeoutMs },
+        }) instanceof type.errors,
+      ).toBe(true);
     }
-    expect(BoosterConfigSchemaV3({ ...config, booster: { ...config.booster, expectReady: "true" } }) instanceof type.errors).toBe(true);
+    expect(
+      BoosterConfigSchemaV3({
+        ...config,
+        booster: { ...config.booster, expectReady: "true" },
+      }) instanceof type.errors,
+    ).toBe(true);
   });
 });
 
@@ -588,5 +612,22 @@ describe("AppListItemSchema", () => {
     expect(AppListItemSchema.array()([validApp]) instanceof type.errors).toBe(
       false,
     );
+  });
+});
+
+describe("BoosterConfigSchemaV4", () => {
+  it("דורש כתובת לוח נפרדת ומאפשר פרופיל ללא לוח", () => {
+    const config = validProfile.boosterConfig;
+    expect(BoosterConfigSchemaV4(config) instanceof type.errors).toBe(false);
+    const { boardUrl: _boardUrl, ...booster } = config.booster;
+    expect(
+      BoosterConfigSchemaV4({ ...config, booster }) instanceof type.errors,
+    ).toBe(true);
+    expect(
+      BoosterConfigSchemaV4({
+        ...config,
+        booster: { ...booster, boardUrl: "http://unsafe.example.com" },
+      }) instanceof type.errors,
+    ).toBe(true);
   });
 });

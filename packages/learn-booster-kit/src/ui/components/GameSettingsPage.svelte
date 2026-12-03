@@ -42,7 +42,6 @@
     import HomeIcon from "../primitives/icons/HomeIcon.svelte";
     import { overrideKeysStore } from "./override-keys-store";
     import { embedCheckEndpoint } from "../../lib/embed/embedding";
-    import { defineCommunicationBoardSettings } from "../../lib/config/communication-board";
 
     let {
         title,
@@ -71,8 +70,6 @@
     let profilesState = $state(getProfilesState());
     let selectedScope = $state<GameSettingsScope>("general");
     const overrides = $derived(fromStore(overrideKeysStore(settings)));
-    const boardSettings = $derived(settings.gameId ? defineCommunicationBoardSettings(settings.gameId) : undefined);
-    const boardOverrides = $derived(boardSettings ? fromStore(overrideKeysStore(boardSettings)) : undefined);
     let resetError = $state(false);
     let saved = $state(false);
     let savedTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -169,8 +166,7 @@
 
     function clearAll() {
         const result = settings.clearOverride();
-        const boardResult = boardSettings?.clearOverride();
-        resetError = result.isErr() || (boardResult?.isErr() ?? false);
+        resetError = result.isErr();
         if (!resetError) showSaved();
     }
 </script>
@@ -208,7 +204,7 @@
             onSave={async () => (await form?.saveProfile()) ?? false}
         >
             {#snippet selectionActions()}
-                {#if scope === "profile" && (overrides.current.length > 0 || (boardOverrides?.current.length ?? 0) > 0)}
+                {#if scope === "profile" && overrides.current.length > 0}
                     <button type="button" class="clear-all" onclick={clearAll}
                         >{text.clearAll}</button
                     >
@@ -259,8 +255,6 @@
                         {handleShowVideo}
                         embedded={true}
                         {hideTurnsPerReward}
-                        {boardSettings}
-                        boardScope={scope}
                         embedCheckEndpoint={embedCheckEndpoint(basePath)}
                         showProfiles={false}
                         onSaved={showSaved}

@@ -26,7 +26,6 @@ import {
 } from "./watchdog/reward-watchdog";
 import { createOverlayChannel, sendCommand } from "./overlay/overlay-channel";
 import { loadOverlaySettings } from "./overlay/overlay-settings";
-import { defineCommunicationBoardSettings } from "./config/communication-board";
 
 // גבול מכשיר: מאמתים רק את היכולות הנדרשות, בלי להניח שכל API הטאבלט קיים.
 const FullyRewardApiSchema = type({
@@ -116,13 +115,7 @@ class BoosterService {
   }
 
   private initPromise?: Promise<BoosterServiceInitialized>;
-  private boardGameId?: string;
-  private boardSettings?: ReturnType<typeof defineCommunicationBoardSettings>;
-  public async init(gameId?: string): Promise<BoosterServiceInitialized> {
-    if (gameId && gameId !== this.boardGameId) {
-      this.boardGameId = gameId;
-      this.boardSettings = defineCommunicationBoardSettings(gameId);
-    }
+  public async init(): Promise<BoosterServiceInitialized> {
     if (this.initialized) {
       this.registerGlobalWatchdogTools();
       return this as BoosterServiceInitialized;
@@ -274,8 +267,14 @@ class BoosterService {
       });
     const config = decoded.value.value;
     if (config.rewardType === "board") {
-      // snapshot בלבד: כתובת הלוח נשארת במסמך הכללי/דריסת הפרופיל, לא ב-siteUrl השמור.
-      config.booster.siteUrl = this.boardSettings?.get().url ?? "";
+      // מחזור ללא לוח מדולג לפני יצירת בקשה, controls או טיימר; המשחק ממשיך בשקט.
+      if (!config.booster.boardUrl.trim())
+        return ok({
+          requestId: `reward-${++this.nextRewardId}`,
+          reason: "skipped",
+        });
+      // snapshot בלבד: הכתובת המשותפת לתלמיד אינה דורסת את כתובת מחזק האתר השמורה.
+      config.booster.siteUrl = config.booster.boardUrl;
     }
     const rewardSessionId = ++this.nextRewardId;
     const requestId = `reward-${rewardSessionId}`;
@@ -306,7 +305,10 @@ class BoosterService {
           });
         config.video.videos = videos.value.videos;
       }
-      if ((config.rewardType === "site" || config.rewardType === "board") && !config.booster.siteUrl.trim())
+      if (
+        (config.rewardType === "site" || config.rewardType === "board") &&
+        !config.booster.siteUrl.trim()
+      )
         return err({ kind: "empty-source", summary: "No site URL", requestId });
       this.requestStore.set({
         requestId,
@@ -364,7 +366,8 @@ class BoosterService {
           (event: MediaOutcome) => {
             if (event.requestId !== requestId) return;
             // הודעת מורה מוצגת עד סוף הטיימר גם כשאין תוכן iframe זמין.
-            if (event.status === "playing" || event.status === "login-required") observedPresentation = true;
+            if (event.status === "playing" || event.status === "login-required")
+              observedPresentation = true;
             if (event.status === "error")
               reject({
                 kind: "media",
