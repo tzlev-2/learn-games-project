@@ -8,7 +8,7 @@
 
 <div id="no-settings-layout" class:game-layout={game}>
 	{#if !game}
-		<div class="settings-navigation"><SettingsButton /></div>
+		<div class="settings-navigation"><SettingsButton tooltipAlign="end" /></div>
 	{/if}
 	{@render children()}
 </div>

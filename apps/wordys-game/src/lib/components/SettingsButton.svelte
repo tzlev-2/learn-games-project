@@ -6,6 +6,10 @@
 	import { useSession } from '$lib/game/session-context';
 	import { adminLink, parseReturnTarget } from '$lib/navigation/return-target';
 	import { useNavigation } from '$lib/navigation/navigation-context';
+	interface Props {
+		tooltipAlign?: 'start' | 'end';
+	}
+	let { tooltipAlign = 'start' }: Props = $props();
 	const session = useSession();
 	const navigation = useNavigation();
 	let navigationError = $state(false);
@@ -22,7 +26,7 @@
 	}
 </script>
 
-<AdminGate onUnlock={goToSettings}>
+<AdminGate onUnlock={goToSettings} {tooltipAlign}>
 	<IconButton label={language.settingsLabel} variant="floating" class="wd-navigation-button">
 		{#snippet icon()}<SettingsIcon size={22} />{/snippet}
 	</IconButton>
