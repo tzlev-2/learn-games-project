@@ -4,6 +4,7 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { type } from "arktype";
 import GameSettingsPageFixture from "./fixtures/GameSettingsPageFixture.svelte";
 import { defineGameSettings } from "../src/lib/config/game-settings";
+import { runBoosterConfigMigrations } from "../src/lib/config/migrations";
 import { getDefaultBoosterConfig } from "../src/lib/config/default-config";
 import * as profiles from "../src/lib/config/profile-manager";
 import * as manager from "../src/lib/config/config-manager";
@@ -22,7 +23,7 @@ async function settle() {
   await tick();
   flushSync();
 }
-function render(basePath = "/games/passcode") {
+function render(basePath = "/games/passcode", initialConfig = config()) {
   const settings = defineGameSettings({
     gameId: "board-page",
     defaults: { cooldownMs: 3000, choices: 4 },
@@ -32,7 +33,7 @@ function render(basePath = "/games/passcode") {
   });
   instance = mount(GameSettingsPageFixture, {
     target: document.body,
-    props: { settings, config: config(), basePath },
+    props: { settings, config: initialConfig, basePath },
   });
   flushSync();
 }
@@ -186,6 +187,36 @@ describe("כתובת לוח במסך הקיט", () => {
     await vi.advanceTimersByTimeAsync(350);
     await settle();
     expect(button().disabled).toBe(false);
+  });
+  it("מיגרציה עם סדר מפתחות שונה נשמרת פעם אחת ומאפשרת החלפת תלמיד", async () => {
+    const migrated = runBoosterConfigMigrations({
+      ...config(),
+      schemaVersion: 3,
+      booster: {
+        siteUrl: "https://existing.example.com",
+        expectReady: false,
+        readyTimeoutMs: 8000,
+      },
+    });
+    profiles.saveActiveProfileBoosterConfigResult(migrated);
+    manager.loadConfigFromStorage();
+    const b = profiles.createProfile({ name: "B", boosterConfig: config() });
+    const saves = vi.spyOn(manager, "updateConfig");
+    render("/games/passcode", migrated);
+    change("#communicationBoardUrl", "https://board.example.com/s/a");
+    await vi.advanceTimersByTimeAsync(3500);
+    await settle();
+    expect(saves).toHaveBeenCalledTimes(1);
+    expect(profiles.getProfilesState().dirtyBoosterConfig).toBeNull();
+    const select = document.querySelector<HTMLSelectElement>(
+      ".profile-bar select",
+    )!;
+    select.value = b.id;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(profiles.getProfilesState().activeProfileId).toBe(b.id);
   });
   it("שומר שינוי מחזק גם כשהבדיקה דורשת כניסה; בבנייה עצמאית מדלג בשקט", async () => {
     render();

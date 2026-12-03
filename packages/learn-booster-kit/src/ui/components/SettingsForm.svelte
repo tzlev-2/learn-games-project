@@ -3,6 +3,7 @@
 
   import { onMount, untrack } from "svelte";
   import { loadVideoUrlsResult } from "../../lib/video/video-loader";
+  import { settingsEqual } from "../../lib/config/game-settings-core";
   import { settingsSaveErrorMessage } from "./save-feedback";
   import * as configManager from "../../lib/config/config-manager";
   import { log } from "../../lib/logger.svelte";
@@ -331,7 +332,7 @@
   function configsEqual(a?: Config | null, b?: Config | null): boolean {
     if (!a || !b) return false;
     try {
-      return JSON.stringify(a) === JSON.stringify(b);
+      return settingsEqual(a, b);
     } catch {
       return false;
     }
