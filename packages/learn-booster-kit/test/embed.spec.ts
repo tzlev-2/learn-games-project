@@ -244,10 +244,11 @@ describe("בדיקת הטמעה ופרוטוקול מוכן", () => {
 });
 
 describe("מחזור iframe ופרוטוקול אופציונלי", () => {
-  function render(expectReady?: boolean) {
+  function render(expectReady?: boolean, rewardType: "site" | "board" = "site") {
     vi.useFakeTimers();
+    const time = writable(20000);
     const timer: TimerController = {
-      time: writable(20000),
+      time,
       start: vi.fn(),
       stop: vi.fn(),
       pause: vi.fn(),
@@ -260,7 +261,7 @@ describe("מחזור iframe ופרוטוקול אופציונלי", () => {
     const component = mount(SiteBoosterMain, {
       target: document.body,
       props: {
-        config: getDefaultBoosterConfig(),
+        config: { ...getDefaultBoosterConfig(), rewardType },
         timer,
         requestId: "reward-test",
         expectReady,
@@ -277,10 +278,36 @@ describe("מחזור iframe ופרוטוקול אופציונלי", () => {
     return {
       controls,
       timer,
+      time,
       events,
       iframe: document.querySelector("iframe")!,
     };
   }
+  it("כותרת לוח מציגה שם וטיימר בלבד, ושומרת כתובת ותיאור iframe", () => {
+    const { iframe, time } = render(false, "board");
+    expect(document.querySelector("h2")?.textContent?.trim()).toBe(
+      `${student.boardTitle} • 00:20`,
+    );
+    expect(iframe.getAttribute("src")).toBe("https://board.example.com/s/1");
+    expect(iframe.getAttribute("title")).toBe("board.example.com");
+    time.set(9000);
+    flushSync();
+    expect(document.querySelector("h2")?.textContent?.trim()).toBe(
+      `${student.boardTitle} • 00:09`,
+    );
+  });
+  it("כותרת אתר רגיל ממשיכה להציג גם את ה-host לצד הטיימר", () => {
+    const { iframe, time } = render(false, "site");
+    expect(document.querySelector("h2")?.textContent?.trim()).toBe(
+      `${student.siteTitle} • 00:20 board.example.com`,
+    );
+    expect(iframe.getAttribute("src")).toBe("https://board.example.com/s/1");
+    time.set(9000);
+    flushSync();
+    expect(document.querySelector("h2")?.textContent?.trim()).toBe(
+      `${student.siteTitle} • 00:09 board.example.com`,
+    );
+  });
   it("כבוי כברירת מחדל: אין אבחנת כניסה מהיעדר הודעה", async () => {
     const { iframe, events, timer } = render();
     expect(iframe.getAttribute("allow")).toContain("autoplay");

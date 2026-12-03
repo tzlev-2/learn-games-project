@@ -195,7 +195,7 @@
         <header
           class="flex items-center justify-between gap-3 px-5 py-3 bg-gray-600 text-white"
         >
-          <h2>{title} • {$timeLeft} {hostname}</h2>
+          <h2>{title} • {$timeLeft}{resolvedConfig.rewardType === "board" ? "" : ` ${hostname}`}</h2>
           {#if resolvedConfig.system.enableHideModalButton}
             <button
               type="button"
