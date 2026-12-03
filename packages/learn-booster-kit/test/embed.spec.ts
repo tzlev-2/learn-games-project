@@ -34,33 +34,60 @@ afterEach(async () => {
 });
 
 describe("בדיקת הטמעה ופרוטוקול מוכן", () => {
-  it("דפדפן רגיל אינו דורש הגדרות Fully, וב-Fully נדרשים פס טאבים וסגירה", () => {
+  it("דפדפן רגיל אינו דורש Fully, וב-Fully נדרשות פעולות ניהול ולא הגדרות", () => {
     expect(hasEmbedLoginNavigation(undefined)).toBe(true);
-    for (const value of [true, "true"]) {
-      const read = vi.fn().mockReturnValue(value);
-      expect(hasEmbedLoginNavigation({ getBooleanSetting: read })).toBe(true);
-      expect(read.mock.calls.map(([key]) => key)).toEqual(["showTabs", "showTabCloseButtons"]);
-    }
-    expect(hasEmbedLoginNavigation({ getBooleanSetting: () => false })).toBe(false);
-    expect(hasEmbedLoginNavigation({ getBooleanSetting: (key: string) => key === "showTabs" })).toBe(false);
+    const read = vi.fn(() => "false");
+    expect(
+      hasEmbedLoginNavigation({
+        getBooleanSetting: read,
+        getTabList() {},
+        getThisTabIndex() {},
+        closeTabByIndex() {},
+        focusTabByIndex() {},
+      }),
+    ).toBe(true);
+    expect(read).not.toHaveBeenCalled();
+    expect(hasEmbedLoginNavigation({ getTabList() {} })).toBe(false);
     expect(hasEmbedLoginNavigation({})).toBe(false);
   });
   it("מונע טאב כניסה ללא דרך חזרה ומסביר למורה בלי לשנות את Fully", async () => {
     vi.useFakeTimers();
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "login-required", reason: "login-redirect" }))));
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              status: "login-required",
+              reason: "login-redirect",
+            }),
+          ),
+        ),
+    );
     const set = vi.fn();
-    vi.stubGlobal("fully", { getBooleanSetting: () => "false", setBooleanSetting: set });
+    vi.stubGlobal("fully", {
+      getBooleanSetting: () => "false",
+      setBooleanSetting: set,
+    });
     const open = vi.spyOn(window, "open").mockReturnValue(null);
-    instance = mount(EmbedCheck, { target: document.body, props: { url: "https://board.example.com", endpoint: "/api/embed-check" } });
+    instance = mount(EmbedCheck, {
+      target: document.body,
+      props: { url: "https://board.example.com", endpoint: "/api/embed-check" },
+    });
     flushSync();
     await vi.advanceTimersByTimeAsync(350);
     flushSync();
-    const login = [...document.querySelectorAll("button")].find(x => x.textContent?.trim() === language.embed.login)!;
+    const login = [...document.querySelectorAll("button")].find(
+      (x) => x.textContent?.trim() === language.embed.login,
+    )!;
     login.click();
     flushSync();
     expect(open).not.toHaveBeenCalled();
     expect(set).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain(language.embed.tabNavigationRequired);
+    expect(document.body.textContent).toContain(
+      language.embed.tabNavigationRequired,
+    );
     expect(login.disabled).toBe(false);
   });
   it("מבדיל בין פורטל לבנייה עצמאית, בלי לנחש לפי referrer", async () => {
@@ -121,16 +148,14 @@ describe("בדיקת הטמעה ופרוטוקול מוכן", () => {
   });
   it("מסך המורה מציג התחברות ובדיקה חוזרת, בלי לחסום שמירה ובלי לצבור לחיצות פתיחה", async () => {
     vi.useFakeTimers();
-    const fetcher = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            status: "login-required",
-            reason: "login-redirect",
-          }),
-        ),
-      );
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: "login-required",
+          reason: "login-redirect",
+        }),
+      ),
+    );
     vi.stubGlobal("fetch", fetcher);
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     instance = mount(EmbedCheck, {
@@ -315,5 +340,50 @@ describe("מחזור iframe ופרוטוקול אופציונלי", () => {
     flushSync();
     expect(events.map((x) => x.status)).toEqual(["closed"]);
     expect(document.querySelector("iframe")).toBeNull();
+  });
+  it("חזרה מטאב Fully בונה iframe מחדש בלי להתחיל את טיימר הפרס שוב", async () => {
+    const { timer } = render(true);
+    let tabs = [
+      { index: 0, currentUrl: "https://games.example.com/games/passcode/" },
+    ];
+    vi.stubGlobal("fully", {
+      getTabList: () => JSON.stringify(tabs),
+      getThisTabIndex: () => 0,
+      closeTabByIndex: (i: number) => {
+        tabs = tabs.filter((t) => t.index !== i);
+      },
+      focusTabByIndex: vi.fn(),
+    });
+    vi.spyOn(window, "open").mockImplementation(() => {
+      tabs.push({
+        index: 1,
+        currentUrl: "https://school.cloudflareaccess.com/login",
+      });
+      return null;
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    flushSync();
+    const gate = document.querySelector<HTMLButtonElement>(
+      ".login-prompt button",
+    )!;
+    gate.click();
+    await vi.advanceTimersByTimeAsync(1100);
+    gate.click();
+    await vi.advanceTimersByTimeAsync(100);
+    gate.click();
+    flushSync();
+    document.querySelector<HTMLButtonElement>(".login-prompt button")!.click();
+    flushSync();
+    tabs[1].currentUrl = "https://board.example.com/s/1";
+    await vi.advanceTimersByTimeAsync(3000);
+    flushSync();
+    await Promise.resolve();
+    flushSync();
+    expect(document.querySelector("iframe")?.getAttribute("src")).toBe(
+      "https://board.example.com/s/1",
+    );
+    expect(timer.start).toHaveBeenCalledTimes(1);
+    expect(timer.stop).not.toHaveBeenCalled();
+    expect(tabs).toHaveLength(1);
   });
 });

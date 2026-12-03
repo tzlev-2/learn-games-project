@@ -139,7 +139,7 @@ describe("כתובת לוח במסך הקיט", () => {
     expect(profiles.getProfilesState().generalGameSettings).toEqual({});
     expect(Object.keys(localStorage)).toEqual(["learn-booster-profiles:v1"]);
   });
-  it("שומר את הנחיית בקרי Fully גם כששמירה אוטומטית בודקת שוב את אותה כתובת", async () => {
+  it("שומר חיווי יכולות Fully חסרות גם כששמירה אוטומטית בודקת שוב את אותה כתובת", async () => {
     vi.stubGlobal("fully", { getBooleanSetting: () => "false" });
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     render();

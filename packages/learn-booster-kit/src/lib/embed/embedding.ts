@@ -1,4 +1,11 @@
 import { type } from "arktype";
+import {
+  hasFullyLoginApi,
+  startFullyEmbedLogin,
+  type EmbedLoginReturn,
+  type EmbedLoginSession,
+} from "./fully-embed-login";
+export type { EmbedLoginReturn, EmbedLoginSession } from "./fully-embed-login";
 
 export const EmbedCheckSchema = type({
   status: "'embeddable' | 'blocked' | 'login-required' | 'unreachable'",
@@ -8,27 +15,34 @@ export type EmbedCheckResult = typeof EmbedCheckSchema.infer;
 export const EMBED_READY_TIMEOUT_MS = 8000;
 const ReadyMessageSchema = type({ type: "'lg-embed-ready'", version: "1" });
 
-/** אין לפתוח טאב כניסה ב-Fully בלי בקרי טאבים שהמורה יכול להשתמש בהם. */
+/** ב-Fully נדרשות פעולות ניהול טאב; אין תלות בפס טאבים או בכפתור Back. */
 export function hasEmbedLoginNavigation(fully: unknown): boolean {
   if (fully === undefined || fully === null) return true;
-  try {
-    const api = fully as { getBooleanSetting: (key: string) => unknown };
-    const enabled = (key: string) => {
-      const value = api.getBooleanSetting(key);
-      return value === true || value === "true";
-    };
-    return enabled("showTabs") && enabled("showTabCloseButtons");
-  } catch {
-    return false;
-  }
+  return hasFullyLoginApi(fully);
 }
 
 /** קריאה בלבד ליכולות Fully; הגדרות המכשיר אינן משתנות מהאתר. */
-export function openEmbedLogin(url: string): boolean {
+export function openEmbedLogin(
+  url: string,
+  onReturn: (reason: EmbedLoginReturn) => void = () => {},
+): EmbedLoginSession | null {
   const browser = window as Window & { fully?: unknown };
-  if (!hasEmbedLoginNavigation(browser.fully)) return false;
-  window.open(url, "_blank", "noopener,noreferrer");
-  return true;
+  if (browser.fully !== undefined && browser.fully !== null) {
+    return startFullyEmbedLogin(
+      browser.fully,
+      url,
+      () => {
+        window.open(url, "_blank", "noopener,noreferrer");
+      },
+      onReturn,
+    );
+  }
+  try {
+    window.open(url, "_blank", "noopener,noreferrer");
+  } catch {
+    return null;
+  }
+  return { managed: false, cancel() {} };
 }
 
 /** endpoint זמין רק כשהאפליקציה נבנתה במפורש תחת הפורטל. */

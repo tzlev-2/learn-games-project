@@ -17,7 +17,8 @@ export const language = {
   callTeacher: "קראו למורה",
   embedLogin: "התחברות",
   embedReturnFromLogin: "בסיום ההתחברות, סגרו את הטאב וחזרו למשחק.",
-  embedTabNavigationRequired: "כדי להתחבר ולחזור למשחק ב־Fully, הפעילו את פס הלשוניות ואת כפתורי הסגירה בהגדרות המכשיר.",
+  embedManagedReturnFromLogin: "המשחק יחזור אוטומטית בסיום ההתחברות או אחרי חמש דקות.",
+  embedTabNavigationRequired: "ניהול טאב ההתחברות אינו זמין כרגע. קראו למורה.",
   rewardFailed: "המחזק לא הופעל. אפשר לנסות שוב.",
   configRepaired:
     "ערכים לא תקינים בהגדרות הישנות תוקנו. יש לבדוק את ההגדרות לפני שמירה.",
