@@ -20,6 +20,11 @@
   import ProfileBar from "./ProfileBar.svelte";
   import OverlayTimerSettings from "./OverlayTimerSettings.svelte";
   import EmbeddedBoosterFields from "./EmbeddedBoosterFields.svelte";
+  import EmbedCheck from "./EmbedCheck.svelte";
+  import BoardUrlField from "./BoardUrlField.svelte";
+  import { fromStore } from "svelte/store";
+  import type { CommunicationBoardSettings } from "../../lib/config/communication-board";
+  import type { GameSettingsHandle, GameSettingsScope } from "../../lib/config/game-settings";
 
   interface Props {
     config: Config;
@@ -31,6 +36,9 @@
     hideTurnsPerReward?: boolean;
     showProfiles?: boolean;
     onSaved?: () => void;
+    embedCheckEndpoint?: string;
+    boardSettings?: GameSettingsHandle<CommunicationBoardSettings>;
+    boardScope?: GameSettingsScope;
   }
 
   let {
@@ -42,6 +50,9 @@
     hideTurnsPerReward = false,
     showProfiles = true,
     onSaved,
+    embedCheckEndpoint,
+    boardSettings,
+    boardScope = "profile",
   }: Props = $props();
 
   const text = language.booster;
@@ -61,6 +72,14 @@
   let mediaStatus = $state<"loading" | "ready" | "error" | null>(null);
   let mediaMessage = $state("");
   let mediaSerial = 0;
+  let embedRevision = $state(0);
+  const board = $derived(boardSettings ? fromStore(boardSettings) : undefined);
+  const embedUrl = $derived.by(() => {
+    const currentBoard = board?.current;
+    return newConfig.rewardType === "board"
+      ? (boardScope === "general" ? boardSettings?.getGeneral().url : currentBoard?.url) ?? ""
+      : newConfig.booster.siteUrl;
+  });
 
   let videoDisplayTime = $state(msToSec(initialConfig.rewardDisplayDurationMs));
 
@@ -86,6 +105,7 @@
     return {
       ...target,
       booster: {
+        ...booster,
         siteUrl: siteUrl.trim(),
       },
     };
@@ -123,6 +143,7 @@
       failedSave = null;
       saveStatus = "success";
       saveMessage = "";
+      if (newConfig.rewardType === "site" || newConfig.rewardType === "board") embedRevision++;
       if (embedded) onSaved?.();
     } catch (error) {
       console.error("שמירת הגדרות נכשלה:", error);
@@ -346,7 +367,15 @@
       onApply={applyProfileConfig}
       onSave={saveProfile}
       {showVideo}
-    />
+      boardAvailable={Boolean(boardSettings)}
+    >
+      {#snippet embedStatus()}
+        <EmbedCheck url={embedUrl} endpoint={embedCheckEndpoint} revision={embedRevision} />
+      {/snippet}
+      {#snippet boardField()}
+        {#if boardSettings}<BoardUrlField settings={boardSettings} scope={boardScope} />{/if}
+      {/snippet}
+    </EmbeddedBoosterFields>
   {:else}
     <div class="space-y-4 md:space-y-5">
       {#if showProfiles}
@@ -363,6 +392,7 @@
         <div class="flex flex-col space-y-1 md:space-y-2">
           <label for="mode" class="font-medium text-base">סוג פרס:</label>
           <select id="mode" bind:value={newConfig.rewardType} class="input">
+            {#if boardSettings}<option value="board">{text.board}</option>{/if}
             <option value="video">וידאו</option>
             <option value="app" disabled={disabledAppMode}>אפליקציה</option>
             <option value="site">אתר</option>
@@ -429,6 +459,14 @@
             הזן כתובת אתר שהתלמידים יקבלו כמחזק לאחר הצלחה. ניתן להשאיר ריק כדי
             לא להציג מחזק.
           </p>
+          <EmbedCheck url={newConfig.booster.siteUrl} endpoint={embedCheckEndpoint} revision={embedRevision} />
+        </section>
+      {/if}
+
+      {#if newConfig.rewardType === "board" && boardSettings}
+        <section class="settings-card space-y-3 text-right">
+          <BoardUrlField settings={boardSettings} scope={boardScope} />
+          <EmbedCheck url={embedUrl} endpoint={embedCheckEndpoint} revision={embedRevision} />
         </section>
       {/if}
 

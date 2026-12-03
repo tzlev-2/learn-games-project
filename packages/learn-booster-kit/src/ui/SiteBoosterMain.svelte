@@ -4,6 +4,8 @@
   import { writable, derived } from "svelte/store";
   import Modal from "./components/Modal.svelte";
   import LoadingSpinner from "./components/LoadingSpinner.svelte";
+  import EmbedLoginPrompt from "./components/EmbedLoginPrompt.svelte";
+  import { EMBED_READY_TIMEOUT_MS, isEmbedReadyMessage } from "../lib/embed/embedding";
   import { configStore } from "../lib/config/config-manager";
   import { language } from "../lib/language";
   import { msToTime } from "../lib/utils/ms-to-time";
@@ -19,22 +21,30 @@
     timer: TimerController;
     requestId?: string;
     onNewConfig?: (config: Config) => void;
+    expectReady?: boolean;
+    readyTimeoutMs?: number;
   }
-  let { config, timer, requestId = "" }: Props = $props();
+  let { config, timer, requestId = "", expectReady, readyTimeoutMs }: Props = $props();
   const resolvedConfig = $derived(config ?? $configStore);
-  type SiteSource = { requestId: string; url: string; revision: number };
+  const expectsReady = $derived(expectReady ?? resolvedConfig.booster.expectReady ?? false);
+  const readyDeadline = $derived(readyTimeoutMs ?? resolvedConfig.booster.readyTimeoutMs ?? EMBED_READY_TIMEOUT_MS);
+  const title = $derived(resolvedConfig.rewardType === "board" ? language.boardTitle : language.siteTitle);
+  type SiteSource = { requestId: string; url: string; revision: number; expectsReady: boolean };
   let visible = $state(false);
   let activeSource = $state.raw<SiteSource | null>(null);
   let pendingSource: Pick<SiteSource, "requestId" | "url"> | undefined;
   let sourceRevision = 0;
   let iframeLoaded = $state(false);
   let failed = $state(false);
+  let loginRequired = $state(false);
+  let readyTimeout: ReturnType<typeof setTimeout> | undefined;
+  let timerStarted = false;
   let iframeElement = $state<HTMLIFrameElement>();
   const timeLeft = untrack(() => derived(timer.time, msToTime));
   const modalHasHidden = writable(false);
   const listeners = new Set<(outcome: MediaOutcome) => void>();
   let lastOutcome: MediaOutcome | undefined;
-  function report(source: SiteSource, status: "playing" | "closed" | "error") {
+  function report(source: SiteSource, status: "playing" | "closed" | "error" | "login-required") {
     if (source !== activeSource) return;
     const outcome: MediaOutcome =
       status === "error"
@@ -55,13 +65,31 @@
     }
   });
   function activateSource() {
+    clearTimeout(readyTimeout);
     iframeLoaded = false;
     failed = false;
+    loginRequired = false;
+    timerStarted = false;
     lastOutcome = undefined;
     activeSource =
       pendingSource?.requestId === requestId && pendingSource.url
-        ? { ...pendingSource, revision: ++sourceRevision }
+        ? { ...pendingSource, revision: ++sourceRevision, expectsReady: expectsReady }
         : null;
+    if (activeSource?.expectsReady) {
+      const source = activeSource;
+      // מחזור פרוטוקול מוגבל בזמן גם אם iframe לא מפעיל load כלל.
+      startTimer();
+      readyTimeout = setTimeout(() => {
+        if (!visible || activeSource !== source) return;
+        loginRequired = true;
+        report(source, "login-required");
+      }, readyDeadline);
+    }
+  }
+  function startTimer() {
+    if (timerStarted) return;
+    timerStarted = true;
+    timer.start();
   }
   function showModal() {
     if (visible) return;
@@ -73,12 +101,14 @@
   function hideModal() {
     if (!visible) return;
     visible = false;
+    clearTimeout(readyTimeout);
     timer.stop();
     if (activeSource) report(activeSource, "closed");
     // פירוק ה-frame מונע רענון URL ישן כש-requestStore מתאפס או מתחלף.
     activeSource = null;
     iframeLoaded = false;
     failed = false;
+    loginRequired = false;
     modalHasHidden.set(true);
   }
   function setUrl(url: string) {
@@ -97,7 +127,17 @@
     if (!ownsEvent(event, source)) return;
     iframeLoaded = true;
     // load מציין רק מחזור iframe; אין כאן הוכחה לתוכן אתר חיצוני.
-    timer.start();
+    if (!source.expectsReady) {
+      startTimer();
+      report(source, "playing");
+    }
+  }
+  function handleMessage(event: MessageEvent) {
+    const source = activeSource;
+    if (!visible || !source?.expectsReady || loginRequired ||
+      !isEmbedReadyMessage(event, source.url, iframeElement?.contentWindow ?? null)) return;
+    clearTimeout(readyTimeout);
+    iframeLoaded = true;
     report(source, "playing");
   }
   function handleError(event: Event, source: SiteSource) {
@@ -124,10 +164,13 @@
     },
   };
   onDestroy(() => {
+    clearTimeout(readyTimeout);
     if (visible) timer.stop();
     listeners.clear();
   });
 </script>
+
+<svelte:window onmessage={handleMessage} />
 
 <div id="booster-container" class:show={visible} dir="rtl">
   <main class="min-h-screen flex items-center justify-center">
@@ -138,7 +181,7 @@
         <header
           class="flex items-center justify-between gap-3 px-5 py-3 bg-gray-600 text-white"
         >
-          <h2>{language.siteTitle} • {$timeLeft} {hostname}</h2>
+          <h2>{title} • {$timeLeft} {hostname}</h2>
           {#if resolvedConfig.system.enableHideModalButton}
             <button
               type="button"
@@ -148,7 +191,9 @@
           {/if}
         </header>
         <div class="relative bg-gray-200">
-          {#if failed}
+          {#if loginRequired && activeSource}
+            <EmbedLoginPrompt url={activeSource.url} />
+          {:else if failed}
             <p role="alert">{language.siteError}</p>
           {:else if activeSource}
             {#key activeSource.revision}

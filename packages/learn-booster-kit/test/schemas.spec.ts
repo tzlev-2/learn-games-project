@@ -9,6 +9,7 @@ import { type } from "arktype";
 import {
   BoosterConfigSchemaV1,
   BoosterConfigSchemaV2,
+  BoosterConfigSchemaV3,
   BOOSTER_CONFIG_SCHEMA_VERSION,
   BOOSTER_CONFIG_SCHEMA_REGISTRY,
   ProfileSchema,
@@ -76,7 +77,7 @@ const validBoosterConfigV1 = {
 const validProfile = {
   id: "profile-1",
   name: "פרופיל ראשון",
-  boosterConfig: { ...validBoosterConfigV1, schemaVersion: 2 },
+  boosterConfig: { ...validBoosterConfigV1, schemaVersion: 3, booster: { ...validBoosterConfigV1.booster, expectReady: false, readyTimeoutMs: 8000 } },
   meta: { createdAt: 1000, updatedAt: 1000 },
 };
 
@@ -221,12 +222,23 @@ describe("BOOSTER_CONFIG_SCHEMA_REGISTRY", () => {
     ).toBeDefined();
   });
 
-  it("גרסה נוכחית היא 2", () => {
-    expect(BOOSTER_CONFIG_SCHEMA_VERSION).toBe(2);
+  it("גרסה נוכחית היא 3", () => {
+    expect(BOOSTER_CONFIG_SCHEMA_VERSION).toBe(3);
   });
 
   it("registry[1] זהה ל-BoosterConfigSchemaV1", () => {
     expect(BOOSTER_CONFIG_SCHEMA_REGISTRY[1]).toBe(BoosterConfigSchemaV1);
+  });
+});
+
+describe("BoosterConfigSchemaV3", () => {
+  it("מאמת מחזק לוח ודורש דגל פרוטוקול ו-timeout תחומים", () => {
+    const config = { ...validProfile.boosterConfig, rewardType: "board" };
+    expect(BoosterConfigSchemaV3(config) instanceof type.errors).toBe(false);
+    for (const readyTimeoutMs of [0, 999, 30001, Infinity, 1000.5]) {
+      expect(BoosterConfigSchemaV3({ ...config, booster: { ...config.booster, readyTimeoutMs } }) instanceof type.errors).toBe(true);
+    }
+    expect(BoosterConfigSchemaV3({ ...config, booster: { ...config.booster, expectReady: "true" } }) instanceof type.errors).toBe(true);
   });
 });
 

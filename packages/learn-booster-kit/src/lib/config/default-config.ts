@@ -54,6 +54,8 @@ const defaultBoosterConfig: BoosterConfig = {
 
   booster: {
     siteUrl: SITE_DEFAULT_URL ?? "",
+    expectReady: false,
+    readyTimeoutMs: 8000,
   },
 
   system: {

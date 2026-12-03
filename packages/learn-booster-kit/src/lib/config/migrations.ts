@@ -127,7 +127,7 @@ export function runStateMigrations(input: AnyState): AnyState {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyBoosterConfig = any;
 
-export const BOOSTER_CONFIG_LATEST = 2;
+export const BOOSTER_CONFIG_LATEST = 3;
 
 const BOOSTER_CONFIG_MIGRATIONS: Record<
   number,
@@ -135,6 +135,19 @@ const BOOSTER_CONFIG_MIGRATIONS: Record<
 > = {
   2: (config) => {
     config.schemaVersion = 2;
+    return config;
+  },
+  3: (config) => {
+    const booster = config.booster;
+    if (booster === undefined || (booster !== null && typeof booster === "object" && !Array.isArray(booster))) {
+      config.booster = {
+        ...booster,
+        siteUrl: booster?.siteUrl ?? "",
+        expectReady: booster?.expectReady ?? false,
+        readyTimeoutMs: booster?.readyTimeoutMs ?? 8000,
+      };
+    }
+    config.schemaVersion = 3;
     return config;
   },
 };

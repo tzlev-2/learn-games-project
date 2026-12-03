@@ -116,7 +116,7 @@ export interface RewardRequest {
   configSnapshot: BoosterConfig;
 }
 export type MediaOutcome =
-  | { requestId: string; status: "ready" | "playing" | "closed" }
+  | { requestId: string; status: "ready" | "playing" | "closed" | "login-required" }
   | { requestId: string; status: "error"; error: MediaError };
 export interface ObservableControls {
   requestId?: string;

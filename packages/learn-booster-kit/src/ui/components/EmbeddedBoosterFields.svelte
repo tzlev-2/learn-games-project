@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { Snippet } from "svelte";
     import type { AppListItem, Config } from "../../types";
     import { language } from "../language";
     import CheckIcon from "../primitives/icons/CheckIcon.svelte";
@@ -17,6 +18,9 @@
         onApply,
         onSave,
         showVideo,
+        embedStatus,
+        boardField,
+        boardAvailable = false,
     }: {
         config: Config;
         displayTime: number;
@@ -29,6 +33,9 @@
         onApply: (config: Config) => void;
         onSave: () => Promise<boolean>;
         showVideo: () => void;
+        embedStatus?: Snippet;
+        boardField?: Snippet;
+        boardAvailable?: boolean;
     } = $props();
     const text = language.booster;
 </script>
@@ -50,6 +57,7 @@
                     >{text.app}</option
                 >
                 <option value="site">{text.site}</option>
+                {#if boardAvailable}<option value="board">{text.board}</option>{/if}
             </select>
             <p class="field-help">{text.rewardHelp}</p>
         </div>
@@ -134,6 +142,12 @@
                     inputmode="url"
                 />
                 <p class="field-help">{text.siteHelp}</p>
+                {@render embedStatus?.()}
+            </div>
+        {:else if config.rewardType === "board"}
+            <div class="form-field">
+                {@render boardField?.()}
+                {@render embedStatus?.()}
             </div>
         {:else if config.rewardType === "app"}
             <div class="form-field">
