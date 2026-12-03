@@ -34,7 +34,8 @@ describe("אמינות שמירה על בסיס profiles v3", () => {
     });
     const decoded = decodeBoosterConfig(raw)._unsafeUnwrap();
     expect(decoded.value).toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 4,
+      booster: { boardUrl: "" },
       turnsPerReward: 1,
       rewardDisplayDurationMs: 7000,
     });

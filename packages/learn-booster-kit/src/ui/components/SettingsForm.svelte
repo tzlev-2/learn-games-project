@@ -22,9 +22,6 @@
   import EmbeddedBoosterFields from "./EmbeddedBoosterFields.svelte";
   import EmbedCheck from "./EmbedCheck.svelte";
   import BoardUrlField from "./BoardUrlField.svelte";
-  import { fromStore } from "svelte/store";
-  import type { CommunicationBoardSettings } from "../../lib/config/communication-board";
-  import type { GameSettingsHandle, GameSettingsScope } from "../../lib/config/game-settings";
 
   interface Props {
     config: Config;
@@ -37,8 +34,6 @@
     showProfiles?: boolean;
     onSaved?: () => void;
     embedCheckEndpoint?: string;
-    boardSettings?: GameSettingsHandle<CommunicationBoardSettings>;
-    boardScope?: GameSettingsScope;
   }
 
   let {
@@ -51,8 +46,6 @@
     showProfiles = true,
     onSaved,
     embedCheckEndpoint,
-    boardSettings,
-    boardScope = "profile",
   }: Props = $props();
 
   const text = language.booster;
@@ -73,13 +66,9 @@
   let mediaMessage = $state("");
   let mediaSerial = 0;
   let embedRevision = $state(0);
-  const board = $derived(boardSettings ? fromStore(boardSettings) : undefined);
-  const embedUrl = $derived.by(() => {
-    const currentBoard = board?.current;
-    return newConfig.rewardType === "board"
-      ? (boardScope === "general" ? boardSettings?.getGeneral().url : currentBoard?.url) ?? ""
-      : newConfig.booster.siteUrl;
-  });
+  const embedUrl = $derived(newConfig.rewardType === "board"
+    ? newConfig.booster.boardUrl
+    : newConfig.booster.siteUrl);
 
   let videoDisplayTime = $state(msToSec(initialConfig.rewardDisplayDurationMs));
 
@@ -367,13 +356,12 @@
       onApply={applyProfileConfig}
       onSave={saveProfile}
       {showVideo}
-      boardAvailable={Boolean(boardSettings)}
     >
       {#snippet embedStatus()}
         <EmbedCheck url={embedUrl} endpoint={embedCheckEndpoint} revision={embedRevision} />
       {/snippet}
       {#snippet boardField()}
-        {#if boardSettings}<BoardUrlField settings={boardSettings} scope={boardScope} />{/if}
+        <BoardUrlField bind:value={newConfig.booster.boardUrl} />
       {/snippet}
     </EmbeddedBoosterFields>
   {:else}
@@ -392,7 +380,7 @@
         <div class="flex flex-col space-y-1 md:space-y-2">
           <label for="mode" class="font-medium text-base">סוג פרס:</label>
           <select id="mode" bind:value={newConfig.rewardType} class="input">
-            {#if boardSettings}<option value="board">{text.board}</option>{/if}
+            <option value="board">{text.board}</option>
             <option value="video">וידאו</option>
             <option value="app" disabled={disabledAppMode}>אפליקציה</option>
             <option value="site">אתר</option>
@@ -463,9 +451,9 @@
         </section>
       {/if}
 
-      {#if newConfig.rewardType === "board" && boardSettings}
+      {#if newConfig.rewardType === "board"}
         <section class="settings-card space-y-3 text-right">
-          <BoardUrlField settings={boardSettings} scope={boardScope} />
+          <BoardUrlField bind:value={newConfig.booster.boardUrl} />
           <EmbedCheck url={embedUrl} endpoint={embedCheckEndpoint} revision={embedRevision} />
         </section>
       {/if}

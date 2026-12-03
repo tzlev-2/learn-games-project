@@ -9,8 +9,6 @@ export { resolveGameSettings, diffSettings, migrateStateV2toV3 } from './game-se
 export type GameSettingsScope = 'general' | 'profile';
 
 export interface GameSettingsHandle<T extends object> {
-  /** מזהה ההגדרות מאפשר להרחבות קיט להישאר באותו הקשר משחק. */
-  readonly gameId?: string;
   get(): T;
   getGeneral(): T;
   getOverride(): Partial<T>;
@@ -144,7 +142,6 @@ export function defineGameSettings<T extends object>(definition: GameSettingsDef
     return saved.map(() => get());
   }
   const handle: GameSettingsHandle<T> = {
-    gameId,
     get, getGeneral, getOverride,
     overriddenKeys: () => Object.keys(getOverride()) as (keyof T)[],
     set(patch, scope) {

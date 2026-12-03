@@ -94,13 +94,33 @@ export const BoosterConfigSchemaV3 = BoosterConfigSchemaV2.merge({
     readyTimeoutMs: EmbedReadyTimeoutSchema,
   },
 });
-export const BOOSTER_CONFIG_SCHEMA_VERSION = 3 as const;
-export const BoosterConfigSchema = BoosterConfigSchemaV3;
-export type BoosterConfig = typeof BoosterConfigSchemaV3.infer;
+/** כתובת הלוח שייכת לתלמיד; אותה הגדרת מחזק נקראת בכל המשחקים באותו origin. */
+export const BoardUrlSchema = type("string").narrow((value) => {
+  if (!value.trim()) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+});
+export const BoosterConfigSchemaV4 = BoosterConfigSchemaV3.merge({
+  schemaVersion: "4",
+  booster: {
+    siteUrl: "string",
+    boardUrl: BoardUrlSchema,
+    expectReady: "boolean",
+    readyTimeoutMs: EmbedReadyTimeoutSchema,
+  },
+});
+export const BOOSTER_CONFIG_SCHEMA_VERSION = 4 as const;
+export const BoosterConfigSchema = BoosterConfigSchemaV4;
+export type BoosterConfig = typeof BoosterConfigSchemaV4.infer;
 export const BOOSTER_CONFIG_SCHEMA_REGISTRY = {
   1: BoosterConfigSchemaV1,
   2: BoosterConfigSchemaV2,
   3: BoosterConfigSchemaV3,
+  4: BoosterConfigSchemaV4,
 } as const;
 
 // ─── GameSettingsEntry ────────────────────────────────────────────────────────

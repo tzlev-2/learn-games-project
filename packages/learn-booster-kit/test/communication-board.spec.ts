@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { get, writable } from "svelte/store";
-import { defineCommunicationBoardSettings } from "../src/lib/config/communication-board";
+import { type } from "arktype";
+import { defineGameSettings } from "../src/lib/config/game-settings";
 import { getDefaultBoosterConfig } from "../src/lib/config/default-config";
 import { decodeBoosterConfig } from "../src/lib/config/config-validation";
 import { runBoosterConfigMigrations } from "../src/lib/config/migrations";
 import * as profiles from "../src/lib/config/profile-manager";
+import * as manager from "../src/lib/config/config-manager";
 import { boosterService } from "../src/lib/booster-service";
 import type { MediaOutcome, SiteBoosterControls } from "../src/types";
 
@@ -20,97 +22,146 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("לוח לפי משחק ופרופיל באותו מקור אמת", () => {
-  it("ברירת מחדל, שתי דריסות, שינוי ברירת מחדל וביטול דריסה", () => {
-    const settings = defineCommunicationBoardSettings("wordys-game");
+const boardConfig = (boardUrl = "") => ({
+  ...getDefaultBoosterConfig(),
+  rewardType: "board" as const,
+  rewardDisplayDurationMs: 1000,
+  booster: {
+    ...getDefaultBoosterConfig().booster,
+    boardUrl,
+    siteUrl: "https://existing.example.com",
+  },
+});
+
+describe("לוח משותף לפרופיל התלמיד בכל המשחקים", () => {
+  it("שני משחקים קוראים כתובת אחת לכל תלמיד, בלי מסמך נלווה או ברירת מחדל למשחק", () => {
+    const game = (gameId: string) =>
+      defineGameSettings({
+        gameId,
+        defaults: { choices: 4 },
+        schema: type({ choices: "number" }),
+        currentVersion: 1,
+        migrate: (value) => value,
+      });
+    const firstGame = game("first-game");
+    const secondGame = game("second-game");
     const a = profiles.getActiveProfile()!;
+    profiles.saveActiveProfileBoosterConfigResult(
+      boardConfig("https://board.example.com/s/a"),
+    );
+    const b = profiles.createProfile({
+      name: "B",
+      boosterConfig: boardConfig("https://board.example.com/s/b"),
+    });
+    for (const [id, suffix] of [
+      [a.id, "a"],
+      [b.id, "b"],
+    ]) {
+      profiles.setActiveProfile(id);
+      firstGame.set({ choices: 5 }, "general");
+      secondGame.set({ choices: 6 }, "profile");
+      expect(profiles.getActiveProfile()!.boosterConfig.booster.boardUrl).toBe(
+        `https://board.example.com/s/${suffix}`,
+      );
+    }
+    const state = profiles.getProfilesState();
     expect(
-      settings
-        .set({ url: "https://board.example.com/s/default" }, "general")
-        .isOk(),
-    ).toBe(true);
-    expect(
-      settings.set({ url: "https://board.example.com/s/a" }, "profile").isOk(),
-    ).toBe(true);
-    const b = profiles.createProfile({ name: "B" });
-    profiles.setActiveProfile(b.id);
-    expect(settings.get().url).toBe("https://board.example.com/s/default");
-    settings.set({ url: "https://board.example.com/s/b" }, "profile");
-    settings.set({ url: "https://board.example.com/s/new-default" }, "general");
-    expect(settings.get().url).toBe("https://board.example.com/s/b");
-    profiles.setActiveProfile(a.id);
-    expect(settings.get().url).toBe("https://board.example.com/s/a");
-    expect(settings.clearOverride("url").isOk()).toBe(true);
-    expect(settings.get().url).toBe("https://board.example.com/s/new-default");
-    expect(localStorage.getItem("learn-booster-config")).toBeNull();
+      Object.keys(state.generalGameSettings).some((key) =>
+        key.includes("communication-board"),
+      ),
+    ).toBe(false);
+    expect(Object.keys(localStorage)).toEqual(["learn-booster-profiles:v1"]);
   });
-  it("שומר reload/ייצוא/ייבוא ומבודד משחקים בלי לשנות את סף המחזק", () => {
-    const original = profiles.getActiveProfile()!.boosterConfig;
-    const settings = defineCommunicationBoardSettings("wordys-game");
-    settings.set({ url: "https://board.example.com/s/a" }, "general");
-    expect(defineCommunicationBoardSettings("lotto-game").get().url).toBe("");
+  it("שומר reload/ייצוא/ייבוא בלי לפגוע בכתובת האתר, בסף או בלוח של תלמיד אחר", () => {
+    const a = profiles.getActiveProfile()!;
+    profiles.saveActiveProfileBoosterConfigResult(
+      boardConfig("https://board.example.com/s/a"),
+    );
+    const b = profiles.createProfile({
+      name: "B",
+      boosterConfig: boardConfig("https://board.example.com/s/b"),
+    });
     const exported = profiles.exportProfiles();
     profiles._resetProfilesStateForTesting();
     profiles.hydrateProfiles();
-    expect(defineCommunicationBoardSettings("wordys-game").get().url).toBe(
-      "https://board.example.com/s/a",
+    expect(profiles.getActiveProfile()!.boosterConfig).toEqual(
+      boardConfig("https://board.example.com/s/a"),
     );
     localStorage.clear();
     profiles._resetProfilesStateForTesting();
     profiles.hydrateProfiles();
     profiles.importProfiles(exported, { replace: true });
-    expect(defineCommunicationBoardSettings("wordys-game").get().url).toBe(
-      "https://board.example.com/s/a",
+    profiles.setActiveProfile(b.id);
+    expect(profiles.getActiveProfile()!.boosterConfig).toEqual(
+      boardConfig("https://board.example.com/s/b"),
     );
-    expect(profiles.getActiveProfile()!.boosterConfig).toEqual(original);
+    profiles.setActiveProfile(a.id);
+    expect(profiles.getActiveProfile()!.boosterConfig).toEqual(
+      boardConfig("https://board.example.com/s/a"),
+    );
   });
-  it("דוחה כתובת מסוכנת ואינו משנה את מסמך ההגדרות", () => {
-    const settings = defineCommunicationBoardSettings("test");
-    settings.set({ url: "https://board.example.com/s/a" }, "general");
+  it("דוחה כתובת מסוכנת דרך כותב הפרופיל הקיים, בלי לשנות אחסון", async () => {
+    manager.loadConfigFromStorage();
     const before = localStorage.getItem("learn-booster-profiles:v1");
-    for (const url of [
+    for (const boardUrl of [
       "javascript:alert(1)",
       "http://example.com",
       "https://user:pass@example.com",
       "not-url",
     ])
-      expect(settings.set({ url }, "general").isErr()).toBe(true);
+      expect(
+        (await manager.updateConfigResult(boardConfig(boardUrl))).isErr(),
+      ).toBe(true);
     expect(localStorage.getItem("learn-booster-profiles:v1")).toBe(before);
   });
-  it("פרוטוקול כבוי בברירת מחדל ומיגרציית v2 שומרת את כתובת האתר הקיימת", () => {
-    const current = getDefaultBoosterConfig();
-    expect(current.booster).toMatchObject({
-      expectReady: false,
-      readyTimeoutMs: 8000,
-    });
-    const raw = {
-      ...current,
-      schemaVersion: 2,
-      booster: { siteUrl: "https://existing.example.com" },
-    };
-    const before = structuredClone(raw);
-    expect(decodeBoosterConfig(raw)._unsafeUnwrap().value.booster).toEqual({
-      siteUrl: "https://existing.example.com",
-      expectReady: false,
-      readyTimeoutMs: 8000,
-    });
-    expect(raw).toEqual(before);
-    expect(runBoosterConfigMigrations(raw).schemaVersion).toBe(3);
-    expect(decodeBoosterConfig({ ...raw, booster: null }).isErr()).toBe(true);
-  });
-  it("ממגר גם טיוטה שמורה וייצוא profiles v3 עם מחזק v2", () => {
+  it.each([1, 2, 3])(
+    "ממגר v%i בלי לשנות siteUrl/פרוטוקול ובלי לייבא כתובת ברירת מחדל למשחק",
+    (schemaVersion) => {
+      const raw = {
+        ...boardConfig(),
+        schemaVersion,
+        booster: {
+          siteUrl: "https://existing.example.com",
+          ...(schemaVersion === 3
+            ? { expectReady: true, readyTimeoutMs: 4000 }
+            : {}),
+        },
+      };
+      const before = structuredClone(raw);
+      const expected = {
+        siteUrl: "https://existing.example.com",
+        boardUrl: "",
+        expectReady: schemaVersion === 3,
+        readyTimeoutMs: schemaVersion === 3 ? 4000 : 8000,
+      };
+      expect(decodeBoosterConfig(raw)._unsafeUnwrap().value.booster).toEqual(
+        expected,
+      );
+      expect(runBoosterConfigMigrations(raw)).toMatchObject({
+        schemaVersion: 4,
+        booster: expected,
+      });
+      expect(raw).toEqual(before);
+      expect(decodeBoosterConfig({ ...raw, booster: null }).isErr()).toBe(true);
+    },
+  );
+  it("טוען profiles v3 עם מחזק v3 ומייבא אותו בלי לאבד את המקור או דגלי הפרוטוקול", () => {
     const state = profiles.getProfilesState();
     const old = {
-      ...getDefaultBoosterConfig(),
-      schemaVersion: 2,
-      booster: { siteUrl: "https://old.example.com" },
+      ...boardConfig(),
+      schemaVersion: 3,
+      booster: {
+        siteUrl: "https://old.example.com",
+        expectReady: true,
+        readyTimeoutMs: 4000,
+      },
     };
     const raw = {
       ...state,
       profiles: Object.fromEntries(
-        Object.entries(state.profiles).map(([id, profile]) => [
+        Object.entries(state.profiles).map(([id, p]) => [
           id,
-          { ...profile, boosterConfig: old },
+          { ...p, boosterConfig: old },
         ]),
       ),
       dirtyBoosterConfig: old,
@@ -119,10 +170,18 @@ describe("לוח לפי משחק ופרופיל באותו מקור אמת", () 
     profiles._resetProfilesStateForTesting();
     profiles.hydrateProfiles();
     expect(profiles.getProfilesRecoveryError()).toBeUndefined();
-    expect(profiles.getActiveProfile()!.boosterConfig.schemaVersion).toBe(3);
-    // חוזה dev מנקה טיוטה בטעינה; הסכמה הישנה עדיין חייבת לעבור פענוח בלי לאבד את המקור.
+    expect(profiles.getActiveProfile()!.boosterConfig).toMatchObject({
+      schemaVersion: 4,
+      booster: { boardUrl: "", expectReady: true, readyTimeoutMs: 4000 },
+    });
     expect(profiles.getProfilesState().dirtyBoosterConfig).toBeNull();
-    expect(Object.keys(localStorage).some(key => key.includes(":raw-backup:") && localStorage.getItem(key) === JSON.stringify(raw))).toBe(true);
+    expect(
+      Object.keys(localStorage).some(
+        (key) =>
+          key.includes(":raw-backup:") &&
+          localStorage.getItem(key) === JSON.stringify(raw),
+      ),
+    ).toBe(true);
     const payload = {
       schemaVersion: 3,
       profiles: Object.values(raw.profiles),
@@ -137,16 +196,39 @@ describe("לוח לפי משחק ופרופיל באותו מקור אמת", () 
     );
     expect(payload).toEqual(before);
   });
-  it("שירות המחזק לוכד את כתובת הפרופיל בכל מחזור ומשתמש באותו טיימר", async () => {
+  it("לוח חסר מדולג בהצלחה לפני יצירת iframe/בקשה/טיימר וללא fallback לאתר", async () => {
+    await boosterService.init();
+    const show = vi.fn();
+    const unregister = boosterService.registerSiteControls({
+      show,
+      hide: vi.fn(),
+      toggle: vi.fn(),
+      setUrl: vi.fn(),
+      getIframe: () => null,
+      modalHasHidden: writable(false),
+    });
+    const start = vi.spyOn(boosterService.timer, "start");
+    const result = await boosterService.triggerRewardResult(
+      undefined,
+      boardConfig(),
+    );
+    expect(result._unsafeUnwrap().reason).toBe("skipped");
+    expect(show).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    expect(get(boosterService.rewardRequest)).toBeNull();
+    unregister();
+  });
+  it("שירות המחזק לוכד את כתובת התלמיד בכל מחזור ומשאיר siteUrl שמור ללא שינוי", async () => {
     vi.useFakeTimers();
-    await boosterService.init("board-service-test");
-    const settings = defineCommunicationBoardSettings("board-service-test");
+    await boosterService.init();
     const a = profiles.getActiveProfile()!;
-    settings.set({ url: "https://board.example.com/s/a" }, "profile");
-    const b = profiles.createProfile({ name: "B" });
-    profiles.setActiveProfile(b.id);
-    settings.set({ url: "https://board.example.com/s/b" }, "profile");
-    profiles.setActiveProfile(a.id);
+    profiles.saveActiveProfileBoosterConfigResult(
+      boardConfig("https://board.example.com/s/a"),
+    );
+    const b = profiles.createProfile({
+      name: "B",
+      boosterConfig: boardConfig("https://board.example.com/s/b"),
+    });
     let listener: ((event: MediaOutcome) => void) | undefined;
     const urls: string[] = [];
     const controls: SiteBoosterControls = {
@@ -170,27 +252,29 @@ describe("לוח לפי משחק ופרופיל באותו מקור אמת", () 
       },
     };
     const unregister = boosterService.registerSiteControls(controls);
-    const config = {
-      ...getDefaultBoosterConfig(),
-      rewardType: "board" as const,
-      rewardDisplayDurationMs: 1000,
-    };
-    const first = boosterService.triggerRewardResult(undefined, config);
+    manager.loadConfigFromStorage();
+    const first = boosterService.triggerRewardResult();
     await vi.advanceTimersByTimeAsync(0);
     expect(
       get(boosterService.rewardRequest)!.configSnapshot.booster.siteUrl,
     ).toBe("https://board.example.com/s/a");
     profiles.setActiveProfile(b.id);
+    manager.loadConfigFromStorage();
+    expect(
+      get(boosterService.rewardRequest)!.configSnapshot.booster.siteUrl,
+    ).toBe("https://board.example.com/s/a");
     await vi.advanceTimersByTimeAsync(1000);
     expect((await first).isOk()).toBe(true);
-    const second = boosterService.triggerRewardResult(undefined, config);
+    const second = boosterService.triggerRewardResult();
     await vi.advanceTimersByTimeAsync(1000);
     expect((await second).isOk()).toBe(true);
     expect(urls).toEqual([
       "https://board.example.com/s/a",
       "https://board.example.com/s/b",
     ]);
-    expect(config.booster.siteUrl).toBe("");
+    expect(profiles.getActiveProfile()!.boosterConfig.booster.siteUrl).toBe(
+      "https://existing.example.com",
+    );
     unregister();
   });
 });

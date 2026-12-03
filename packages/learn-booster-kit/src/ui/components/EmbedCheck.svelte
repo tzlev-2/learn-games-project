@@ -29,8 +29,6 @@
     void revision;
     void attempt;
     result = null;
-    loginOpened = false;
-    loginNavigationUnavailable = false;
     loading = Boolean(target && value);
     if (!target || !value) return;
     const controller = new AbortController();
@@ -44,6 +42,16 @@
       clearTimeout(timeout);
       controller.abort();
     };
+  });
+
+  // שמירה אוטומטית של אותה כתובת אינה מבטלת חיווי כניסה או מאפשרת טאב נוסף.
+  // רק יעד חדש או בקשת בדיקה חוזרת מפורשת מתחילים ניסיון התחברות חדש.
+  $effect(() => {
+    void url;
+    void endpoint;
+    void attempt;
+    loginOpened = false;
+    loginNavigationUnavailable = false;
   });
 
   function login() {

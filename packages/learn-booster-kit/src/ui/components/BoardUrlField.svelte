@@ -1,55 +1,27 @@
 <script lang="ts">
-  import { fromStore } from "svelte/store";
-  import type { CommunicationBoardSettings } from "../../lib/config/communication-board";
-  import type {
-    GameSettingsHandle,
-    GameSettingsScope,
-  } from "../../lib/config/game-settings";
+  import { BoardUrlSchema } from "../../schemas";
   import { language } from "../language";
-  import OverriddenMark from "./OverriddenMark.svelte";
-  import { useGameSettingsSaveStatus } from "./GameSettingsPage.svelte";
 
-  let {
-    settings,
-    scope,
-  }: {
-    settings: GameSettingsHandle<CommunicationBoardSettings>;
-    scope: GameSettingsScope;
-  } = $props();
-  const current = $derived(fromStore(settings));
-  const value = $derived.by(() => {
-    const effective = current.current;
-    return scope === "general" ? settings.getGeneral().url : effective.url;
-  });
-  let error = $state(false);
-  const reportSave = useGameSettingsSaveStatus();
-
-  function save(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    error = reportSave(
-      settings.set({ url: input.value.trim() }, scope),
-    ).isErr();
-  }
+  let { value = $bindable() }: { value: string } = $props();
+  const error = $derived(!BoardUrlSchema.allows(value));
 </script>
 
-<OverriddenMark {settings} key="url">
-  <div class="board-url-field">
-    <label for="communicationBoardUrl">{language.booster.boardUrl}</label>
-    <input
-      id="communicationBoardUrl"
-      type="url"
-      {value}
-      onchange={save}
-      dir="ltr"
-      inputmode="url"
-      placeholder="https://example.com/s/set-id"
-      aria-invalid={error}
-      aria-describedby="board-url-help"
-    />
-    <p id="board-url-help">{language.booster.boardHelp}</p>
-    {#if error}<p role="alert">{language.booster.boardUrlError}</p>{/if}
-  </div>
-</OverriddenMark>
+<div class="board-url-field">
+  <label for="communicationBoardUrl">{language.booster.boardUrl}</label>
+  <input
+    id="communicationBoardUrl"
+    type="url"
+    bind:value
+    dir="ltr"
+    inputmode="url"
+    placeholder="https://example.com/s/set-id"
+    aria-invalid={error}
+    aria-describedby="board-url-help"
+  />
+  <p id="board-url-help">{language.booster.boardHelp}</p>
+  {#if !value.trim()}<p role="status">{language.booster.boardMissing}</p>{/if}
+  {#if error}<p role="alert">{language.booster.boardUrlError}</p>{/if}
+</div>
 
 <style>
   .board-url-field {

@@ -127,7 +127,7 @@ export function runStateMigrations(input: AnyState): AnyState {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyBoosterConfig = any;
 
-export const BOOSTER_CONFIG_LATEST = 3;
+export const BOOSTER_CONFIG_LATEST = 4;
 
 const BOOSTER_CONFIG_MIGRATIONS: Record<
   number,
@@ -139,7 +139,12 @@ const BOOSTER_CONFIG_MIGRATIONS: Record<
   },
   3: (config) => {
     const booster = config.booster;
-    if (booster === undefined || (booster !== null && typeof booster === "object" && !Array.isArray(booster))) {
+    if (
+      booster === undefined ||
+      (booster !== null &&
+        typeof booster === "object" &&
+        !Array.isArray(booster))
+    ) {
       config.booster = {
         ...booster,
         siteUrl: booster?.siteUrl ?? "",
@@ -148,6 +153,20 @@ const BOOSTER_CONFIG_MIGRATIONS: Record<
       };
     }
     config.schemaVersion = 3;
+    return config;
+  },
+  4: (config) => {
+    if (
+      config.booster &&
+      typeof config.booster === "object" &&
+      !Array.isArray(config.booster)
+    ) {
+      config.booster = {
+        ...config.booster,
+        boardUrl: config.booster.boardUrl ?? "",
+      };
+    }
+    config.schemaVersion = 4;
     return config;
   },
 };

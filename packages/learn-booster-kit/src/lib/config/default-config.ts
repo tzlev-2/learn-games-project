@@ -54,6 +54,7 @@ const defaultBoosterConfig: BoosterConfig = {
 
   booster: {
     siteUrl: SITE_DEFAULT_URL ?? "",
+    boardUrl: "",
     expectReady: false,
     readyTimeoutMs: 8000,
   },
