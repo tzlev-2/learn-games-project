@@ -12,7 +12,9 @@
 
 בבדיקת האינטגרציה הראשונה API8/8 בשני origins עבר; Google429 הוחלף ב-GitHub שחוסם ב-CSP. Fully10.90.90.9 אימת כתובות iframe שונות לשני פרופילים, ירושה ו-reload, AdminGate וסיום12s. אין טענת כניסה שהושלמה, לוח אמיתי טעון, iPad או שמיעה. נמדד חסם החזרה מטאב: פס טאבים מוסתר, Back יוצא ל-launcher ו-swipe לא מחליף טאבים. לכן נוסף guard בקריאה בלבד של showTabs/showTabCloseButtons: בלי בקרי סגירה זמינים לא נפתח טאב ומוצגת הוראה למורה. הקוד אינו משנה הגדרות מכשיר. קבלת מסלול החזרה החיובי ממתינה לאישור ההורה לתצורת המעבדה. אין FF ל-dev/platform עד הקבלה; main70a07cb והייצור אינם משתנים.
 
-ראיות: /home/user/projects/orchestrator-tasks/learn-games-board-booster-20261203 — REPORT.md, artifacts/validation.json, source-candidate.json, api-live-r2.json ו-native/qa-r5.json. היסטוריית הרנס נשמרה ונבדלת מתוצאת המוצר; ה-guard דורש בדיקת native אחרי הפריסה העדכנית. profiles אינם מסתנכרנים בין origins או מכשירים. הצילומים מיועדים ל-Drive, ללא מדיה בריפו.
+עדכון אחרי פריסת ה-guard: `native/qa-r7.json` עבר20/20 תבחיני הפונקציונליות וההגנה, עם0 page errors, שתי כתובות iframe שונות וסיום12.501s. התחברות במסך מורה ובמסך תלמיד אחרי AdminGate אינה פותחת טאב כשהבקרים מוסתרים, והוראה למורה נראית בצילום. שמונת צילומי הסבב נפתחו בפועל; צילום הגדרות ראשוני חתוך לפני ההודעה, וצילום teacher-navigation-required הוא הראיה המלאה. iframe של Access ללא כניסה נחסם כצפוי; אין טענת לוח טעון. API חי אחרי הפריסה העדכנית עבר8/8 בשני origins, ו-15 חתימות HTML ייצור נשארו זהות. overall native נשארfalse במכוון עד קבלה חיובית של פתיחה/סגירה ב-UI לאחר אישור תצורת Fully; אין FF.
+
+ראיות: /home/user/projects/orchestrator-tasks/learn-games-board-booster-20261203 — REPORT.md, artifacts/validation.json, source-candidate.json, api-live-r3.json ו-native/qa-r7.json. היסטוריית הרנס נשמרה ונבדלת מתוצאת המוצר; ה-guard נבדק ב-native אחרי הפריסה העדכנית; בדיקת החזרה החיובית נשארה בשער. profiles אינם מסתנכרנים בין origins או מכשירים. הצילומים מיועדים ל-Drive, ללא מדיה בריפו.
 
 
 ## 2026-12-03 01:23 IST — שילוב תיקוני Wordys בענף הפלטפורמה
