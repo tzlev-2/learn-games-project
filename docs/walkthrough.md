@@ -1,5 +1,20 @@
 # יומן פיתוח (Walkthrough)
 
+## 2026-12-03 12:53 IST — מחזק לוח תקשורת ובדיקת הטמעה
+
+נוסף סוג board עם כתובת כללית למשחק ודריסה לפי פרופיל בתוך defineGameSettings הקיים. ששת מאתחלי המחזק מוסרים gameId; הכתובת האפקטיבית נלכדת ל-snapshot של הפרס ואינה דורסת siteUrl שמור. BoosterConfig v3 ממגר v1/v2 עם expectReady=false ו-timeout8000ms; מעטפת profiles נשארה v3. אין שינוי בתוכן או במכונת המשחקים.
+
+בפורטל נוסף GET /api/embed-check: HTTPS ציבורי בלבד, עד5 הפניות, עד5 שניות, ללא עוגיות לקוח/גוף תגובה; Access/כניסה, CSP frame-ancestors ו-XFO מפוענחים מול origin הבקשה. מסך המורה מציג אזהרה בלבד, התחברות ובדיקה חוזרת; אתר חסום אינו מקבל קישור התחברות. בבנייה העצמאית אין בדיקת API.
+
+פרוטוקול המוכן מתועד ב-docs/embed-protocol.md: payload מסוג lg-embed-ready/version1, origin מדויק ו-window של frame פעיל. כבוי כברירת מחדל. רק opt-in מפורש ו-timeout מציגים הודעת תלמיד; AdminGate אמיתי קודם לפעולת ההתחברות והפרס מסתיים בטיימר הקיים. אין שינוי ב-AAC-board או ב-Access.
+
+אימות טורי nice10, עד2 workers:33/33 משימות עברו. קיט667 pass,1 skipped,9 todo קיימים; יחידות passcode6/find-letter56/lotto141/sort-cards13/train36/Wordys158; Wordys client14; proxy11 ו-API30. check ו-tsc בקיט, check ושתי בניות בכל ששת המשחקים ו-check/proxy/build בפורטל עברו. לפורטל תצורת בנייה אחת —13 פלטים בסך הכול. MCP בשמונה רכיבים:0 issues; הצעות IO וחוזי store מתועדות.
+
+בבדיקת האינטגרציה הראשונה API8/8 בשני origins עבר; Google429 הוחלף ב-GitHub שחוסם ב-CSP. Fully10.90.90.9 אימת כתובות iframe שונות לשני פרופילים, ירושה ו-reload, AdminGate וסיום12s. אין טענת כניסה שהושלמה, לוח אמיתי טעון, iPad או שמיעה. נמדד חסם החזרה מטאב: פס טאבים מוסתר, Back יוצא ל-launcher ו-swipe לא מחליף טאבים. לכן נוסף guard בקריאה בלבד של showTabs/showTabCloseButtons: בלי בקרי סגירה זמינים לא נפתח טאב ומוצגת הוראה למורה. הקוד אינו משנה הגדרות מכשיר. קבלת מסלול החזרה החיובי ממתינה לאישור ההורה לתצורת המעבדה. אין FF ל-dev/platform עד הקבלה; main70a07cb והייצור אינם משתנים.
+
+ראיות: /home/user/projects/orchestrator-tasks/learn-games-board-booster-20261203 — REPORT.md, artifacts/validation.json, source-candidate.json, api-live-r2.json ו-native/qa-r5.json. היסטוריית הרנס נשמרה ונבדלת מתוצאת המוצר; ה-guard דורש בדיקת native אחרי הפריסה העדכנית. profiles אינם מסתנכרנים בין origins או מכשירים. הצילומים מיועדים ל-Drive, ללא מדיה בריפו.
+
+
 ## 2026-12-03 01:23 IST — שילוב תיקוני Wordys בענף הפלטפורמה
 
 מוזגו עבודות `7097ff5` (כולל 29.11) על בסיס `dev` ‏`4d81556`, תוך שימור profiles v3, הגדרות כלליות ודריסות פרופיל, `defineGameSettings`, מסך `/settings` של הקיט והפניית `/admin/settings`. מפתח המראה והטופס הפרטי לא הוחזרו. שתי היסטוריות היומן נשמרות בהמשך כרשומות של ענפי המקור.

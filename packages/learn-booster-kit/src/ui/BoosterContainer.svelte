@@ -131,12 +131,14 @@
         </div>
       {/if}
 
-      {#if playerConfig?.rewardType === "site"}
+      {#if playerConfig?.rewardType === "site" || playerConfig?.rewardType === "board"}
         <div id="site-main-wrapper">
           <SiteBoosterMain
             config={playerConfig}
             requestId={$rewardRequest?.requestId}
             timer={boosterService.timer}
+            expectReady={playerConfig.booster.expectReady}
+            readyTimeoutMs={playerConfig.booster.readyTimeoutMs}
             bind:this={siteMainInstance}
             onNewConfig={() => {}}
           />

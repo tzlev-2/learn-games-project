@@ -82,12 +82,25 @@ export const BoosterConfigSchemaV2 = BoosterConfigSchemaV1.merge({
   turnsPerReward: SafePositiveIntegerSchema,
   rewardDisplayDurationMs: RewardDurationSchema,
 });
-export const BOOSTER_CONFIG_SCHEMA_VERSION = 2 as const;
-export const BoosterConfigSchema = BoosterConfigSchemaV2;
-export type BoosterConfig = typeof BoosterConfigSchemaV2.infer;
+export const EmbedReadyTimeoutSchema = type("number").narrow(
+  (n) => Number.isSafeInteger(n) && n >= 1000 && n <= 30000,
+);
+export const BoosterConfigSchemaV3 = BoosterConfigSchemaV2.merge({
+  schemaVersion: "3",
+  rewardType: "'video' | 'app' | 'site' | 'board'",
+  booster: {
+    siteUrl: "string",
+    expectReady: "boolean",
+    readyTimeoutMs: EmbedReadyTimeoutSchema,
+  },
+});
+export const BOOSTER_CONFIG_SCHEMA_VERSION = 3 as const;
+export const BoosterConfigSchema = BoosterConfigSchemaV3;
+export type BoosterConfig = typeof BoosterConfigSchemaV3.infer;
 export const BOOSTER_CONFIG_SCHEMA_REGISTRY = {
   1: BoosterConfigSchemaV1,
   2: BoosterConfigSchemaV2,
+  3: BoosterConfigSchemaV3,
 } as const;
 
 // ─── GameSettingsEntry ────────────────────────────────────────────────────────

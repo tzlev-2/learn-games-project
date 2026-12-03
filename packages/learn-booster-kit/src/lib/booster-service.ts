@@ -26,6 +26,7 @@ import {
 } from "./watchdog/reward-watchdog";
 import { createOverlayChannel, sendCommand } from "./overlay/overlay-channel";
 import { loadOverlaySettings } from "./overlay/overlay-settings";
+import { defineCommunicationBoardSettings } from "./config/communication-board";
 
 // גבול מכשיר: מאמתים רק את היכולות הנדרשות, בלי להניח שכל API הטאבלט קיים.
 const FullyRewardApiSchema = type({
@@ -115,7 +116,13 @@ class BoosterService {
   }
 
   private initPromise?: Promise<BoosterServiceInitialized>;
-  public async init(): Promise<BoosterServiceInitialized> {
+  private boardGameId?: string;
+  private boardSettings?: ReturnType<typeof defineCommunicationBoardSettings>;
+  public async init(gameId?: string): Promise<BoosterServiceInitialized> {
+    if (gameId && gameId !== this.boardGameId) {
+      this.boardGameId = gameId;
+      this.boardSettings = defineCommunicationBoardSettings(gameId);
+    }
     if (this.initialized) {
       this.registerGlobalWatchdogTools();
       return this as BoosterServiceInitialized;
@@ -266,6 +273,10 @@ class BoosterService {
         cause: decoded.error,
       });
     const config = decoded.value.value;
+    if (config.rewardType === "board") {
+      // snapshot בלבד: כתובת הלוח נשארת במסמך הכללי/דריסת הפרופיל, לא ב-siteUrl השמור.
+      config.booster.siteUrl = this.boardSettings?.get().url ?? "";
+    }
     const rewardSessionId = ++this.nextRewardId;
     const requestId = `reward-${rewardSessionId}`;
     this.activeRewardSessionId = rewardSessionId;
@@ -295,7 +306,7 @@ class BoosterService {
           });
         config.video.videos = videos.value.videos;
       }
-      if (config.rewardType === "site" && !config.booster.siteUrl.trim())
+      if ((config.rewardType === "site" || config.rewardType === "board") && !config.booster.siteUrl.trim())
         return err({ kind: "empty-source", summary: "No site URL", requestId });
       this.requestStore.set({
         requestId,
@@ -346,13 +357,14 @@ class BoosterService {
         });
       if (gameConfig?.delay) await sleep(gameConfig.delay);
       const activeControls = controls;
-      let observedPlaying = false;
+      let observedPresentation = false;
       const failure = new Promise<never>((_, reject) => {
         this.failReward = reject;
         unsubscribeOutcome = activeControls.subscribeOutcome?.(
           (event: MediaOutcome) => {
             if (event.requestId !== requestId) return;
-            if (event.status === "playing") observedPlaying = true;
+            // הודעת מורה מוצגת עד סוף הטיימר גם כשאין תוכן iframe זמין.
+            if (event.status === "playing" || event.status === "login-required") observedPresentation = true;
             if (event.status === "error")
               reject({
                 kind: "media",
@@ -387,7 +399,7 @@ class BoosterService {
         modalHasHidden: controls.modalHasHidden,
       });
       const reason = await Promise.race([done, closed, failure]);
-      if (observable && !observedPlaying && reason !== "closed")
+      if (observable && !observedPresentation && reason !== "closed")
         return err({
           kind: "timeout",
           summary: "Media never reported playing",

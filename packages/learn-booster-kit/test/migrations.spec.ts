@@ -230,28 +230,28 @@ describe("runStateMigrations", () => {
 // ─── runBoosterConfigMigrations ───────────────────────────────────────────────
 
 describe("runBoosterConfigMigrations", () => {
-  it("BOOSTER_CONFIG_LATEST is 2", () => {
-    expect(BOOSTER_CONFIG_LATEST).toBe(2);
+  it("BOOSTER_CONFIG_LATEST is 3", () => {
+    expect(BOOSTER_CONFIG_LATEST).toBe(3);
   });
 
-  it("v1 config → v2 preserves fields", () => {
+  it("v1 config → v3 preserves fields", () => {
     const config = { ...v1Config, schemaVersion: 1 };
     const result = runBoosterConfigMigrations(config);
-    expect(result.schemaVersion).toBe(2);
+    expect(result.schemaVersion).toBe(3);
     expect(result.appVersion).toBe(config.appVersion);
   });
 
-  it("config without schemaVersion → migrates from 1 to 2 (fallback)", () => {
+  it("config without schemaVersion → migrates from 1 to 3 (fallback)", () => {
     // שדה schemaVersion חסר — getSafeVersion מחזיר 1 = LATEST → passthrough
     const config = { ...v1Config };
     const result = runBoosterConfigMigrations(config);
-    expect(result.schemaVersion).toBe(2);
+    expect(result.schemaVersion).toBe(3);
   });
 
-  it("config with invalid schemaVersion → migrates from 1 to 2", () => {
+  it("config with invalid schemaVersion → migrates from 1 to 3", () => {
     const config = { ...v1Config, schemaVersion: "invalid" };
     const result = runBoosterConfigMigrations(config);
-    expect(result.schemaVersion).toBe(2);
+    expect(result.schemaVersion).toBe(3);
   });
 
   it("does not mutate input", () => {

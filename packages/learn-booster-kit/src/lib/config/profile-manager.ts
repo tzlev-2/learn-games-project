@@ -20,6 +20,7 @@ import {
 import { language } from "../../ui/language";
 import { writeStored } from "./config-storage";
 import type { ConfigError } from "./config-validation";
+import { isRecord } from "./config-validation";
 
 import type {
   BoosterConfig,
@@ -396,10 +397,16 @@ export function importProfiles(
       `Unsupported profiles schema version: ${envelope.schemaVersion}`,
     );
   }
+  const withMigratedConfigs = isRecord(payload) ? {
+    ...payload,
+    profiles: envelope.profiles.map(profile => isRecord(profile) && isRecord(profile.boosterConfig)
+      ? { ...profile, boosterConfig: runBoosterConfigMigrations(profile.boosterConfig) }
+      : profile),
+  } : payload;
   const checked =
     envelope.schemaVersion === 2
-      ? ProfilesExportPayloadSchema.omit("generalGameSettings")(payload)
-      : ProfilesExportPayloadSchema(payload);
+      ? ProfilesExportPayloadSchema.omit("generalGameSettings")(withMigratedConfigs)
+      : ProfilesExportPayloadSchema(withMigratedConfigs);
   if (checked instanceof type.errors)
     throw new Error(`Invalid import payload: ${checked.summary}`);
   const migrated = runStateMigrations({
@@ -580,6 +587,9 @@ function loadFromStorage(): boolean {
         profile.boosterConfig = runBoosterConfigMigrations(
           profile.boosterConfig,
         );
+    }
+    if (migrated.dirtyBoosterConfig) {
+      migrated.dirtyBoosterConfig = runBoosterConfigMigrations(migrated.dirtyBoosterConfig);
     }
     migrateStoredGameSettings(migrated);
     const result = ProfilesStateSchema(migrated);
