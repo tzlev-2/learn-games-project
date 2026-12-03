@@ -3,6 +3,7 @@
     fetchEmbedCheck,
     openEmbedLogin,
     type EmbedCheckResult,
+    type EmbedLoginSession,
   } from "../../lib/embed/embedding";
   import { language } from "../language";
   import RefreshIcon from "../primitives/icons/RefreshIcon.svelte";
@@ -22,6 +23,8 @@
   let attempt = $state(0);
   let loginOpened = $state(false);
   let loginNavigationUnavailable = $state(false);
+  let loginManaged = $state(false);
+  let session: EmbedLoginSession | null = null;
 
   $effect(() => {
     const value = url.trim();
@@ -52,11 +55,19 @@
     void attempt;
     loginOpened = false;
     loginNavigationUnavailable = false;
+    return () => { session?.cancel(); session = null; };
   });
 
   function login() {
     if (loginOpened || result?.status !== "login-required") return;
-    loginOpened = openEmbedLogin(url);
+    session = openEmbedLogin(url, (reason) => {
+      session = null;
+      loginOpened = false;
+      loginNavigationUnavailable = reason === "unavailable";
+      attempt++;
+    });
+    loginOpened = session !== null;
+    loginManaged = session?.managed ?? false;
     loginNavigationUnavailable = !loginOpened;
   }
 </script>
@@ -87,7 +98,7 @@
     {#if result?.status === "login-required"}<p class="note">
         {text.anonymousNote}
       </p>{/if}
-    {#if loginOpened}<p class="note">{text.returnFromLogin}</p>{/if}
+    {#if loginOpened}<p class="note">{loginManaged ? text.managedReturnFromLogin : text.returnFromLogin}</p>{/if}
     {#if loginNavigationUnavailable}<p class="note" role="alert">{text.tabNavigationRequired}</p>{/if}
   </div>
 {/if}

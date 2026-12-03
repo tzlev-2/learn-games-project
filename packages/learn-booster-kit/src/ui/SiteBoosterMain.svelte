@@ -145,6 +145,20 @@
     failed = true;
     report(source, "error");
   }
+  function retryAfterLogin() {
+    if (!visible || !activeSource) return;
+    clearTimeout(readyTimeout);
+    loginRequired = false;
+    iframeLoaded = false;
+    failed = false;
+    const source = activeSource = { ...activeSource, revision: ++sourceRevision };
+    // רענון frame אינו מתחיל מחדש את זמן הפרס שכבר רץ.
+    if (source.expectsReady) readyTimeout = setTimeout(() => {
+      if (!visible || activeSource !== source) return;
+      loginRequired = true;
+      report(source, "login-required");
+    }, readyDeadline);
+  }
   export const boosterController: SiteBoosterControls = {
     show: showModal,
     hide: hideModal,
@@ -192,7 +206,7 @@
         </header>
         <div class="relative bg-gray-200">
           {#if loginRequired && activeSource}
-            <EmbedLoginPrompt url={activeSource.url} />
+            <EmbedLoginPrompt url={activeSource.url} onReturn={retryAfterLogin} />
           {:else if failed}
             <p role="alert">{language.siteError}</p>
           {:else if activeSource}

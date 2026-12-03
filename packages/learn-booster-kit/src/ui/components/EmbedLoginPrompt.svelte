@@ -1,16 +1,29 @@
 <script lang="ts">
   import AdminGate from "../AdminGate.svelte";
+  import { onDestroy } from "svelte";
   import SettingsIcon from "../primitives/icons/SettingsIcon.svelte";
   import { language } from "../../lib/language";
-  import { openEmbedLogin } from "../../lib/embed/embedding";
-  let { url }: { url: string } = $props();
+  import { openEmbedLogin, fetchEmbedCheck, embedCheckEndpoint, type EmbedLoginSession } from "../../lib/embed/embedding";
+  let { url, onReturn }: { url: string; onReturn?: () => void } = $props();
   let unlocked = $state(false);
   let loginOpened = $state(false);
   let loginNavigationUnavailable = $state(false);
+  let loginManaged = $state(false);
+  let session: EmbedLoginSession | null = null;
+  const controller = new AbortController();
+  onDestroy(() => { controller.abort(); session?.cancel(); });
 
   function login() {
     if (!unlocked || loginOpened) return;
-    loginOpened = openEmbedLogin(url);
+    session = openEmbedLogin(url, async () => {
+      session = null;
+      await fetchEmbedCheck(url, embedCheckEndpoint(window.location.pathname), controller.signal);
+      if (controller.signal.aborted) return;
+      loginOpened = false;
+      onReturn?.();
+    });
+    loginOpened = session !== null;
+    loginManaged = session?.managed ?? false;
     loginNavigationUnavailable = !loginOpened;
   }
 </script>
@@ -22,7 +35,7 @@
       >{language.embedLogin}</button
     >
     {#if loginOpened}<p class="return-note">
-        {language.embedReturnFromLogin}
+        {loginManaged ? language.embedManagedReturnFromLogin : language.embedReturnFromLogin}
       </p>{/if}
     {#if loginNavigationUnavailable}<p class="return-note" role="alert">{language.embedTabNavigationRequired}</p>{/if}
   {:else}
