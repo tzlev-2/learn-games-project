@@ -8,6 +8,7 @@
     children: Snippet;
     mode?: "native" | "fallback";
     label?: string;
+    tooltipAlign?: "start" | "end";
   }
 
   let {
@@ -15,6 +16,7 @@
     children,
     mode = "native",
     label = language.gateLabel,
+    tooltipAlign = "start",
   }: Props = $props();
 
   let clickCount = $state(0);
@@ -123,9 +125,15 @@
   {#if showTooltip}
     <div
       transition:fade={{ duration: 200 }}
-      class="absolute top-full mt-2 start-0 w-48 bg-slate-800 text-white text-xs p-2 rounded-lg shadow-lg z-50 text-center pointer-events-none"
+      class:start-0={tooltipAlign === "start"}
+      class:end-0={tooltipAlign === "end"}
+      class="absolute top-full mt-2 w-48 bg-slate-800 text-white text-xs p-2 rounded-lg shadow-lg z-50 text-center pointer-events-none"
     >
-      <div class="absolute -top-1 start-4 w-2 h-2 bg-slate-800 rotate-45"></div>
+      <div
+        class:start-4={tooltipAlign === "start"}
+        class:end-4={tooltipAlign === "end"}
+        class="absolute -top-1 w-2 h-2 bg-slate-800 rotate-45"
+      ></div>
       <p>{language.gateInstructions}</p>
     </div>
   {/if}
