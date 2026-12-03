@@ -7,6 +7,11 @@ const GAME_UPSTREAMS: Readonly<Record<string, string>> = Object.freeze({
 	wordys: 'https://lg-wordys.pages.dev'
 });
 
+const INTEGRATION_PORTAL_HOSTS = new Set([
+	'integration.learn-games.pages.dev',
+	'integration.learn-games.tzlev.ovh'
+]);
+
 type UpstreamFetch = (request: Request) => Promise<Response>;
 
 /** מחזיר יעד מורשה בלבד, עם הנתיב והשאילתה המקוריים של הבקשה. */
@@ -15,6 +20,10 @@ export function getGameUpstream(requestUrl: URL): URL | null {
 	if (!slug || !Object.hasOwn(GAME_UPSTREAMS, slug)) return null;
 
 	const upstream = new URL(GAME_UPSTREAMS[slug]);
+	// הפרדה מפורשת: פריסת אינטגרציה אינה מחליפה את יעדי הייצור.
+	if (INTEGRATION_PORTAL_HOSTS.has(requestUrl.hostname)) {
+		upstream.hostname = `integration.${upstream.hostname}`;
+	}
 	const target = new URL(requestUrl);
 	target.protocol = upstream.protocol;
 	target.host = upstream.host;

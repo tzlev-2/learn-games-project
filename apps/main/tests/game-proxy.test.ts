@@ -3,13 +3,37 @@ import { describe, it } from 'node:test';
 import { getGameUpstream, proxyGameRequest } from '../src/lib/server/game-proxy';
 
 const publicOrigin = 'https://integration.learn-games.pages.dev';
-const upstreamOrigin = 'https://lg-passcode.pages.dev';
+const upstreamOrigin = 'https://integration.lg-passcode.pages.dev';
 
 describe('בחירת יעד המשחק', () => {
 	it('מנתב כל אחד מששת המשחקים ליעד הייעודי', () => {
 		for (const slug of ['passcode', 'find-letter', 'lotto', 'sort-cards', 'train-addition', 'wordys']) {
 			const path = `/games/${slug}/settings/__data.json?x=1`;
-			assert.equal(getGameUpstream(new URL(path, publicOrigin))?.href, `https://lg-${slug}.pages.dev${path}`);
+			assert.equal(getGameUpstream(new URL(path, publicOrigin))?.href, `https://integration.lg-${slug}.pages.dev${path}`);
+		}
+	});
+
+	it('מנתב גם את דומיין האינטגרציה המשותף לאותם יעדי preview', () => {
+		for (const slug of ['passcode', 'find-letter', 'lotto', 'sort-cards', 'train-addition', 'wordys']) {
+			const path = `/games/${slug}/settings?scope=profile`;
+			assert.equal(
+				getGameUpstream(new URL(path, 'https://integration.learn-games.tzlev.ovh'))?.href,
+				`https://integration.lg-${slug}.pages.dev${path}`
+			);
+		}
+	});
+
+	it('שומר יעדי ייצור עבור דומייני הייצור ושמות דומים שאינם ברשימה', () => {
+		for (const origin of [
+			'https://learn-games.tzlev.ovh',
+			'https://learn-games.pages.dev',
+			'https://integration.learn-games.tzlev.ovh.example.com',
+			'https://preview.learn-games.pages.dev'
+		]) {
+			for (const slug of ['passcode', 'find-letter', 'lotto', 'sort-cards', 'train-addition', 'wordys']) {
+				const path = `/games/${slug}/`;
+				assert.equal(getGameUpstream(new URL(path, origin))?.href, `https://lg-${slug}.pages.dev${path}`);
+			}
 		}
 	});
 
