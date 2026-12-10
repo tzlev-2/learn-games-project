@@ -4,6 +4,7 @@ import { get, writable } from "svelte/store";
 import { type } from "arktype";
 import { defineGameSettings } from "../src/lib/config/game-settings";
 import { getDefaultBoosterConfig } from "../src/lib/config/default-config";
+import { DEFAULT_BOARD_URL } from "../src/lib/config/board-url";
 import { decodeBoosterConfig } from "../src/lib/config/config-validation";
 import { runBoosterConfigMigrations } from "../src/lib/config/migrations";
 import * as profiles from "../src/lib/config/profile-manager";
@@ -196,28 +197,46 @@ describe("לוח משותף לפרופיל התלמיד בכל המשחקים", 
     );
     expect(payload).toEqual(before);
   });
-  it("לוח חסר מדולג בהצלחה לפני יצירת iframe/בקשה/טיימר וללא fallback לאתר", async () => {
-    await boosterService.init();
-    const show = vi.fn();
-    const unregister = boosterService.registerSiteControls({
-      show,
-      hide: vi.fn(),
-      toggle: vi.fn(),
-      setUrl: vi.fn(),
-      getIframe: () => null,
-      modalHasHidden: writable(false),
-    });
-    const start = vi.spyOn(boosterService.timer, "start");
-    const result = await boosterService.triggerRewardResult(
-      undefined,
-      boardConfig(),
-    );
-    expect(result._unsafeUnwrap().reason).toBe("skipped");
-    expect(show).not.toHaveBeenCalled();
-    expect(start).not.toHaveBeenCalled();
-    expect(get(boosterService.rewardRequest)).toBeNull();
-    unregister();
-  });
+  it.each(["", "   "])(
+    "לוח חסר (%j) פותח את המסך הראשי של הלוח, בלי לכתוב אותו לפרופיל וללא fallback לאתר",
+    async (boardUrl) => {
+      vi.useFakeTimers();
+      await boosterService.init();
+      profiles.saveActiveProfileBoosterConfigResult(boardConfig(boardUrl));
+      manager.loadConfigFromStorage();
+      const urls: string[] = [];
+      let listener: ((event: MediaOutcome) => void) | undefined;
+      const unregister = boosterService.registerSiteControls({
+        setUrl: (url) => urls.push(url),
+        getIframe: () => null,
+        show: () => {
+          listener?.({
+            requestId: get(boosterService.rewardRequest)!.requestId,
+            status: "playing",
+          });
+          boosterService.timer.start();
+        },
+        hide: () => {},
+        toggle: () => {},
+        modalHasHidden: writable(false),
+        subscribeOutcome: (cb) => {
+          listener = cb;
+          return () => {
+            listener = undefined;
+          };
+        },
+      });
+      const reward = boosterService.triggerRewardResult();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await reward)._unsafeUnwrap().reason).toBe("duration-ended");
+      expect(urls).toEqual([DEFAULT_BOARD_URL]);
+      expect(profiles.getActiveProfile()!.boosterConfig.booster).toMatchObject({
+        boardUrl,
+        siteUrl: "https://existing.example.com",
+      });
+      unregister();
+    },
+  );
   it("שירות המחזק לוכד את כתובת התלמיד בכל מחזור ומשאיר siteUrl שמור ללא שינוי", async () => {
     vi.useFakeTimers();
     await boosterService.init();
