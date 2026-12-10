@@ -6,6 +6,7 @@ import GameSettingsPageFixture from "./fixtures/GameSettingsPageFixture.svelte";
 import { defineGameSettings } from "../src/lib/config/game-settings";
 import { runBoosterConfigMigrations } from "../src/lib/config/migrations";
 import { getDefaultBoosterConfig } from "../src/lib/config/default-config";
+import { DEFAULT_BOARD_URL } from "../src/lib/config/board-url";
 import * as profiles from "../src/lib/config/profile-manager";
 import * as manager from "../src/lib/config/config-manager";
 import { language } from "../src/ui/language";
@@ -138,6 +139,20 @@ describe("כתובת לוח במסך הקיט", () => {
     ).toBe("https://board.example.com/s/a");
     expect(profiles.getProfilesState().generalGameSettings).toEqual({});
     expect(Object.keys(localStorage)).toEqual(["learn-booster-profiles:v1"]);
+  });
+  it("ללא כתובת בודק את ההטמעה של המסך הראשי ומציע בו התחברות", async () => {
+    render();
+    await vi.advanceTimersByTimeAsync(350);
+    await settle();
+    const checked = new URL(
+      String(vi.mocked(fetch).mock.calls[0][0]),
+      "https://games.example.com",
+    );
+    expect(checked.searchParams.get("url")).toBe(DEFAULT_BOARD_URL);
+    expect(document.body.textContent).toContain(language.embed.login);
+    expect(
+      document.querySelector<HTMLInputElement>("#communicationBoardUrl")!.value,
+    ).toBe("");
   });
   it("שומר חיווי יכולות Fully חסרות גם כששמירה אוטומטית בודקת שוב את אותה כתובת", async () => {
     vi.stubGlobal("fully", { getBooleanSetting: () => "false" });

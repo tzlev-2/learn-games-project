@@ -1,6 +1,7 @@
 import { type } from "arktype";
 import { err, ok, type Result } from "./result";
 import { decodeBoosterConfig } from "./config/config-validation";
+import { resolveBoardUrl } from "./config/board-url";
 import { loadVideoUrlsResult } from "./video/video-loader";
 import type {
   RewardRequest,
@@ -267,14 +268,8 @@ class BoosterService {
       });
     const config = decoded.value.value;
     if (config.rewardType === "board") {
-      // מחזור ללא לוח מדולג לפני יצירת בקשה, controls או טיימר; המשחק ממשיך בשקט.
-      if (!config.booster.boardUrl.trim())
-        return ok({
-          requestId: `reward-${++this.nextRewardId}`,
-          reason: "skipped",
-        });
       // snapshot בלבד: הכתובת המשותפת לתלמיד אינה דורסת את כתובת מחזק האתר השמורה.
-      config.booster.siteUrl = config.booster.boardUrl;
+      config.booster.siteUrl = resolveBoardUrl(config.booster.boardUrl);
     }
     const rewardSessionId = ++this.nextRewardId;
     const requestId = `reward-${rewardSessionId}`;

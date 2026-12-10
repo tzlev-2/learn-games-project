@@ -124,7 +124,7 @@ export interface ObservableControls {
 }
 export interface RewardCompletion {
   requestId: string;
-  reason: "duration-ended" | "closed" | "returned" | "skipped";
+  reason: "duration-ended" | "closed" | "returned";
 }
 export interface RewardError {
   kind:

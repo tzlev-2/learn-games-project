@@ -4,6 +4,7 @@
   import { onMount, untrack } from "svelte";
   import { loadVideoUrlsResult } from "../../lib/video/video-loader";
   import { settingsEqual } from "../../lib/config/game-settings-core";
+  import { resolveBoardUrl } from "../../lib/config/board-url";
   import { settingsSaveErrorMessage } from "./save-feedback";
   import * as configManager from "../../lib/config/config-manager";
   import { log } from "../../lib/logger.svelte";
@@ -68,7 +69,7 @@
   let mediaSerial = 0;
   let embedRevision = $state(0);
   const embedUrl = $derived(newConfig.rewardType === "board"
-    ? newConfig.booster.boardUrl
+    ? resolveBoardUrl(newConfig.booster.boardUrl)
     : newConfig.booster.siteUrl);
 
   let videoDisplayTime = $state(msToSec(initialConfig.rewardDisplayDurationMs));
