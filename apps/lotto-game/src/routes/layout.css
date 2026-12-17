@@ -4,6 +4,14 @@
 
 @import 'learn-booster-kit/styles';
 
+/* גובה מוגבל לשורש: מסך ההגדרות של הקיט גולל בתוך עצמו (overscroll-behavior: contain).
+   בלי גובה ל-html/body הוא מתארך לכל התוכן, אינו גולל, וחוסם את גלילת המסמך. */
+html,
+body {
+	height: 100%;
+	margin: 0;
+}
+
 /* ===== Container Query לאזור המשחק ===== */
 .game-container {
 	/* הגדרת האלמנט כקונטיינר - חובה לשימוש ב-cqmin/cqmax */
