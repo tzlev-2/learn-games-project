@@ -56,6 +56,7 @@
         "arktype": "^2.2.0",
         "idb-keyval": "^6.2.2",
         "learn-booster-kit": "*",
+        "learning-core": "workspace:*",
       },
       "devDependencies": {
         "@sveltejs/adapter-auto": "^7.0.0",
@@ -487,6 +488,13 @@
         "vite": "npm:rolldown-vite@7.2.5",
         "vite-plugin-vercel": "^9.0.5",
         "vitest": "^4.0.15",
+      },
+    },
+    "packages/learning-core": {
+      "name": "learning-core",
+      "version": "0.1.0",
+      "dependencies": {
+        "arktype": "^2.2.0",
       },
     },
   },
@@ -1506,6 +1514,8 @@
     "konva": ["konva@9.3.22", "", {}, "sha512-yQI5d1bmELlD/fowuyfOp9ff+oamg26WOCkyqUyc+nczD/lhRa3EvD2MZOoc4c1293TAubW9n34fSQLgSeEgSw=="],
 
     "learn-booster-kit": ["learn-booster-kit@workspace:packages/learn-booster-kit"],
+
+    "learning-core": ["learning-core@workspace:packages/learning-core"],
 
     "levn": ["levn@0.4.1", "", { "dependencies": { "prelude-ls": "^1.2.1", "type-check": "~0.4.0" } }, "sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ=="],
 

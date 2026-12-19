@@ -29,6 +29,8 @@
  *           └─ סיום cooldown ─→ PLAYING (אותו לוח, אותו target)
  */
 
+import { planReview, prioritize } from 'learning-core';
+import { startSession, currentHistory } from './learning.svelte';
 import { boosterService } from 'learn-booster-kit';
 import { pickBoard } from '../utils/pick-board';
 import { toBoardCard, type BoardCard } from '../content/board-card';
@@ -57,6 +59,9 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 class GameState {
+	private previousReview = false;
+	private session: ReturnType<typeof startSession>;
+	private recordChoice?: (card: BoardCard) => void;
 	status = $state<GameStatus>('IDLE');
 	board = $state<BoardCard[]>([]);
 	target = $state<BoardCard | null>(null);
@@ -100,19 +105,27 @@ class GameState {
 		const provider = currentProvider();
 		const deck = provider.generateDeck(currentSelection(), currentProviderSettings());
 		const areItemsSimilar = provider.areItemsSimilar?.bind(provider);
-		this.board = pickBoard({
+		const picked = pickBoard({
 			count: settings.totalCellsInGrid,
 			items: deck,
 			avoidSimilar: settings.avoidSimilar,
 			isSimilar: areItemsSimilar
-		}).map((item) => toBoardCard(provider, item));
+		});
+		// בלוחות של שאלה אחת משאירים לפחות כל לוח שני לתרגול רגיל.
+		const skip = this.previousReview && settings.effectiveQuestionsPerBoard === 1;
+		const plan = planReview(skip ? undefined : currentHistory(), picked, deck,
+			settings.voiceEnabled && settings.autoSpeakOnNewRound,
+			settings.avoidSimilar ? areItemsSimilar : undefined);
+		this.previousReview = !!plan.priority;
+		const cards = plan.board.map(item => toBoardCard(provider, item));
+		this.board = plan.priority ? shuffle(cards) : cards;
 
 		// מאפסים את מונה השאלות בלוח החדש
 		this.questionsAnsweredInBoard = 0;
 
 		// תור השאלות — דגימת `effectiveQuestionsPerBoard` כרטיסים אקראיים מהלוח
 		const questionsCount = settings.effectiveQuestionsPerBoard;
-		this.remainingTargets = shuffle(this.board).slice(0, questionsCount);
+		this.remainingTargets = prioritize(shuffle(this.board), questionsCount, plan.priority);
 		this.advanceToNextTarget(/* isFirstOnBoard */ true);
 	}
 
@@ -130,6 +143,7 @@ class GameState {
 		}
 
 		this.target = next;
+		this.recordChoice = this.session?.(next, this.board, settings.voiceEnabled && settings.autoSpeakOnNewRound);
 		this.round += 1;
 		this.shakingId = null;
 		this.status = 'PLAYING';
@@ -165,6 +179,7 @@ class GameState {
 		if (this.status !== 'PLAYING' || !this.target) return;
 		if (this.isOnCooldown) return;
 
+		this.recordChoice?.(card);
 		if (card.id === this.target.id) {
 			this.handleCorrect();
 		} else {
@@ -260,6 +275,8 @@ class GameState {
 	 * איפוס מלא של המשחק (כפתור "משחק חדש")
 	 */
 	resetGame(): void {
+		this.previousReview = false;
+		this.session = startSession();
 		this.score = 0;
 		this.round = 0;
 		this.correctInCurrentSet = 0;

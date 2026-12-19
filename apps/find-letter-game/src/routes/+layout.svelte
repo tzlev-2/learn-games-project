@@ -4,7 +4,8 @@
   import { language } from "$lib/services/language";
   import { settingsSaveStatus } from "$lib/stores/settings.svelte";
   import { initializeBooster } from "$lib/services/booster-init";
-  import { BoosterContainer } from "learn-booster-kit";
+  import { readHistory } from "$lib/stores/learning.svelte";
+  import { BoosterContainer, getActiveProfile } from "learn-booster-kit";
 
   let { children } = $props();
   let ready = $state(false);
@@ -13,7 +14,10 @@
     let mounted = true;
     void initializeBooster()
       .then(() => {
-        if (mounted) ready = true;
+        if (!mounted) return;
+        ready = true;
+        const id = getActiveProfile()?.id;
+        if (id) void readHistory(id);
       })
       .catch((error) => console.error(language.initializationError, error));
     return () => {
