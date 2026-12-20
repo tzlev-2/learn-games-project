@@ -16,8 +16,20 @@ import { boosterService } from "learn-booster-kit";
 
 export type GamePhase = "IDLE" | "ENTERING" | "ERROR" | "SUCCESS" | "REWARD";
 
+import { learning } from "./learning";
+
 class GameStateStore {
+  private practice?: ReturnType<typeof learning.startSession>;
   // --- State Machine ---
+  startPractice() {
+    this.practice = learning.startSession();
+  }
+
+  // לעולם אין לתעד ספרות, מיקום ספרה או את הקוד עצמו.
+  private observe(type: "recall.completed" | "recall.error" | "recall.hint") {
+    void this.practice?.emit({ type, data: { guided: settings.showHint } });
+  }
+
   state = $state<GamePhase>("IDLE");
 
   // --- Input ---
@@ -83,6 +95,7 @@ class GameStateStore {
         this.digitStatuses[pos] = "correct";
       } else {
         this.digitStatuses[pos] = "wrong";
+        this.observe("recall.error");
         this.state = "ERROR";
         this.cooldownUntilTs = Date.now() + settings.cooldownMs;
         if (settings.voiceEnabled) speakWrong();
@@ -134,6 +147,7 @@ class GameStateStore {
    */
   useHint(): void {
     if (this.isHintOnCooldown) return;
+    this.observe("recall.hint");
     // שלב 1: הצגת רמז, שלב 2: המתנה — סדרתיים
     this.hintVisibleUntilTs = Date.now() + settings.hintVisibleMs;
     this.hintCooldownUntilTs = Date.now() + settings.hintVisibleMs + settings.hintCooldownMs;
@@ -165,6 +179,7 @@ class GameStateStore {
    * בדיקת סיסמא — נקרא אוטומטית לאחר הזנת כל הספרות
    */
   private checkPasscode(): void {
+    this.observe(this.entered === settings.passcode ? "recall.completed" : "recall.error");
     if (this.entered === settings.passcode) {
       // === הצלחה ===
       this.state = "SUCCESS";

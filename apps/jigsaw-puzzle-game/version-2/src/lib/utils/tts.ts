@@ -2,17 +2,7 @@
  * מודול TTS — Fully Kiosk → Web Speech API → silent
  */
 
-interface FullyKiosk {
-  textToSpeech(text: string, locale?: string, engine?: string): void;
-}
-
-declare global {
-  interface Window {
-    fully?: FullyKiosk;
-  }
-}
-
-function getFullyKiosk(): FullyKiosk | undefined {
+function getFullyKiosk() {
   if (typeof window !== "undefined" && window.fully) {
     return window.fully;
   }

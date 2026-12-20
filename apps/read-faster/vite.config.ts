@@ -3,7 +3,9 @@ import { svelteTesting } from '@testing-library/svelte/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
-export default defineConfig({
+const config = {
+  ssr: { noExternal: ['learning-core', 'learning-kit', 'learning-evaluators'] },
+  optimizeDeps: { exclude: ['learning-core', 'learning-kit', 'learning-evaluators'] },
 	plugins: [tailwindcss(), sveltekit()],
 
 	test: {
@@ -36,4 +38,6 @@ export default defineConfig({
 	server: {
 		host: '0.0.0.0',
 	}
-});
+};
+
+export default defineConfig(config);

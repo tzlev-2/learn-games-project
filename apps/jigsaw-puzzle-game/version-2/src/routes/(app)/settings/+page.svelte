@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { LocalLearningPanel } from 'learning-kit';
+	import { learning } from '$lib/learning';
   import { goto } from "$app/navigation";
   import { slide } from "svelte/transition";
   import { settings } from "$lib/stores/settings.svelte";
@@ -105,6 +107,7 @@
     </div>
 
     <div class="space-y-6">
+      <LocalLearningPanel {learning} />
 
       <!-- ===== בוחר פרופיל ===== -->
       <div class="rounded-2xl bg-gradient-to-r from-sky-100 to-indigo-100 p-5 shadow-md">

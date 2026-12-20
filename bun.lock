@@ -105,6 +105,8 @@
       "name": "version-2",
       "version": "0.0.1",
       "dependencies": {
+        "learning-evaluators": "workspace:*",
+        "learning-kit": "workspace:*",
         "learn-booster-kit": "workspace:*",
       },
       "devDependencies": {
@@ -296,6 +298,8 @@
       "name": "passcode-practice",
       "version": "0.1.0",
       "dependencies": {
+        "learning-evaluators": "workspace:*",
+        "learning-kit": "workspace:*",
         "arktype": "^2.2.0",
         "learn-booster-kit": "*",
       },
@@ -317,6 +321,10 @@
     "apps/read-faster": {
       "name": "read-faster",
       "version": "0.0.1",
+      "dependencies": {
+        "learning-evaluators": "workspace:*",
+        "learning-kit": "workspace:*",
+      },
       "devDependencies": {
         "@chromatic-com/storybook": "^3.2.4",
         "@eslint/compat": "^1.2.5",
@@ -360,6 +368,7 @@
       "name": "sort-cards-game",
       "version": "0.1.0",
       "dependencies": {
+        "learning-kit": "workspace:*",
         "arktype": "^2.2.0",
         "learn-booster-kit": "*",
       },
@@ -382,6 +391,7 @@
       "name": "train-addition-game",
       "version": "0.1.0",
       "dependencies": {
+        "learning-kit": "workspace:*",
         "arktype": "^2.2.0",
         "dotenv": "^17.2.3",
         "learn-booster-kit": "*",
@@ -408,6 +418,8 @@
       "name": "wordys-game",
       "version": "0.6.0",
       "dependencies": {
+        "learning-evaluators": "workspace:*",
+        "learning-kit": "workspace:*",
         "arktype": "^2.2.0",
         "dotenv": "^17.2.3",
         "learn-booster-kit": "*",

@@ -5,6 +5,8 @@ import { playwright } from '@vitest/browser-playwright';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
+  ssr: { noExternal: ['learning-core', 'learning-kit', 'learning-evaluators'] },
+  optimizeDeps: { exclude: ['learning-core', 'learning-kit', 'learning-evaluators'] },
 	server: {
 		allowedHosts: true,
 		host: true,

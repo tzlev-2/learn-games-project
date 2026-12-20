@@ -454,3 +454,20 @@ describe('הקראת אותיות מול צליל ההצלחה', () => {
 		});
 	});
 });
+
+import { wordEvent } from './learning-events';
+it('tracks mistakes even without sound but omits free input, deletes and stale events', () => {
+	const before = initial();
+	const edit = {
+		type: 'edit' as const, generation: before.generation, occurrenceId: before.current!.occurrenceId,
+		value: 'private-input', source: 'physical' as const, now: 1
+	};
+	const apply = (value: string) => transition(before, { ...edit, value }, { ...policy, errorFeedback: false }).state;
+	const wrong = apply(edit.value);
+	expect(wordEvent(before, wrong, edit, false)).toEqual({
+		type: 'word.error', data: { word: before.current!.targetWord, beginner: false }
+	});
+	expect(wordEvent(wrong, before, { ...edit, value: '' }, false)).toBeUndefined();
+	expect(wordEvent(before, before, { ...edit, generation: -1 }, false)).toBeUndefined();
+	expect(wordEvent(before, complete(before).state, { ...edit, value: before.current!.targetWord }, false)?.type).toBe('word.completed');
+});

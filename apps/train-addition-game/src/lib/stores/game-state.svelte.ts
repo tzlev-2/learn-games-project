@@ -21,7 +21,17 @@ import { boosterService } from "learn-booster-kit";
 /**
  * מחלקת ניהול מצב המשחק
  */
+import { learning } from "./learning";
+
 class GameStateStore {
+  private practice?: ReturnType<typeof learning.startSession>;
+  private question?: ReturnType<ReturnType<typeof learning.startSession>["startQuestion"]>;
+
+  startGame() {
+    this.practice = learning.startSession();
+    this.startRound();
+  }
+
   // מצב נוכחי
   state = $state<GameState>("INIT");
 
@@ -98,6 +108,13 @@ class GameStateStore {
       // בדיקה אם סיימנו את קבוצה B
       if (this.round.addedB >= this.round.b) {
         this.state = "CHOOSE_ANSWER";
+        this.practice ??= learning.startSession();
+        const { a, b, choices } = this.round;
+        const problem = a + " + " + b;
+        this.question = this.practice.startQuestion({
+          target: { id: problem, display: problem },
+          board: choices.map(value => ({ id: String(value), display: String(value) }))
+        });
         if (settings.voiceEnabled) {
           speakChooseAnswer(this.round.a, this.round.b);
         }
@@ -109,6 +126,9 @@ class GameStateStore {
     if (this.state !== "CHOOSE_ANSWER") return;
     if (this.isOnCooldown) return;
 
+    void this.question?.recordAttempt({
+      id: String(answer), display: String(answer), correct: answer === this.round.correct
+    });
     if (answer === this.round.correct) {
       // תשובה נכונה
       this.state = "FEEDBACK_CORRECT";
@@ -188,6 +208,8 @@ class GameStateStore {
    * איפוס המשחק
    */
   reset(): void {
+    this.practice = undefined;
+    this.question = undefined;
     this.state = "INIT";
     this.roundNumber = 0;
     this.correctCount = 0;

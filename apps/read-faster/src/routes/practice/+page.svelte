@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { learning } from '$lib/learning';
 	import { goto } from '$app/navigation';
 	import { WordSession, WordSetCalculator, WordProgress } from '$lib/utils/wordUtils';
 	import { CONFIG } from '$lib/constants/config';
@@ -34,12 +36,22 @@
 	// מצב השלמת הסט
 	let isCompleted = $state(false);
 
+	let practice: ReturnType<typeof learning.tracker.startSession> | undefined;
+	function track(type: 'reading.shown' | 'reading.image' | 'reading.reveal' | 'reading.finished') {
+		if (currentWord) void practice?.emit({ type, data: { word: currentWord.text, level: currentWord.level } });
+	}
+	function beginPractice() {
+		practice = learning.tracker.startSession();
+		track('reading.shown');
+	}
+	onMount(beginPractice);
+
 	startSession();
 
 	// מצב גלוי/מוסתר של התמונה והמילה
 	let isImageVisible = $state(false);
 	let isWordVisible = $state(false);
-	let hideWordTimeout: number;
+	let hideWordTimeout: ReturnType<typeof setTimeout>;
 
 	function startSession() {
 		// יצירת סט המילים הנוכחי - עם סינון לפי שלב
@@ -86,7 +98,9 @@
 			wordsPerRepetition: session.wordsPerRepetition,
 			totalRepetitions: session.totalRepetitions
 		});
+		if (nextState.currentIndex === session.currentIndex) return;
 		session.currentIndex = nextState.currentIndex;
+		track('reading.shown');
 
 		setupWordVisibility();
 
@@ -103,7 +117,9 @@
 			wordsPerRepetition: session.wordsPerRepetition,
 			totalRepetitions: session.totalRepetitions
 		});
+		if (prevState.currentIndex === session.currentIndex) return;
 		session.currentIndex = prevState.currentIndex;
+		track('reading.shown');
 
 		setupWordVisibility();
 
@@ -124,6 +140,7 @@
 
 		// אם סיימנו את כל החזרות, מציגים את מסך הסיום
 		if (WordSession.isComplete(session)) {
+			if (!isCompleted) track('reading.finished');
 			isCompleted = true;
 		}
 	}
@@ -134,6 +151,7 @@
 		);
 		set++; // עדכון הסט לסט הבא
 		startSession();
+		beginPractice();
 	}
 
 	function handleRepeatSet() {
@@ -141,6 +159,7 @@
 			`/practice?set=${data.set}&wordsPerSet=${data.wordsPerSet}&repetitions=${data.repetitions}&hideAfterSeconds=${hideAfterSeconds}&wordIndex=1&level=${level}`
 		);
 		startSession();
+		beginPractice();
 	}
 
 	function handleHome() {
@@ -180,6 +199,7 @@
 
 	// ניהול מקשי מקלדת
 	function handleImageCardClick() {
+		if (!isImageVisible) track('reading.image');
 		isImageVisible = true;
 		isWordVisible = true;
 		startHideWordTimer(); // הפעלת טיימר להסתרת המילה
@@ -187,6 +207,7 @@
 
 	function handleWordCardClick() {
 		if (!isWordVisible) {
+			track('reading.reveal');
 			isWordVisible = true;
 			startHideWordTimer(); // הפעלת טיימר להסתרת המילה
 		}

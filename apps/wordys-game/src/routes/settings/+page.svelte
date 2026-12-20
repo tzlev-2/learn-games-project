@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { LearningPanel } from 'learning-kit';
+	import { learning } from '$lib/stores/learning';
 	import { useNavigation } from '$lib/navigation/navigation-context';
 	import { appPath, localPath } from '$lib/navigation/app-path';
 	import { parseReturnTarget } from '$lib/navigation/return-target';
@@ -54,7 +56,10 @@
 				config={$configStore}
 				handleShowVideo={(config) => void boosterService.triggerReward(undefined, config)}
 			>
-				{#snippet gameSection(scope)}<SettingsControls {scope} />{/snippet}
+				{#snippet gameSection(scope)}
+					<LearningPanel tracker={learning} />
+					<SettingsControls {scope} />
+				{/snippet}
 			</GameSettingsPage>
 		{/if}
 	</div>

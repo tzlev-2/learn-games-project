@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { LearningPanel } from 'learning-kit';
+  import { learning } from '$lib/stores/learning';
   import SettingsControls from "./_components/SettingsControls.svelte";
   import { goto } from "$app/navigation";
   import { base } from "$app/paths";
@@ -34,7 +36,10 @@
       config={$configStore}
       handleShowVideo={(config) => void boosterService.triggerReward(undefined, config)}
     >
-      {#snippet gameSection(scope)}<SettingsControls {scope} />{/snippet}
+      {#snippet gameSection(scope)}
+        <LearningPanel tracker={learning} />
+        <SettingsControls {scope} />
+      {/snippet}
     </GameSettingsPage>
   {/if}
 </div>

@@ -18,6 +18,10 @@
 		"storybook": "storybook dev -p 6006",
 		"build-storybook": "storybook build"
 	},
+	"dependencies": {
+		"learning-evaluators": "workspace:*",
+		"learning-kit": "workspace:*"
+	},
 	"devDependencies": {
 		"@chromatic-com/storybook": "^3.2.4",
 		"@eslint/compat": "^1.2.5",

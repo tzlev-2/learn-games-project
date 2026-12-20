@@ -10,7 +10,23 @@ import { speakCorrect, speakWrong } from "$lib/utils/tts";
 import { get } from "svelte/store";
 import { boosterService, shuffleArray } from "learn-booster-kit";
 
+import { learning } from "./learning";
+
 class GameStateStore {
+  private practice?: ReturnType<typeof learning.startSession>;
+  private question?: ReturnType<ReturnType<typeof learning.startSession>["startQuestion"]>;
+
+  private beginCard() {
+    const card = this.currentCard;
+    if (!card || !this.round) return;
+    const def = this.round.definition;
+    this.question = this.practice?.startQuestion({
+      target: { id: JSON.stringify([this.currentPack?.id, def.id, card.id]), display: card.ttsText || card.content || card.id },
+      context: def.title,
+      board: def.categories.map(c => ({ id: c.id, display: c.name }))
+    });
+  }
+
   state = $state<GameState>("INIT");
 
   // נתוני סיבוב נוכחי
@@ -71,6 +87,7 @@ class GameStateStore {
    * התחלת משחק חדש
    */
   startGame(): void {
+    this.practice = learning.startSession();
     const pack = getPackById(settings.contentPackId) ?? getDefaultPack();
     this.currentPack = pack;
 
@@ -122,6 +139,7 @@ class GameStateStore {
     };
 
     this.roundNumber++;
+    this.beginCard();
     this.state = "PLAYING";
   }
 
@@ -141,6 +159,9 @@ class GameStateStore {
     const card = this.round.cards.find((c) => c.id === cardId);
     if (!card || card.status !== "active") return;
 
+    const selected = this.round.definition.categories.find(c => c.id === categoryId);
+    if (!selected) return;
+    void this.question?.recordAttempt({ id: selected.id, display: selected.name, correct: card.categoryId === categoryId });
     if (card.categoryId === categoryId) {
       // נכון!
       card.status = "sorted";
@@ -191,6 +212,7 @@ class GameStateStore {
     if (nextIndex !== -1) {
       this.round.cards[nextIndex].status = "active";
       this.round.currentCardIndex = nextIndex;
+      this.beginCard();
       this.state = "PLAYING";
     } else {
       // כל הכרטיסים מוינו

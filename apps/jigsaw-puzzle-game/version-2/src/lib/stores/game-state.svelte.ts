@@ -20,7 +20,13 @@ function shuffle<T>(arr: T[]): T[] {
   return result;
 }
 
+import { learning } from "$lib/learning";
+
 class GameStateStore {
+  private practice?: ReturnType<typeof learning.tracker.startSession>;
+  private get puzzleData() {
+    return { image: this.currentImage?.name ?? "", pieces: this.totalPieces + 1 };
+  }
   phase = $state<GamePhase>("INIT");
 
   // חבילת תמונות נוכחית
@@ -75,6 +81,7 @@ class GameStateStore {
    * טעינת פאזל חדש מהתור
    */
   loadPuzzle(): void {
+    this.practice = undefined;
     if (this.imageQueue.length === 0) {
       console.error("No images in queue");
       this.phase = "INIT";
@@ -98,6 +105,10 @@ class GameStateStore {
    * הפאזל מוכן למשחק
    */
   puzzleReady(): void {
+    if (!this.practice) {
+      this.practice = learning.tracker.startSession();
+      void this.practice.emit({type:"puzzle.ready", data:this.puzzleData});
+    }
     this.phase = "PLAYING";
   }
 
@@ -105,6 +116,7 @@ class GameStateStore {
    * חלק התחבר
    */
   onPieceConnected(count: number = 1): void {
+    void this.practice?.emit({type:"puzzle.joined",data:{count}});
     this.connectedPieces += count;
     this.phase = "PIECE_FEEDBACK";
     playSnap();
@@ -120,6 +132,8 @@ class GameStateStore {
    * הפאזל הושלם
    */
   onPuzzleSolved(): void {
+    void this.practice?.emit({type:"puzzle.solved",data:this.puzzleData});
+    this.practice = undefined;
     this.puzzlesSolved++;
     this.winsSinceLastReward++;
     this.phase = "PUZZLE_COMPLETE";

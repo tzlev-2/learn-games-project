@@ -7,3 +7,5 @@ export { default as ProgressChart } from './ProgressChart.svelte';
 export { default as MistakesTable } from './MistakesTable.svelte';
 export { default as SessionHistory } from './SessionHistory.svelte';
 export { default as EventReport } from './EventReport.svelte';
+export { default as LocalLearningPanel } from './LocalLearningPanel.svelte';
+export { localLearning } from './local';

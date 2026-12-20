@@ -18,6 +18,8 @@
 		"gen": "wrangler types"
 	},
 	"dependencies": {
+		"learning-evaluators": "workspace:*",
+		"learning-kit": "workspace:*",
 		"learn-booster-kit": "workspace:*"
 	},
 	"devDependencies": {

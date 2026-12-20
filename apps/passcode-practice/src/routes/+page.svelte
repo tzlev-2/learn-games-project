@@ -15,6 +15,7 @@
   let isRewardPending = $state(false);
 
   onMount(() => {
+    gameState.startPractice();
     let mounted = true;
     void initializeBooster()
       .then(() => {

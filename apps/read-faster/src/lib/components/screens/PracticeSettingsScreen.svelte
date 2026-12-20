@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { LocalLearningPanel } from 'learning-kit';
+	import { learning } from '$lib/learning';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { goto } from '$app/navigation';
 	import { CONFIG } from '$lib/constants/config';
@@ -42,6 +44,7 @@
 </script>
 
 <div class="flex flex-col items-center justify-center space-y-8 px-4 py-12">
+	<LocalLearningPanel {learning} />
 	<h1 class="text-4xl font-bold">הגדרות תרגול</h1>
 
 	<div class="flex flex-col items-center space-y-6">

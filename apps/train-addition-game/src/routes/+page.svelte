@@ -8,7 +8,7 @@
 
   async function handleStart() {
     await initializeBooster();
-    gameState.startRound(); // Initialize state if needed
+    gameState.startGame();
     goto(`${base}/game`);
   }
 </script>

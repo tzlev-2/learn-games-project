@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { LearningPanel } from 'learning-kit';
+  import { learning } from '$lib/stores/learning';
   import { goto } from "$app/navigation";
   import { base } from "$app/paths";
   import { onMount } from "svelte";
@@ -53,6 +55,7 @@
       void boosterService.triggerReward(undefined, config)}
   >
     {#snippet gameSection(scope)}
+      <LearningPanel tracker={learning} />
       <GameSettingsFields {scope} />
     {/snippet}
   </GameSettingsPage>

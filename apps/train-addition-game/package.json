@@ -18,6 +18,7 @@
     "deploy:lg": "bun run build:lg && CLOUDFLARE_ACCOUNT_ID=a2681969546c8fbafdc45737bd367a6f bunx wrangler pages deploy .svelte-kit/cloudflare-lg --project-name lg-train-addition --branch main"
   },
   "dependencies": {
+    "learning-kit": "workspace:*",
     "dotenv": "^17.2.3",
     "learn-booster-kit": "*",
     "arktype": "^2.2.0"
