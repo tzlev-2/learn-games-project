@@ -9,7 +9,7 @@ import {
 	type SessionState
 } from './session';
 import { learning } from '../stores/learning';
-import { wordEvent } from './learning-events';
+import { wordEvent, typingStep } from './learning-events';
 import { createSessionEffects } from './session-effects';
 
 /** המעטפת מחילה מעבר לפני הפעלת כל פקודה אסינכרונית. */
@@ -18,6 +18,7 @@ export function createSessionController(getPolicy: () => SessionPolicy) {
 	let error = $state<SessionContentError | null>(null);
 	let lastReturnTarget = $state('/select');
 	let serial = 0;
+	let hidden = false;
 	let practice: ReturnType<typeof learning.startSession> | undefined;
 	let activeKey: string | null = null;
 	let learnerId: string | undefined;
@@ -30,7 +31,11 @@ export function createSessionController(getPolicy: () => SessionPolicy) {
 		if (event.type === 'restart') practice = learning.startSession();
 		if (!next.diagnostics.length) {
 			const signal = wordEvent(state, next.state, event, policy.beginnerMode);
-			if (signal) void practice?.emit(signal);
+			if (signal?.type === 'word.started') hidden = false;
+			const step = typingStep(state, next.state, event, hidden);
+			hidden = step.hidden;
+			const batch = step.signal ? [step.signal] : [];
+			if (batch.length || signal) void practice?.emitBatch(signal ? [...batch, signal] : batch);
 		}
 		state = next.state;
 		for (const command of next.commands) {

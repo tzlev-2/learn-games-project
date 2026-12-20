@@ -1,7 +1,12 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import type { LearningEvent } from 'learning-core';
 	import { t } from './language';
 	import type { Tracker } from './tracker';
-	let { tracker }: { tracker: Tracker } = $props();
+	let {
+		eventDetails,
+		tracker,
+	}: { eventDetails?: Snippet<[readonly LearningEvent[]]>; tracker: Tracker } = $props();
 	const history = $derived($tracker.history);
 	import { onMount } from 'svelte';
 	import EventReport from './EventReport.svelte';
@@ -20,19 +25,24 @@
 	>
 		<summary
 			>{t.title} · <bdi>{profile.name}</bdi>
-			{#if history}<span class={{ active: history.enabled }}>{history.enabled ? t.active : t.off}</span
+			{#if history}<span class={{ active: history.enabled }}
+					>{history.enabled ? t.active : t.off}</span
 				>{/if}
 		</summary>
 		{#key profile.id}
 			<LearningSettings {tracker} />
 			{#if !tracker.usesQuestions}
-				<EventReport {tracker} evaluator={tracker.evaluator} />
+				<EventReport {eventDetails} {tracker} evaluator={tracker.evaluator} />
 			{/if}
 			{#if tracker.usesQuestions || history?.questions.length}<LearningReport {tracker} />{/if}
 		{/key}
 	</details>
 	{#if $tracker.failed}<p role="alert">
-			{$tracker.failure === 'future' ? t.future : $tracker.failure === 'invalid' ? t.invalid : t.error}
+			{$tracker.failure === 'future'
+				? t.future
+				: $tracker.failure === 'invalid'
+					? t.invalid
+					: t.error}
 		</p>{/if}
 {/if}
 

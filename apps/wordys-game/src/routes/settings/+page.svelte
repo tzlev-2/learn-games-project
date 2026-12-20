@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { typingRows } from 'learning-evaluators';
+	import TypingReport from './_components/TypingReport.svelte';
 	import { LearningPanel } from 'learning-kit';
 	import { learning } from '$lib/stores/learning';
 	import { useNavigation } from '$lib/navigation/navigation-context';
@@ -57,7 +59,12 @@
 				handleShowVideo={(config) => void boosterService.triggerReward(undefined, config)}
 			>
 				{#snippet gameSection(scope)}
-					<LearningPanel tracker={learning} />
+					<LearningPanel tracker={learning}>
+						{#snippet eventDetails(events)}
+							<TypingReport rows={typingRows(events)} />
+						{/snippet}
+					</LearningPanel>
+					<small>{language.typing.notice}</small>
 					<SettingsControls {scope} />
 				{/snippet}
 			</GameSettingsPage>

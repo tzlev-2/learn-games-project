@@ -1,3 +1,4 @@
+import { typingSignal, filteredSignal } from './schemas/typing-v4';
 import type { Evaluator, LearningEvent } from 'learning-core';
 import { activityText as t } from './language';
 import { recallSignal, spellingSignal, readingSignal, puzzleSignal } from './schemas/activities-v4';
@@ -23,11 +24,13 @@ export const recall: Evaluator = {
 	measure: (events) => attempts(events, 'recall'),
 };
 export const spelling: Evaluator = {
-	accepts: (e) => spellingSignal.allows(e),
+	accepts: (e) => spellingSignal.allows(e) || typingSignal.allows(e) || filteredSignal.allows(e),
 	describe: (e) =>
-		spellingSignal.allows(e)
-			? [t[e.type], e.data.word, e.data.beginner ? t.basic : t.regular].join(' · ')
-			: e.type,
+		typingSignal.allows(e) || filteredSignal.allows(e)
+			? t[e.type] + ' · ' + e.data.word
+			: spellingSignal.allows(e)
+				? [t[e.type], e.data.word, e.data.beginner ? t.basic : t.regular].join(' · ')
+				: e.type,
 	metrics: [total('started', t.started), ...practiceMetrics],
 	measure: (events) => ({ started: count(events, 'word.started'), ...attempts(events, 'word') }),
 };

@@ -51,6 +51,8 @@ export const activityText = {
 	'recall.completed': 'קוד שהושלם',
 	'recall.error': 'שגיאה בהזנה',
 	'recall.hint': 'בקשת רמז',
+	'word.filtered': 'עריכה מסוננת',
+	'word.edit': 'עריכת מילה',
 	'word.started': 'מילה לתרגול',
 	'word.completed': 'הקלדה הושלמה',
 	'word.error': 'הקלדה שגויה',

@@ -455,19 +455,73 @@ describe('הקראת אותיות מול צליל ההצלחה', () => {
 	});
 });
 
-import { wordEvent } from './learning-events';
+import { wordEvent, typingStep } from './learning-events';
 it('tracks mistakes even without sound but omits free input, deletes and stale events', () => {
 	const before = initial();
 	const edit = {
-		type: 'edit' as const, generation: before.generation, occurrenceId: before.current!.occurrenceId,
-		value: 'private-input', source: 'physical' as const, now: 1
+		type: 'edit' as const,
+		generation: before.generation,
+		occurrenceId: before.current!.occurrenceId,
+		value: 'private-input',
+		source: 'physical' as const,
+		now: 1
 	};
-	const apply = (value: string) => transition(before, { ...edit, value }, { ...policy, errorFeedback: false }).state;
+	const apply = (value: string) =>
+		transition(before, { ...edit, value }, { ...policy, errorFeedback: false }).state;
 	const wrong = apply(edit.value);
 	expect(wordEvent(before, wrong, edit, false)).toEqual({
-		type: 'word.error', data: { word: before.current!.targetWord, beginner: false }
+		type: 'word.error',
+		data: { word: before.current!.targetWord, beginner: false }
 	});
 	expect(wordEvent(wrong, before, { ...edit, value: '' }, false)).toBeUndefined();
 	expect(wordEvent(before, before, { ...edit, generation: -1 }, false)).toBeUndefined();
-	expect(wordEvent(before, complete(before).state, { ...edit, value: before.current!.targetWord }, false)?.type).toBe('word.completed');
+	expect(
+		wordEvent(before, complete(before).state, { ...edit, value: before.current!.targetWord }, false)
+			?.type
+	).toBe('word.completed');
+});
+
+it('records blocked attempts, replacement, deletion and paste without retaining filtered text', () => {
+	const start = initial({}, [{ id: 'm', word: 'מים', contentRevision: '1' }]);
+	function edit(
+		previous: string,
+		value: string,
+		beginnerMode = false,
+		hidden = false,
+		paste = false
+	) {
+		const before = { ...start, typedValue: previous };
+		const event = {
+			type: 'edit' as const,
+			generation: before.generation,
+			occurrenceId: before.current!.occurrenceId,
+			value,
+			source: paste ? ('paste' as const) : ('virtual' as const),
+			now: 100
+		};
+		const after = transition(before, event, { ...policy, beginnerMode }).state;
+		return typingStep(before, after, event, hidden);
+	}
+	expect(edit('מ', 'מט', true).signal?.data).toMatchObject({
+		added: 'ט',
+		removed: '',
+		position: 2,
+		errorAt: 2,
+		blocked: true
+	});
+	expect(edit('מטם', 'מים').signal?.data).toMatchObject({
+		added: 'י',
+		removed: 'ט',
+		position: 2,
+		errorAt: 0,
+		blocked: false
+	});
+	expect(edit('מט', 'מ').signal?.data).toMatchObject({ added: '', removed: 'ט' });
+	expect(edit('', 'מים', false, false, true).signal?.data).toMatchObject({ source: 'paste' });
+	expect(edit('', 'פרטי', false, false, true).hidden).toBe(true);
+	expect(edit('פרטי', 'פ', false, true).signal?.data).toEqual({ word: 'מים' });
+	expect(edit('פ', '', false, true).hidden).toBe(false);
+	expect(edit('', '12345').signal?.type).toBe('word.filtered');
+	expect(edit('', 'מ'.repeat(100)).signal?.type).toBe('word.filtered');
+	expect(edit('מ', 'מ').signal).toBeUndefined();
 });

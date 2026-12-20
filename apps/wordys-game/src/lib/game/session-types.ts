@@ -66,7 +66,7 @@ export type SessionEvent =
 			generation: number;
 			occurrenceId: string;
 			value: string;
-			source: 'physical' | 'virtual' | 'composition';
+			source: 'paste' | 'physical' | 'virtual' | 'composition';
 			now: number;
 			letter?: string;
 	  }

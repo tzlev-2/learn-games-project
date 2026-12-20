@@ -31,7 +31,7 @@
 	let finished = $derived(
 		state?.phase === 'completed' || (state?.phase === 'reward' && !state.current)
 	);
-	function edit(value: string, source: 'physical' | 'virtual' | 'composition', letter?: string) {
+	function edit(value: string, source: 'paste' | 'physical' | 'virtual' | 'composition', letter?: string) {
 		if (!state || !current) return state?.typedValue ?? '';
 		session.dispatch({
 			type: 'edit',

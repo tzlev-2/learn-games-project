@@ -5,7 +5,11 @@
 		disabled: boolean;
 		error: boolean;
 		virtual: boolean;
-		onEdit: (value: string, source: 'physical' | 'composition', letter?: string) => string;
+		onEdit: (
+			value: string,
+			source: 'paste' | 'physical' | 'composition',
+			letter?: string
+		) => string;
 	}
 	let { value, disabled, error, virtual, onEdit }: Props = $props();
 	let composing = $state(false);
@@ -13,7 +17,11 @@
 	function focusInput(element: HTMLInputElement) {
 		if (!disabled) element.focus({ preventScroll: true });
 	}
-	function commit(element: HTMLInputElement, source: 'physical' | 'composition', letter?: string) {
+	function commit(
+		element: HTMLInputElement,
+		source: 'paste' | 'physical' | 'composition',
+		letter?: string
+	) {
 		const accepted = onEdit(element.value, source, letter);
 		// הדפדפן עלול לא לרנדר ערך שנדחה כי ה-prop נשאר זהה.
 		element.value = accepted;
@@ -49,7 +57,7 @@
 		}
 		commit(
 			event.currentTarget,
-			'physical',
+			event instanceof InputEvent && event.inputType === 'insertFromPaste' ? 'paste' : 'physical',
 			event instanceof InputEvent ? (event.data ?? undefined) : undefined
 		);
 	}}

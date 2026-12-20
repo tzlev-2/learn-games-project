@@ -1,9 +1,20 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import type { LearningEvent } from 'learning-core';
 	import { evaluate, type Evaluator } from 'learning-core';
 	import type { Tracker } from './tracker';
 	import { t } from './language';
-	let { tracker, evaluator, sessionId }: { tracker: Tracker; evaluator: Evaluator; sessionId?: string } =
-		$props();
+	let {
+		eventDetails,
+		tracker,
+		evaluator,
+		sessionId,
+	}: {
+		eventDetails?: Snippet<[readonly LearningEvent[]]>;
+		tracker: Tracker;
+		evaluator: Evaluator;
+		sessionId?: string;
+	} = $props();
 	let selected = $state('');
 	const sessions = $derived(evaluate($tracker.history ?? {}, evaluator).reverse());
 	const current = $derived(sessions.find((s) => s.id === (sessionId ?? selected)) ?? sessions[0]);
@@ -13,17 +24,20 @@
 	{#if !sessionId}<select aria-label={t.activity} bind:value={selected}>
 			{#each sessions as session, i}
 				<option value={i === 0 ? '' : session.id}
-					>{t.practice} {sessions.length - i} · {new Date(session.at).toLocaleString('he-IL')}</option
+					>{t.practice}
+					{sessions.length - i} · {new Date(session.at).toLocaleString('he-IL')}</option
 				>
 			{/each}
 		</select>{/if}
+	{@render eventDetails?.(current.events)}
 	<details class="timeline">
 		<summary>{current.events.length} {t.events}</summary>
 		<ol>
 			{#each current.events as event}
 				<li>
-					<bdi>{new Date(event.at).toLocaleTimeString('he-IL')}</bdi> · {evaluator.describe?.(event) ??
-						event.type}
+					<bdi>{new Date(event.at).toLocaleTimeString('he-IL')}</bdi> · {evaluator.describe?.(
+						event,
+					) ?? event.type}
 				</li>
 			{/each}
 		</ol>
@@ -48,7 +62,8 @@
 							value={result.threshold}
 							onchange={(e) => {
 								const input = e.currentTarget;
-								if (input.value && input.validity.valid) void tracker.setGoal(m.id, input.valueAsNumber);
+								if (input.value && input.validity.valid)
+									void tracker.setGoal(m.id, input.valueAsNumber);
 								else input.value = String(result.threshold);
 							}}
 						/>
