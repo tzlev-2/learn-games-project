@@ -182,6 +182,8 @@
         "@playwright/test": "^1.51.1",
         "caniuse-lite": "^1.0.30001745",
         "dotenv": "^16.4.7",
+        "learning-evaluators": "workspace:*",
+        "learning-kit": "workspace:*",
         "vite-plugin-css-injected-by-js": "^3.5.2",
       },
       "devDependencies": {
@@ -499,12 +501,21 @@
         "arktype": "^2.2.0",
       },
     },
+    "packages/learning-evaluators": {
+      "name": "learning-evaluators",
+      "version": "0.1.0",
+      "dependencies": {
+        "arktype": "^2.2.0",
+        "learning-core": "workspace:*"
+      }
+    },
     "packages/learning-kit": {
       "name": "learning-kit",
       "version": "0.1.0",
       "dependencies": {
         "idb-keyval": "^6.2.2",
         "learning-core": "workspace:*",
+        "learning-evaluators": "workspace:*",
         "svelte": "^5.43.8"
       },
       "devDependencies": {
@@ -1533,6 +1544,8 @@
     "learn-booster-kit": ["learn-booster-kit@workspace:packages/learn-booster-kit"],
 
     "learning-core": ["learning-core@workspace:packages/learning-core"],
+
+    "learning-evaluators": ["learning-evaluators@workspace:packages/learning-evaluators"],
 
     "learning-kit": ["learning-kit@workspace:packages/learning-kit"],
 

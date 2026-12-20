@@ -1,0 +1,12 @@
+{
+  "name": "learning-evaluators",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./answers": "./src/answers.ts", "./gingim": "./src/gingim.ts" },
+  "scripts": { "test": "bun test" },
+  "dependencies": {
+    "arktype": "^2.2.0",
+    "learning-core": "workspace:*"
+  }
+}

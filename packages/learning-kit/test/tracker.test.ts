@@ -92,3 +92,29 @@ it('recommends only available items in the same context while tracking is active
 	await tracker.setTracking(false);
 	expect(tracker.recommendTarget([target], 'rhythm')).toBeUndefined();
 });
+
+import { salad } from 'learning-evaluators';
+it('rejects invalid batches atomically and persists events and thresholds only for the active learner', async () => {
+	const { options, switchTo } = fixture();
+	const tracker = createLearningTracker({ ...options, evaluator: salad });
+	const signal = { type: 'task.action', data: { action: 'tomato' } };
+	const session = tracker.startSession();
+	expect(await session.emit(signal)).toBe(false);
+	await tracker.setTracking(true);
+	expect(await session.emitBatch([signal, { type: 'unknown', data: {} }])).toBe(false);
+	expect(tracker.currentHistory()?.events).toBeUndefined();
+	expect(await session.emit(signal)).toBe(true);
+	await tracker.setGoal('accuracy', 67);
+	await tracker.setGoal('accuracy', 101);
+	await tracker.load();
+	expect(tracker.currentHistory()?.thresholds).toEqual({ accuracy: 67 });
+	switchTo('two');
+	await tracker.setTracking(true);
+	expect(await session.emit(signal)).toBe(false);
+	expect(tracker.currentHistory()?.events).toBeUndefined();
+	switchTo('one');
+	await tracker.load();
+	expect(tracker.currentHistory()?.events).toHaveLength(1);
+	await tracker.clear();
+	expect(tracker.currentHistory()?.thresholds).toBeUndefined();
+});

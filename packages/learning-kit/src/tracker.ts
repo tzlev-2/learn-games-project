@@ -1,6 +1,12 @@
+import { answers } from 'learning-evaluators/answers';
 import { writable, get } from 'svelte/store';
 import {
 	record,
+	appendEvent,
+	eventSchema,
+	type Signal,
+	type Evaluator,
+	type LearningEvent,
 	reviewQueue,
 	type History,
 	type Item,
@@ -19,6 +25,7 @@ export type TrackerOptions = {
 	storage?: LearningStorage;
 	storageKey?: (learnerId: string) => string;
 	adaptive?: boolean;
+	evaluator?: Evaluator;
 	now?: () => number;
 	uid?: () => string;
 };
@@ -83,7 +90,30 @@ export function createLearningTracker(options: TrackerOptions) {
 		const ready = run();
 		const version = generation;
 		const session = uid();
+		async function emitBatch(signals: readonly (Signal & { at?: number })[]) {
+			const evaluator = options.evaluator ?? answers;
+			if (!evaluator || !signals.length || signals.length > 1000) return false;
+			const events: LearningEvent[] = [];
+			for (const signal of signals) {
+				const event = {
+					id: uid(),
+					session,
+					at: signal.at ?? now(),
+					type: signal.type,
+					data: { ...signal.data },
+				};
+				if (!eventSchema.allows(event) || !evaluator.accepts(event)) return false;
+				events.push(event);
+			}
+			await ready;
+			if (!profile || learner()?.id !== profile || version !== generation || !currentHistory()?.enabled)
+				return false;
+			await run((h) => (h.enabled ? events.reduce((next, e) => appendEvent(next, e), h) : h));
+			return !!currentHistory()?.events?.some((e) => e.id === events[events.length - 1].id);
+		}
 		return {
+			emit: (event: Signal) => emitBatch([event]),
+			emitBatch,
 			startQuestion(input: Pick<Question, 'target' | 'board' | 'voice' | 'context' | 'expectedNotes'>) {
 				const at = now();
 				const entry: Question = {
@@ -113,7 +143,21 @@ export function createLearningTracker(options: TrackerOptions) {
 							return;
 						entry.choices.push(choice);
 						const next = { ...entry, choices: [...entry.choices] };
-						await run((h) => record(h, next));
+						const event = {
+							id: uid(),
+							session,
+							at: now(),
+							type: 'question.attempt',
+							data: {
+								question: entry.id,
+								target: entry.target.id,
+								selected: choice.id,
+								correct: choice.correct ?? choice.id === entry.target.id,
+								attempt: entry.choices.length,
+								elapsedMs: choice.elapsedMs,
+							},
+						};
+						await run((h) => (h.enabled ? appendEvent(record(h, next), event) : h));
 					},
 				};
 			},
@@ -122,6 +166,14 @@ export function createLearningTracker(options: TrackerOptions) {
 
 	return {
 		subscribe: state.subscribe,
+		evaluator: options.evaluator ?? answers,
+		usesQuestions: !options.evaluator,
+		setGoal(id: string, value: number) {
+			const goal = (options.evaluator ?? answers).metrics.find((m) => m.id === id)?.goal;
+			if (!goal || !Number.isFinite(value) || value < 0 || value > (goal.ceiling ?? Infinity))
+				return Promise.resolve();
+			return run((h) => ({ ...h, thresholds: { ...h.thresholds, [id]: value } }));
+		},
 		startSession,
 		currentHistory,
 		adaptive: !!options.adaptive,

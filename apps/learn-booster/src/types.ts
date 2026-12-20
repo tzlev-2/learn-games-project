@@ -195,7 +195,7 @@ export type Config = {
   };
 
   // ערכי סביבה ואינפורמציה על האפליקציה
-  envVals: {
+  envVals?: {
     hostname: string;
     fullPath: string;
     isIframe: boolean;

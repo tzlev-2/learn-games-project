@@ -153,7 +153,7 @@ export function resetConfig(): void {
   notifyConfigListeners();
 }
 
-export async function initializeConfig(): Promise<Config> {
+export async function initializeConfig(): Promise<Config & { envVals: NonNullable<Config['envVals']> }> {
   // איפוס למצב ברירת המחדל
   resetConfig();
 
@@ -172,11 +172,8 @@ export async function initializeConfig(): Promise<Config> {
     await setVideosUrls(appConfig);
   }
 
-  appConfig = {
-    ...appConfig, appVersion: pkg.version, envVals: {
-      ...getEnvVals()
-    }
-  };
+  const envVals = getEnvVals();
+  appConfig = { ...appConfig, appVersion: pkg.version, envVals };
 
   // סימון שמערכת ההגדרות אותחלה
   isConfigInitialized = true;
@@ -184,7 +181,7 @@ export async function initializeConfig(): Promise<Config> {
   syncActiveProfileSnapshot();
   notifyConfigListeners();
 
-  return { ...appConfig };
+  return { ...appConfig, envVals };
 }
 
 /**

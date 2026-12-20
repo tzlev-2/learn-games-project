@@ -4,6 +4,7 @@
 	let { tracker }: { tracker: Tracker } = $props();
 	const history = $derived($tracker.history);
 	import { onMount } from 'svelte';
+	import EventReport from './EventReport.svelte';
 	import LearningReport from './LearningReport.svelte';
 	import LearningSettings from './LearningSettings.svelte';
 	const profile = $derived($tracker.profile);
@@ -11,14 +12,23 @@
 </script>
 
 {#if profile}
-	<details dir="rtl">
+	<details
+		dir="rtl"
+		ontoggle={(event) => {
+			if (event.currentTarget.open) void tracker.load();
+		}}
+	>
 		<summary
 			>{t.title} · <bdi>{profile.name}</bdi>
-			{#if history}<span class={{active: history.enabled}}>{history.enabled ? t.active : t.off}</span>{/if}
+			{#if history}<span class={{ active: history.enabled }}>{history.enabled ? t.active : t.off}</span
+				>{/if}
 		</summary>
 		{#key profile.id}
 			<LearningSettings {tracker} />
-			<LearningReport {tracker} />
+			{#if !tracker.usesQuestions}
+				<EventReport {tracker} evaluator={tracker.evaluator} />
+			{/if}
+			{#if tracker.usesQuestions || history?.questions.length}<LearningReport {tracker} />{/if}
 		{/key}
 	</details>
 	{#if $tracker.failed}<p role="alert">{t.error}</p>{/if}

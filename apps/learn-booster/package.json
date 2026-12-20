@@ -38,6 +38,8 @@
     "@playwright/test": "^1.51.1",
     "caniuse-lite": "^1.0.30001745",
     "dotenv": "^16.4.7",
+    "learning-evaluators": "workspace:*",
+    "learning-kit": "workspace:*",
     "vite-plugin-css-injected-by-js": "^3.5.2"
   }
 }

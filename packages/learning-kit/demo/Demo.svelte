@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { createLearningTracker, LearningPanel } from '../src';
+	import { music } from 'learning-evaluators';
 	import { compareSequence, type Note } from 'learning-core';
 	import { text } from './language';
 
@@ -10,6 +11,7 @@
 	const tracker = createLearningTracker({
 		gameId: 'piano-demo',
 		skillId: 'one-hand',
+		evaluator: music(180),
 		learner: () => ({ id: 'demo', name: text.demo }),
 	});
 	const name = (pitch: number) => text.names[pitches.indexOf(pitch)];
@@ -23,7 +25,7 @@
 	let origin = 0;
 	let timer: ReturnType<typeof setTimeout>;
 	let stop: (() => void) | undefined;
-	let question: ReturnType<ReturnType<typeof tracker.startSession>['startQuestion']>;
+	let session: ReturnType<typeof tracker.startSession>;
 	const result = $derived(
 		notes.length === expected.length ? compareSequence(expected, notes, 180) : undefined,
 	);
@@ -63,11 +65,7 @@
 		started = performance.now();
 		if (!notes.length) {
 			origin = started;
-			question = tracker.startSession().startQuestion({
-				target: { id: 'phrase-1', display: expected.map((n) => name(n.pitch)).join(' · ') },
-				expectedNotes: expected,
-				context: text.sequence,
-			});
+			session = tracker.startSession();
 		}
 		pressed = i;
 		stop = tone(pitches[i]);
@@ -82,13 +80,10 @@
 			{ pitch: pitches[i], startMs: started - origin, durationMs: performance.now() - started },
 		];
 		if (result) {
-			const errors = dimensions.filter((k) => result?.steps.some((s) => !s[k]));
-			void question.recordAttempt({
-				id: 'phrase-1',
-				correct: result.correct,
-				display: errors.map((k) => resultNames[k]).join(' · ') || text.success,
-				notes,
-			});
+			void session.emitBatch([
+				...expected.map((data) => ({ type: 'note.expected', data })),
+				...notes.map((data) => ({ type: 'note.played', data })),
+			]);
 		}
 	}
 	function key(e: KeyboardEvent) {
@@ -118,13 +113,13 @@
 	<section>
 		<div class="phrase">
 			{#each melody as i, n}
-				<b class={{next: n === notes.length, done: n < notes.length}}>{text.names[i]}</b>
+				<b class={{ next: n === notes.length, done: n < notes.length }}>{text.names[i]}</b>
 			{/each}
 		</div>
 		<div class="keys" dir="ltr">
 			{#each text.names as label, i}
 				<button
-					class={{pressed: pressed === i}}
+					class={{ pressed: pressed === i }}
 					disabled={playing}
 					onpointerdown={(e) => {
 						e.currentTarget.setPointerCapture(e.pointerId);

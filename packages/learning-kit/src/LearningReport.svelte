@@ -5,6 +5,7 @@
 	const history = $derived($tracker.history);
 	import ProgressChart from './ProgressChart.svelte';
 	import MistakesTable from './MistakesTable.svelte';
+	import EventReport from './EventReport.svelte';
 	import SessionHistory from './SessionHistory.svelte';
 	import { reviewQueue } from 'learning-core';
 	let selected = $state('');
@@ -28,6 +29,9 @@
 		{#if tracker.adaptive && !selected && review.length}<p class="review">
 				{t.hint} <strong>{review.join(' · ')}</strong>
 			</p>{/if}
+		{#if tracker.usesQuestions && selected && history.events?.some((e) => e.session === selected)}
+			<EventReport {tracker} evaluator={tracker.evaluator} sessionId={selected} />
+		{/if}
 		<ProgressChart {questions} />
 		<p>{t.note}</p>
 		<MistakesTable {questions} />

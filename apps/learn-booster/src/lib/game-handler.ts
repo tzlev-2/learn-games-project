@@ -1,3 +1,4 @@
+import { observeGame } from "./learning";
 import * as store from "svelte/store";
 import type { Writable } from "svelte/store";
 
@@ -381,6 +382,7 @@ export function createGameTurnHandler(
     // ========================
 
 
+    const observe = observeGame(gameConfig);
     const triggerFuncName = gameConfig.triggerFunc.name;
 
     // יצירת אובייקט האפשרויות
@@ -402,6 +404,7 @@ export function createGameTurnHandler(
         }
 
         // בדיקה אם צריך להציג תגמול
+        observe?.();
         const showReward = shouldShowReward(config, turnsCounter, isFirstTurn, triggerFuncName);
 
         // הצגת תגמול אם צריך

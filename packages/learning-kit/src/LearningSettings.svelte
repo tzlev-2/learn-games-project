@@ -34,7 +34,7 @@
 		<p>{t.explanation}</p>
 	{/if}
 {/if}
-{#if history?.questions.length || $tracker.failed}
+{#if history?.questions.length || history?.events?.length || history?.thresholds || $tracker.failed}
 	{#if confirming}
 		<p>{t.confirm}</p>
 		<button type="button" onclick={() => (confirming = false)}>{t.cancel}</button>

@@ -1,3 +1,4 @@
+import { ledgerSchema } from './events';
 import { type } from 'arktype';
 
 const item = type({ id: 'string', display: 'string' });
@@ -20,7 +21,7 @@ const question = type({
 	'context?': 'string',
 	'expectedNotes?': note.array(),
 });
-export const historySchema = type({
+export const historySchema = ledgerSchema.and({
 	enabled: 'boolean',
 	'adaptive?': 'boolean',
 	questions: question.array(),

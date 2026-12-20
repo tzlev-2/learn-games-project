@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { LearningPanel } from "learning-kit";
+  import { learning } from "../../lib/learning";
+  import { learningText } from "../../lib/language";
   import type {
     AppListItem,
     Config,
@@ -340,6 +343,8 @@
         class="bg-gray-50 p-4 md:p-6 space-y-4 md:space-y-6 max-h-[60vh] overflow-y-auto"
       >
         <div class="space-y-4 md:space-y-5">
+          <LearningPanel tracker={learning} />
+          <p class="settings-help-text">{learningText}</p>
           <!-- ניהול פרופילים -->
           <section class="settings-card space-y-4 text-right">
             <div class="flex gap-2 flex-row items-center justify-between">

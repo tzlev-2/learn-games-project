@@ -282,6 +282,16 @@ function persistState(): void {
     }
 }
 
+// חלון ההגדרות ומסגרת המשחק יכולים להחזיק פרופילים שונים אחרי החלפה.
+export function isCurrentStoredProfile(id: string): boolean {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return state.activeProfileId === id && !!raw && JSON.parse(raw)?.activeProfileId === id;
+    } catch {
+        return false;
+    }
+}
+
 function loadFromStorage(): void {
     if (!isStorageAvailable()) return;
     try {
