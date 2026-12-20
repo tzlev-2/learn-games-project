@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { LearningPanel } from 'learning-kit';
+	import { learning } from '$lib/stores/learning';
 	import { onMount } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { SettingRow, CardsIcon, BrainIcon, GamepadIcon, SettingsIcon, GiftIcon, type GameSettingsScope } from 'learn-booster-kit';
@@ -47,6 +49,7 @@
 {/snippet}
 
 <div class="settings-container" dir="rtl">
+	<LearningPanel tracker={learning} />
 	<section class="section">
 		<h2><GamepadIcon size={20} />{text.gameMode}</h2>
 		<SettingRow label={text.gameMode} key="gameMode" settings={settingsHandle} bare wide>

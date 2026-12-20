@@ -4,6 +4,8 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import devtoolsJson from "vite-plugin-devtools-json";
 
 export default defineConfig({
+  ssr: { noExternal: ['learning-core', 'learning-kit'] },
+  optimizeDeps: { exclude: ['learning-core', 'learning-kit'] },
   plugins: [tailwindcss(), sveltekit(), devtoolsJson()],
   server: {
     host: true,

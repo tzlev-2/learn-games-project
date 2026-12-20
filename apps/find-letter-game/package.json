@@ -19,7 +19,8 @@
     "arktype": "^2.2.0",
     "idb-keyval": "^6.2.2",
     "learning-core": "workspace:*",
-    "learn-booster-kit": "*"
+    "learn-booster-kit": "*",
+    "learning-kit": "workspace:*"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "^7.0.0",

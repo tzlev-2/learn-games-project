@@ -1,0 +1,94 @@
+import { expect, it } from 'bun:test';
+import { get } from 'svelte/store';
+import { createLearningTracker } from '../src/tracker';
+import { memoryStorage } from '../src/storage';
+
+const target = { id: 'a', display: 'A' };
+function fixture() {
+	let id = 'one',
+		n = 0;
+	const storage = memoryStorage();
+	const options = {
+		learner: () => ({ id, name: id }),
+		gameId: 'test',
+		skillId: 'notes',
+		storage,
+		uid: () => String(++n),
+		now: () => n,
+	};
+	return { options, tracker: createLearningTracker(options), switchTo: (next: string) => (id = next) };
+}
+it('serializes retries, persists by learner, game and skill and ignores stale sessions', async () => {
+	const { options, tracker, switchTo } = fixture();
+	await tracker.setTracking(true);
+	const q = tracker.startSession().startQuestion({ target });
+	await Promise.all([q.recordAttempt({ ...target, correct: false }), q.recordAttempt(target)]);
+	const clone = createLearningTracker(options);
+	await clone.load();
+	expect(clone.currentHistory()?.questions[0].choices).toHaveLength(2);
+	for (const patch of [{ gameId: 'other' }, { skillId: 'other' }]) {
+		const other = createLearningTracker({ ...options, ...patch });
+		await other.load();
+		expect(other.currentHistory()?.questions).toEqual([]);
+	}
+	switchTo('two');
+	await tracker.setTracking(true);
+	await q.recordAttempt(target);
+	expect(tracker.currentHistory()?.questions).toEqual([]);
+	switchTo('one');
+	await tracker.load();
+	expect(tracker.currentHistory()?.questions).toHaveLength(1);
+	await tracker.clear();
+	await tracker.setTracking(true);
+	await q.recordAttempt(target);
+	expect(tracker.currentHistory()?.questions).toEqual([]);
+});
+it('stores timed notes without a board, preserves snapshots and respects pause', async () => {
+	const { tracker } = fixture();
+	const notes = [{ pitch: 60, startMs: 120, durationMs: 400 }];
+	await tracker.setTracking(true);
+	const q = tracker.startSession().startQuestion({ target, expectedNotes: notes });
+	await q.recordAttempt({ ...target, notes, correct: false });
+	notes[0].pitch = 42;
+	await tracker.setTracking(false);
+	await q.recordAttempt(target);
+	await tracker.load();
+	const saved = tracker.currentHistory()?.questions[0];
+	expect(saved?.expectedNotes?.[0].pitch).toBe(60);
+	expect(saved?.choices[0].notes?.[0].pitch).toBe(60);
+	expect(saved?.choices).toHaveLength(1);
+});
+it('retains the original browser data and reports corrupt or unavailable storage', async () => {
+	const { options } = fixture();
+	const legacy = createLearningTracker({ ...options, storageKey: () => 'old' });
+	await options.storage.update('old', () => ({ enabled: true, questions: [] }));
+	await legacy
+		.startSession()
+		.startQuestion({ target, voice: true, board: [target] })
+		.recordAttempt(target);
+	expect(legacy.currentHistory()?.questions).toHaveLength(1);
+	await options.storage.update('old', () => 'bad');
+	await legacy.setTracking(true);
+	expect(get(legacy).failed).toBe(true);
+	expect(await options.storage.read('old')).toBe('bad');
+	const broken = createLearningTracker({
+		...options,
+		storage: { ...options.storage, read: async () => Promise.reject() },
+	});
+	await broken.load();
+	expect(get(broken).failed).toBe(true);
+});
+
+it('recommends only available items in the same context while tracking is active', async () => {
+	const { options } = fixture();
+	const tracker = createLearningTracker({ ...options, adaptive: true });
+	await tracker.setTracking(true);
+	await tracker.setAdaptive(true);
+	const q = tracker.startSession().startQuestion({ target, context: 'rhythm' });
+	await q.recordAttempt({ ...target, correct: false });
+	expect(tracker.recommendTarget([target], 'rhythm')).toEqual(target);
+	expect(tracker.recommendTarget([], 'rhythm')).toBeUndefined();
+	expect(tracker.recommendTarget([target], 'pitch')).toBeUndefined();
+	await tracker.setTracking(false);
+	expect(tracker.recommendTarget([target], 'rhythm')).toBeUndefined();
+});

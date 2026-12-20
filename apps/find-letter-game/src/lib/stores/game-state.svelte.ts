@@ -30,7 +30,7 @@
  */
 
 import { planReview, prioritize } from 'learning-core';
-import { startSession, currentHistory } from './learning.svelte';
+import { learning } from './learning';
 import { boosterService } from 'learn-booster-kit';
 import { pickBoard } from '../utils/pick-board';
 import { toBoardCard, type BoardCard } from '../content/board-card';
@@ -60,8 +60,8 @@ function shuffle<T>(arr: T[]): T[] {
 
 class GameState {
 	private previousReview = false;
-	private session: ReturnType<typeof startSession>;
-	private recordChoice?: (card: BoardCard) => void;
+	private session?: ReturnType<typeof learning.startSession>;
+	private question?: ReturnType<ReturnType<typeof learning.startSession>['startQuestion']>;
 	status = $state<GameStatus>('IDLE');
 	board = $state<BoardCard[]>([]);
 	target = $state<BoardCard | null>(null);
@@ -113,7 +113,7 @@ class GameState {
 		});
 		// בלוחות של שאלה אחת משאירים לפחות כל לוח שני לתרגול רגיל.
 		const skip = this.previousReview && settings.effectiveQuestionsPerBoard === 1;
-		const plan = planReview(skip ? undefined : currentHistory(), picked, deck,
+		const plan = planReview(skip ? undefined : learning.currentHistory(), picked, deck,
 			settings.voiceEnabled && settings.autoSpeakOnNewRound,
 			settings.avoidSimilar ? areItemsSimilar : undefined);
 		this.previousReview = !!plan.priority;
@@ -143,7 +143,9 @@ class GameState {
 		}
 
 		this.target = next;
-		this.recordChoice = this.session?.(next, this.board, settings.voiceEnabled && settings.autoSpeakOnNewRound);
+		this.question = this.session?.startQuestion({
+			target: next, board: this.board, voice: settings.voiceEnabled && settings.autoSpeakOnNewRound
+		});
 		this.round += 1;
 		this.shakingId = null;
 		this.status = 'PLAYING';
@@ -179,7 +181,7 @@ class GameState {
 		if (this.status !== 'PLAYING' || !this.target) return;
 		if (this.isOnCooldown) return;
 
-		this.recordChoice?.(card);
+		void this.question?.recordAttempt({ id: card.id, display: card.display });
 		if (card.id === this.target.id) {
 			this.handleCorrect();
 		} else {
@@ -276,7 +278,7 @@ class GameState {
 	 */
 	resetGame(): void {
 		this.previousReview = false;
-		this.session = startSession();
+		this.session = learning.startSession();
 		this.score = 0;
 		this.round = 0;
 		this.correctInCurrentSet = 0;

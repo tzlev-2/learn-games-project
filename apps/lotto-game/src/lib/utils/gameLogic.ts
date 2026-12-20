@@ -10,6 +10,7 @@ import type { AnyContentProvider, CardContent, ProviderSelection } from '$lib/co
 export interface Card {
 	id: number;
 	content: CardContent;
+	label?: string;
 	isSelected: boolean;
 	isMatched: boolean;
 	isError?: boolean;
@@ -87,6 +88,7 @@ export function generateCards<TSettings = unknown>(
 		cards.push({
 			id: Math.random(),
 			content,
+			label: item.label,
 			isSelected: false,
 			isMatched: false
 		});
@@ -95,6 +97,7 @@ export function generateCards<TSettings = unknown>(
 		cards.push({
 			id: Math.random(),
 			content,
+			label: item.label,
 			isSelected: false,
 			isMatched: false
 		});

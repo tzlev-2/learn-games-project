@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { learning } from '$lib/stores/learning';
 	import { onMount } from 'svelte';
 	import { fade, scale } from 'svelte/transition';
 	import { goto } from '$app/navigation';
@@ -43,7 +44,12 @@
 	const provider = $derived(settings.currentProvider);
 	const gameTitle = $derived(language.game.title(settings.gameMode, provider.displayName));
 
-	// מונה ניסיונות (רלוונטי למצב זיכרון)
+	let session: ReturnType<typeof learning.startSession>;
+	let pairStarted = 0;
+	const item = (card: CardType) => ({
+		id: JSON.stringify([card.content.providerId, card.content.itemId]),
+		display: card.label ?? card.content.itemId
+	});
 	let attempts = $state(0);
 
 	onMount(() => {
@@ -71,6 +77,7 @@
 	});
 
 	function startNewGame(round = 1) {
+		if (round === 1) session = learning.startSession();
 		// שליפת ה-provider והגדרות
 		const currentProvider = settings.currentProvider;
 		const providerSettings = settings.getCurrentProviderSettings();
@@ -118,6 +125,7 @@
 		// בחירת הכרטיס
 		cards[clickedCardIndex].isSelected = true;
 		selectedCards = [...selectedCards, clickedCardIndex];
+		if (selectedCards.length === 1) pairStarted = performance.now();
 
 		// בדיקת התאמה
 		if (selectedCards.length === 2) {
@@ -134,7 +142,15 @@
 			const feedbackMs = settings.feedbackDurationSec * 1000;
 			const unlockDelayMs = feedbackMs + 500; // חצי שנייה נוספת אחרי המשוב
 
-			if (contentMatches(firstCard, secondCard, currentProvider)) {
+			const correct = contentMatches(firstCard, secondCard, currentProvider);
+			// כל זוג שנבחר הוא הזדמנות חדשה. זיכרון ולוטו מסוכמים בנפרד.
+			const question = session.startQuestion({
+				target: item(firstCard),
+				board: cards.filter(card => !card.isMatched).map(item),
+				context: language.game.title(settings.gameMode, currentProvider.displayName)
+			});
+			void question.recordAttempt({ ...item(secondCard), correct, elapsedMs: performance.now() - pairStarted });
+			if (correct) {
 				// התאמה! — הצג זוהר הצלחה
 				playSuccess();
 				cards[firstIndex].isSuccess = true;

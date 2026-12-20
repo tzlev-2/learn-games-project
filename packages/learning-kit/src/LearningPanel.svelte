@@ -1,0 +1,55 @@
+<script lang="ts">
+	import { t } from './language';
+	import type { Tracker } from './tracker';
+	let { tracker }: { tracker: Tracker } = $props();
+	const history = $derived($tracker.history);
+	import { onMount } from 'svelte';
+	import LearningReport from './LearningReport.svelte';
+	import LearningSettings from './LearningSettings.svelte';
+	const profile = $derived($tracker.profile);
+	onMount(() => tracker.connect());
+</script>
+
+{#if profile}
+	<details dir="rtl">
+		<summary
+			>{t.title} · <bdi>{profile.name}</bdi>
+			{#if history}<span class={{active: history.enabled}}>{history.enabled ? t.active : t.off}</span>{/if}
+		</summary>
+		{#key profile.id}
+			<LearningSettings {tracker} />
+			<LearningReport {tracker} />
+		{/key}
+	</details>
+	{#if $tracker.failed}<p role="alert">{t.error}</p>{/if}
+{/if}
+
+<style>
+	[role='alert'] {
+		color: #9f1239;
+	}
+	details {
+		background: white;
+		border: 1px solid #bfdbfe;
+		border-radius: 1rem;
+		padding: 1rem;
+		color: #183358;
+		min-width: 0;
+	}
+	summary {
+		font-size: 1.15rem;
+		font-weight: 800;
+		cursor: pointer;
+	}
+	span {
+		display: inline-block;
+		padding: 0.1rem 0.7rem;
+		border-radius: 1rem;
+		background: #edf2f7;
+		font-size: 0.9rem;
+	}
+	.active {
+		background: #dcfce7;
+		color: #166534;
+	}
+</style>

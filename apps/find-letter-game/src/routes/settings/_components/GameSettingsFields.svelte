@@ -1,5 +1,6 @@
 <script lang="ts">
-  import LearningReport from "./LearningReport.svelte";
+	import { LearningPanel } from 'learning-kit';
+	import { learning } from '$lib/stores/learning';
   import { onMount } from "svelte";
   import {
     SettingRow,
@@ -149,7 +150,7 @@
 {/snippet}
 
 <div class="fields">
-  <LearningReport />
+  <LearningPanel tracker={learning} />
   <Card>
     <h2 class="card-title">{language.gameSettingsHeader}</h2>
     <div class="game-fields">
