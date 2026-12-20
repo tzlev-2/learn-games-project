@@ -57,6 +57,7 @@
         "idb-keyval": "^6.2.2",
         "learn-booster-kit": "*",
         "learning-core": "workspace:*",
+        "learning-engine": "workspace:*",
         "learning-kit": "workspace:*",
       },
       "devDependencies": {
@@ -511,6 +512,14 @@
       "version": "0.1.0",
       "dependencies": {
         "arktype": "^2.2.0",
+      },
+    },
+    "packages/learning-engine": {
+      "name": "learning-engine",
+      "version": "0.1.0",
+      "dependencies": {
+        "arktype": "^2.2.0",
+        "learning-core": "workspace:*",
       },
     },
     "packages/learning-evaluators": {
@@ -1556,6 +1565,8 @@
     "learn-booster-kit": ["learn-booster-kit@workspace:packages/learn-booster-kit"],
 
     "learning-core": ["learning-core@workspace:packages/learning-core"],
+
+    "learning-engine": ["learning-engine@workspace:packages/learning-engine"],
 
     "learning-evaluators": ["learning-evaluators@workspace:packages/learning-evaluators"],
 

@@ -19,6 +19,7 @@
     "arktype": "^2.2.0",
     "idb-keyval": "^6.2.2",
     "learning-core": "workspace:*",
+    "learning-engine": "workspace:*",
     "learn-booster-kit": "*",
     "learning-kit": "workspace:*"
   },

@@ -1,5 +1,9 @@
 <script lang="ts">
-	import { LearningPanel } from 'learning-kit';
+	import { base } from '$app/paths';
+  import { baseline } from '$lib/stores/assessment';
+  import BaselineReport from './BaselineReport.svelte';
+  import { assessmentText as t } from '$lib/services/language';
+  import { LearningPanel } from 'learning-kit';
 	import { learning } from '$lib/stores/learning';
   import { onMount } from "svelte";
   import {
@@ -150,6 +154,16 @@
 {/snippet}
 
 <div class="fields">
+  <Card>
+    <h2 class="card-title">{t.title}</h2>
+    <p>{t.local}</p>
+    <LearningPanel tracker={baseline}>
+      {#snippet eventDetails(events)}<BaselineReport {events} />{/snippet}
+    </LearningPanel>
+    {#if $baseline.history?.enabled}
+      <a class="inline-block rounded-xl bg-teal-800 px-5 py-3 text-white font-bold" href={base+'/assessment'}>{t.open}</a>
+    {/if}
+  </Card>
   <LearningPanel tracker={learning} />
   <Card>
     <h2 class="card-title">{language.gameSettingsHeader}</h2>

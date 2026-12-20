@@ -93,11 +93,12 @@ export function createLearningTracker(options: TrackerOptions) {
 		return pending;
 	}
 
-	function startSession() {
+	function startSession(cursor?: { resumeId?: string; afterId: string | null }) {
 		const profile = learner()?.id;
 		const ready = run();
 		const version = generation;
-		const session = uid();
+		const session = cursor?.resumeId ?? uid();
+		let expected = cursor?.afterId;
 		async function emitBatch(signals: readonly (Signal & { at?: number })[]) {
 			const evaluator = options.evaluator ?? answers;
 			if (!evaluator || !signals.length || signals.length > 1000) return false;
@@ -116,7 +117,15 @@ export function createLearningTracker(options: TrackerOptions) {
 			await ready;
 			if (!profile || learner()?.id !== profile || version !== generation || !currentHistory()?.enabled)
 				return false;
-			await run((h) => (h.enabled ? events.reduce((next, e) => appendEvent(next, e), h) : h));
+			await run((h) => {
+				// השוואה בתוך עסקת השמירה מונעת דריסה בין לשוניות.
+				const last = h.events?.[h.events.length - 1];
+				if (!h.enabled || (cursor && (last?.id ?? null) !== expected)) return h;
+				if (cursor?.resumeId && last?.session !== session) return h;
+				const next = events.reduce((history, e) => appendEvent(history, e), h);
+				expected = events[events.length - 1].id;
+				return next;
+			});
 			return !!currentHistory()?.events?.some((e) => e.id === events[events.length - 1].id);
 		}
 		return {

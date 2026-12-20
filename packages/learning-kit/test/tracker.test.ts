@@ -118,3 +118,17 @@ it('rejects invalid batches atomically and persists events and thresholds only f
 	await tracker.clear();
 	expect(tracker.currentHistory()?.thresholds).toBeUndefined();
 });
+
+it('resumes an assessment only at the expected last event across tabs', async () => {
+	const { options } = fixture();
+	const tracker = createLearningTracker({ ...options, evaluator: salad });
+	const other = createLearningTracker({ ...options, evaluator: salad });
+	const signal = { type: 'task.action', data: { action: 'tomato' } };
+	await tracker.setTracking(true);
+	expect(await tracker.startSession({ afterId: null }).emit(signal)).toBe(true);
+	const first = tracker.currentHistory()!.events![0];
+	const cursor = { resumeId: first.session, afterId: first.id };
+	expect(await other.startSession(cursor).emit(signal)).toBe(true);
+	expect(await tracker.startSession(cursor).emit(signal)).toBe(false);
+	expect(tracker.currentHistory()?.events?.map(e=>e.session)).toEqual([first.session, first.session]);
+});
