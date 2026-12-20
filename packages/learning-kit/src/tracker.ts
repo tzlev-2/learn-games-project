@@ -13,7 +13,13 @@ import {
 	type Attempt,
 	type Question,
 } from 'learning-core';
-import { indexedDbStorage, parse, type LearningStorage } from './storage';
+import {
+	indexedDbStorage,
+	accessHistory,
+	type StorageFailure,
+	type HistoryAction,
+	type LearningStorage,
+} from './storage';
 
 export type Learner = { id: string; name: string };
 export type Tracker = ReturnType<typeof createLearningTracker>;
@@ -42,7 +48,12 @@ export function createLearningTracker(options: TrackerOptions) {
 	const key =
 		options.storageKey ??
 		((id: string) => JSON.stringify(['learning-v1', options.gameId, options.skillId, id]));
-	const state = writable<{ profile?: Learner; history?: History; failed: boolean }>({ failed: false });
+	const state = writable<{
+		profile?: Learner;
+		history?: History;
+		failure?: StorageFailure;
+		failed: boolean;
+	}>({ failed: false });
 	let pending = Promise.resolve();
 	let generation = 0;
 
@@ -52,7 +63,7 @@ export function createLearningTracker(options: TrackerOptions) {
 	}
 
 	// סדר פעולות קבוע גם בלחיצות מהירות. אין פרסום תוצאה של פרופיל שעזב.
-	function run(action?: 'clear' | ((h: History) => History)) {
+	function run(action?: HistoryAction) {
 		const profile = learner();
 		if (profile?.id !== get(state).profile?.id) {
 			generation++;
@@ -62,24 +73,21 @@ export function createLearningTracker(options: TrackerOptions) {
 		const version = generation;
 		const id = key(profile.id);
 		pending = pending.then(async () => {
-			let history: History | undefined;
-			try {
-				if (action === 'clear') {
-					await storage.remove(id);
-					history = parse(undefined);
-				} else if (action) {
-					await storage.update(id, (raw) => {
-						const previous = parse(raw);
-						if (!previous) return raw;
-						history = parse(action(previous));
-						return history ?? raw;
-					});
-				} else history = parse(await storage.read(id));
-			} catch {
-				history = undefined;
-			}
+			const result = await accessHistory(
+				storage,
+				id,
+				(event) =>
+					(options.evaluator ?? answers).accepts(event) ||
+					(!!options.evaluator && answers.accepts(event)),
+				action,
+			);
 			if (generation === version && learner()?.id === profile.id) {
-				state.set({ profile: { id: profile.id, name: profile.name }, history, failed: !history });
+				state.set({
+					profile: { id: profile.id, name: profile.name },
+					history: result.ok ? result.history : undefined,
+					failure: result.ok ? undefined : result.reason,
+					failed: !result.ok,
+				});
 			}
 		});
 		return pending;

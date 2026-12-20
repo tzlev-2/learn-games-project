@@ -1,3 +1,4 @@
+import { gingimEvent } from './schemas/v4';
 import type { Evaluator, Signal } from 'learning-core';
 import { labels } from './language';
 
@@ -11,7 +12,7 @@ export function gingimSignal(game: string, trigger: string): Signal | undefined 
 	if (match) return { type: match.type, data: { game } };
 }
 export const gingim: Evaluator = {
-	accepts: (e) => signals.some((s) => e.type === s.type && e.data.game === s.game),
+	accepts: (e) => gingimEvent.allows(e),
 	describe: (e) => {
 		const signal = signals.find((s) => s.game === e.data.game);
 		return signal ? labels[signal.game] : e.type;

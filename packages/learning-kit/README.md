@@ -2,6 +2,10 @@
 
 החבילה מספקת שירות מעקב, מתאמי אחסון וממשק מורה ב־Svelte 5. היא תלויה ב־`learning-core` ליומן ולחישוב עמידה ביעדים וב־`learning-evaluators` להערכת פעילויות. אין תלות במשחק מסוים או בקיט המחזקים.
 
+## שדרוג היסטוריה
+
+[ארכיון הסכמות ונוהל הוספת גרסה](../learning-core/src/schemas/README.md) מתעדים את הפורמטים שנשמרו ואת מסלול השדרוג. המעקב משתמש ב־`accessHistory` כדי לאמת גם את מבנה האירועים לפני כתיבה. בעת תקלה או גרסה עתידית, הדוח מציג הודעה והמשחק יכול להימשך בלי לשנות את הנתונים.
+
 ## הרצת הדוגמה
 
 משורש המאגר, אחרי `bun install --frozen-lockfile`, מריצים `bun run --filter learning-kit demo`. אפשר להריץ גם מתוך תיקיית החבילה באמצעות `bun run demo`. לבנייה מריצים `bun run build:demo` בתיקיית החבילה. לבדיקות הליבה והשירות מריצים משורש המאגר `bun test packages/learning-core/test packages/learning-evaluators/test packages/learning-kit/test`.

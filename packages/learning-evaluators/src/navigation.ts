@@ -1,12 +1,9 @@
-import { type } from 'arktype';
+import { navigationSignal } from './schemas/v4';
 import type { Evaluator, Signal } from 'learning-core';
 import { labels as l } from './language';
 
-const schema = type({ type: "'journey.start' | 'route.missed' | 'collision'", data: {} })
-	.or({ type: "'purchase'", data: { cost: 'number >= 0' } })
-	.or({ type: "'home.reached'", data: { meters: 'number > 0', reference: 'number > 0' } });
 export const navigation: Evaluator = {
-	accepts: (e) => schema.allows(e),
+	accepts: (e) => navigationSignal.allows(e),
 	describe: (e) => l.travel[e.type as keyof typeof l.travel],
 	metrics: [
 		{ id: 'items', label: l.items, unit: '', goal: { direction: 'min', value: 3 } },

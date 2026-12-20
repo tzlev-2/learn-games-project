@@ -1,10 +1,6 @@
-import { type } from 'arktype';
+import { note } from './schemas/v4';
 import { compareSequence, type Evaluator } from 'learning-core';
 import { labels } from './language';
-const note = type({
-	type: "'note.expected' | 'note.played'",
-	data: { pitch: '0 <= number.integer <= 127', startMs: 'number >= 0', durationMs: 'number >= 0' },
-});
 export function music(toleranceMs: number): Evaluator {
 	const dimensions = ['pitch', 'timing', 'duration'] as const;
 	return {

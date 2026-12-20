@@ -21,7 +21,7 @@ const q: Question = {
 	choices: [other],
 	voice: true,
 };
-const empty = { enabled: true, questions: [] };
+const empty = { schemaVersion: 4 as const, enabled: true, questions: [] };
 
 it('counts a corrected question once, including the first wrong vowel', () => {
 	const first = record(empty, q);
@@ -47,12 +47,12 @@ it('keeps vowels, board sizes and automatic prompts separate', () => {
 it('ignores demonstrations and limits the history', () => {
 	expect(record({ ...empty, enabled: false }, q).questions).toEqual([]);
 	const questions = Array.from({ length: 500 }, (_, i) => ({ ...q, id: String(i) }));
-	const result = record({ enabled: true, questions }, { ...q, id: '500' });
+	const result = record({ ...empty, questions }, { ...q, id: '500' });
 	expect(result.questions).toHaveLength(500);
 	expect(result.questions[0].id).toBe('1');
 });
 
-const adaptive = { enabled: true, adaptive: true, questions: [q] };
+const adaptive = { schemaVersion: 4 as const, enabled: true, adaptive: true, questions: [q] };
 const hit = { ...q, choices: [target] };
 const third = { id: 'm', display: 'm' };
 const board = [other, third];
@@ -69,7 +69,7 @@ it('rotates pending targets instead of repeating the same one', () => {
 	expect(reviewQueue([q, miss, q]).map((r) => r.target)).toEqual([other, target]);
 });
 it('respects disabled tracking, legacy data, the teacher selection and context', () => {
-	const legacy = { enabled: true, questions: [q] };
+	const legacy = { schemaVersion: 4 as const, enabled: true, questions: [q] };
 	expect(historySchema.allows(legacy)).toBe(true);
 	for (const h of [undefined, legacy, { ...adaptive, enabled: false }]) {
 		expect(planReview(h, board, deck, true)).toEqual({ board });

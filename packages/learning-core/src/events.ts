@@ -1,12 +1,5 @@
-import { type } from 'arktype';
-
-export const eventSchema = type({
-	id: 'string > 0',
-	session: 'string > 0',
-	at: 'number >= 0',
-	type: 'string > 0',
-	data: 'Record<string, string | number | boolean>',
-});
+import { eventSchema, ledgerSchema } from './schemas/v3';
+export { eventSchema, ledgerSchema };
 export type LearningEvent = typeof eventSchema.infer;
 export type Signal = Pick<LearningEvent, 'type' | 'data'>;
 export type Metric = {
@@ -21,11 +14,6 @@ export type Evaluator = {
 	describe?: (event: LearningEvent) => string;
 	measure: (events: readonly LearningEvent[]) => Partial<Record<string, number>>;
 };
-export const ledgerSchema = type({
-	'events?': eventSchema.array(),
-	'thresholds?': 'Record<string, number >= 0>',
-	'partial?': 'string[]',
-});
 export type Ledger = typeof ledgerSchema.infer;
 
 // מונעים כפילויות. אם תחילת מפגש יצאה מחלון האחסון, לא מסיקים ממנו עמידה ביעד.

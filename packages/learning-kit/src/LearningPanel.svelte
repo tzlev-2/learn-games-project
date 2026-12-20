@@ -31,7 +31,9 @@
 			{#if tracker.usesQuestions || history?.questions.length}<LearningReport {tracker} />{/if}
 		{/key}
 	</details>
-	{#if $tracker.failed}<p role="alert">{t.error}</p>{/if}
+	{#if $tracker.failed}<p role="alert">
+			{$tracker.failure === 'future' ? t.future : $tracker.failure === 'invalid' ? t.invalid : t.error}
+		</p>{/if}
 {/if}
 
 <style>

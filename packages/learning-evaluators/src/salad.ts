@@ -1,14 +1,7 @@
-import { type } from 'arktype';
+import { action, steps, type Step, type Action } from './schemas/v4';
 import type { Evaluator } from 'learning-core';
 import { labels as l } from './language';
 
-export const steps = ['tomato', 'cucumber', 'wash', 'cut', 'bowl', 'mix'] as const;
-export type Step = (typeof steps)[number];
-export type Action = Step | 'hint' | 'skip';
-const action = type({
-	type: "'task.action'",
-	data: { action: type.enumerated(...steps, 'hint', 'skip'), 'position?': '0 <= number <= 100' },
-});
 export function initialSalad() {
 	return {
 		done: [] as Step[],
@@ -79,3 +72,5 @@ export const salad: Evaluator = {
 		};
 	},
 };
+
+export { steps, type Step, type Action } from './schemas/v4';

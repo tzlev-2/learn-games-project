@@ -1,18 +1,7 @@
-import { type } from 'arktype';
+import { attempt } from './schemas/v4';
 import type { Evaluator } from 'learning-core';
 import { labels } from './language';
 
-const attempt = type({
-	type: "'question.attempt'",
-	data: {
-		question: 'string',
-		target: 'string',
-		selected: 'string',
-		correct: 'boolean',
-		attempt: 'number.integer >= 1',
-		elapsedMs: 'number >= 0',
-	},
-});
 export const answers: Evaluator = {
 	accepts: (event) => attempt.allows(event),
 	describe: (e) => (e.data.correct ? labels.success : labels.miss),
