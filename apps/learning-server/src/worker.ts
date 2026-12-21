@@ -8,10 +8,18 @@ interface Env {
   DB: D1Database;
   TRACKING_DB?: D1Database;
   LG_ACCESS: string;
+  LG_LOCAL_DEMO?: string;
 }
 export default {
   async fetch(request: Request, env: Env) {
     try {
+      const origin = new URL(request.url);
+      if (
+        env.LG_LOCAL_DEMO !== '1' ||
+        origin.protocol !== 'http:' ||
+        !['localhost', '127.0.0.1'].includes(origin.hostname)
+      )
+        return Response.json({ ok: false, reason: 'configuration' }, { status: 503 });
       const api = createApi({
         content: d1(env.DB).content,
         tracking: d1(env.TRACKING_DB ?? env.DB).tracking,

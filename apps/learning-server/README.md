@@ -33,7 +33,7 @@ export LG_ACCESS="$(bun -e 'console.log(JSON.stringify([{
                  "learning.record","learning.summary.read","learning.events.read"]
   }
 }]))')"
-bun run start
+LG_LOCAL_DEMO=1 bun run start
 ```
 
 השרת מאזין רק ל־`127.0.0.1` בפורט `3100` כברירת מחדל. `PORT` מחליף את הפורט. אפשר להריץ ברקע באותה מעטפת ולהשתמש ב־`DEMO_TOKEN` בכותרת `Authorization`. השרת דורש רשימת זהויות תקינה, אסימונים שונים באורך 32–256 תווים והגדרה מפורשת של תחום ופעולות. `learners: "*"` מיועד לגישה לכל תלמיד בסביבה. קריאת ספרייה נפרדת מקריאת תוכן אישי.

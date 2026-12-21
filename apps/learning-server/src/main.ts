@@ -1,41 +1,14 @@
-import { Database } from 'bun:sqlite';
-import { sqlite } from 'platform-storage/sqlite';
-import { connectPostgres } from 'platform-storage/postgres';
-import type { Domain } from 'platform-storage/migration';
-import type { Stores } from 'learning-platform';
+import { localStores, type Cleanup } from './local-stores';
 import { configuredAccess } from './access';
 import { createApi } from './api';
 
+// כניסה ישנה לבדיקות תאימות מקומיות בלבד.
+if (process.env.NODE_ENV === 'production' || process.env.LG_LOCAL_DEMO !== '1')
+  throw Error('LG_LOCAL_DEMO=1 is required outside production');
 const authenticate = configuredAccess(process.env.LG_ACCESS);
-const fallback = process.env.LG_DB ?? 'sqlite';
-const contentDb = process.env.LG_CONTENT_DB ?? fallback;
-const trackingDb = process.env.LG_TRACKING_DB ?? fallback;
-const close: (() => void | Promise<void>)[] = [];
-
-async function connect(backend: string, domains: Domain[]): Promise<Stores> {
-  if (backend === 'sqlite') {
-    const db = new Database(process.env.LG_SQLITE_FILE ?? './learning.sqlite');
-    close.push(() => db.close());
-    return sqlite(db, domains);
-  }
-  if (backend === 'postgres' && process.env.LG_DATABASE_URL) {
-    const pool = await connectPostgres(process.env.LG_DATABASE_URL, domains);
-    close.push(pool.close);
-    return pool.stores;
-  }
-  throw new Error('LG_DB / LG_DATABASE_URL');
-}
+const close: Cleanup[] = [];
 async function start() {
-  const both = contentDb === trackingDb;
-  const { content, tracking } = await connect(
-    contentDb,
-    both ? ['content', 'tracking'] : ['content']
-  );
-  const app = createApi({
-    authenticate,
-    content,
-    tracking: both ? tracking : (await connect(trackingDb, ['tracking'])).tracking
-  });
+  const app = createApi({ authenticate, ...(await localStores(process.env, close)) });
   return Bun.serve({
     hostname: '127.0.0.1',
     port: Number(process.env.PORT ?? 3100),

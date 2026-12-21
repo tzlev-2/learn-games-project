@@ -15,10 +15,12 @@ const mf = new Miniflare({
   modules: true,
   compatibilityDate: '2026-03-01',
   script: result.outputFiles[0].text,
-  bindings: { LG_ACCESS: access },
+  bindings: { LG_ACCESS: access, LG_LOCAL_DEMO: '1' },
   d1Databases: ['DB', 'TRACKING_DB']
 });
 try {
+  const publicResponse = await mf.dispatchFetch('https://worker.example/health');
+  if (publicResponse.status !== 503) throw Error('Public demo access');
   const catalog = await mf.getD1Database('DB');
   const ledger = await mf.getD1Database('TRACKING_DB');
   await catalog.prepare(migrationV1('content')).run();

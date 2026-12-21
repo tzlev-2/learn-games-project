@@ -14,7 +14,7 @@ test('local entry point starts on loopback, writes a revision, and serves it aft
     for (const first of [true, false]) {
       const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts')], {
         cwd: dir,
-        env: { PORT: '0', LG_DB: 'sqlite', LG_ACCESS: access },
+        env: { LG_LOCAL_DEMO: '1', PORT: '0', LG_DB: 'sqlite', LG_ACCESS: access },
         stdout: 'pipe',
         stderr: 'inherit'
       });
@@ -47,5 +47,33 @@ test('local entry point starts on loopback, writes a revision, and serves it aft
     }
   } finally {
     rmSync(dir, { recursive: true });
+  }
+}, 15000);
+
+test('the legacy test credentials cannot enable the local server in production', async () => {
+  for (const env of [
+    { NODE_ENV: 'production', LG_LOCAL_DEMO: '1' },
+    { NODE_ENV: 'development', LG_LOCAL_DEMO: '0' }
+  ]) {
+    const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts')], {
+      env: { ...env, PORT: '0', LG_ACCESS: access },
+      stderr: 'pipe',
+      stdout: 'pipe'
+    });
+    try {
+      const first = await Promise.race([
+        child.exited,
+        child.stdout
+          .getReader()
+          .read()
+          .then<number | string>(({ done }) => (done ? child.exited : 'started'))
+      ]);
+      expect(first).not.toBe('started');
+      expect(await child.exited).not.toBe(0);
+      expect(await new Response(child.stderr).text()).not.toContain(JSON.parse(access)[0].token);
+    } finally {
+      if (child.exitCode === null) child.kill('SIGTERM');
+      await child.exited;
+    }
   }
 }, 15000);
