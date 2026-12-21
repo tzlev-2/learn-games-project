@@ -1,0 +1,13 @@
+{
+  "name": "learning-platform",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "arktype": "^2.2.0",
+    "learning-core": "workspace:*",
+    "learning-engine": "workspace:*",
+    "learning-evaluators": "workspace:*"
+  }
+}

@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { eventSchema, type LearningEvent } from 'learning-core';
-import { replay, type Curriculum } from '../src';
+import { replay, type Curriculum } from 'learning-engine';
 
 // זהות הארגון והתלמיד מגיעה משכבת ההרשאות של השרת בלבד.
 type Scope = { organization: string; learner: string; session: string };

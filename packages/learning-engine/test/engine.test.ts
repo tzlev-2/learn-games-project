@@ -1,6 +1,4 @@
 import { it, expect } from 'bun:test';
-import { Database } from 'bun:sqlite';
-import { repository } from '../server/repository';
 import { decide, replay, report, response, type Action } from '../src';
 import { reading } from '../src/reading';
 const start: Action = {
@@ -71,33 +69,6 @@ it('pauses on missing responses and retains the next item across manual breaks',
   expect(decide(read(a), reading)).toEqual({ kind: 'finish', reason: 'noResponse' });
   expect(report(read(a), reading)[0].attempts).toBe(0);
 });
-it('isolates scopes and enforces replay, idempotency and expected revision in SQLite', () => {
-  const db = new Database(':memory:');
-  const store = repository(db, reading);
-  const scope = { organization: 'a', learner: 'x', session: 's' };
-  const e = { ...start, id: 'id', at: 10, session: 's' };
-  expect(store.append(scope, 0, e).ok).toBe(true);
-  expect(store.append(scope, 0, e).ok).toBe(true);
-  expect(store.append(scope, 0, { ...e, id: 'different' })).toEqual({
-    ok: false,
-    reason: 'conflict'
-  });
-  expect(store.append(scope, 1, { ...e, id: 'different' })).toEqual({
-    ok: false,
-    reason: 'invalid'
-  });
-  expect(store.load({ ...scope, learner: 'y' })).toEqual({ ok: true, events: [] });
-  expect(store.load({ ...scope, organization: 'b' })).toEqual({ ok: true, events: [] });
-  const actions = [start];
-  reply(actions);
-  expect(store.append(scope, 1, { ...e, ...actions[1], id: 'two' }).ok).toBe(true);
-  expect(repository(db, reading).load(scope)).toMatchObject({
-    ok: true,
-    events: [e, { ...e, ...actions[1], id: 'two' }]
-  });
-  db.close();
-});
-
 it('prevents a fixed position from passing any three-item block', () => {
   for (const seed of [0, 1, 257, 65535]) {
     const actions:Action[] = [{ type:'assessment.start', data:{version:1, curriculum:reading.id,seed} }];
