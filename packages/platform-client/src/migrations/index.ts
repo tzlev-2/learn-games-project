@@ -1,3 +1,4 @@
+import { readDocument } from 'learning-core/document';
 import * as v1 from '../schemas/v1';
 import { fail, ok, type Result } from 'learning-platform';
 
@@ -5,12 +6,9 @@ import { fail, ok, type Result } from 'learning-platform';
 function firstVersion<T>(schema: { allows(raw: unknown): raw is T }) {
   const versions = { 1: schema } as const;
   function read(raw: unknown): Result<T> {
-    if (!raw || typeof raw !== 'object' || !('schemaVersion' in raw)) return fail('invalid');
-    const version = raw.schemaVersion;
-    if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)
-      return fail('invalid');
-    if (version !== 1) return fail('unsupported');
-    return versions[version].allows(raw) ? ok(raw) : fail('invalid');
+    const result = readDocument(raw, {version: 1, schema: versions[1]});
+    if (result.ok) return ok(result.value);
+    return fail(result.reason === 'future' ? 'unsupported' : 'invalid');
   }
   return { versions, read };
 }

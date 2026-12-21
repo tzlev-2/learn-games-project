@@ -8,6 +8,7 @@ const ids = type({ id: 'string', revision: 'number' }).array();
 const invite = type({ id: 'string', token: 'string' });
 const summary = type({
   updatedAt: 'number',
+  evaluatorVersion: '1',
   content: { id: 'string', revision: 'number' },
   correctedWords: 'number',
   count: 'number',

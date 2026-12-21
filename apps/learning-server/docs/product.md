@@ -16,6 +16,7 @@ bun run test
 bun run test:d1
 node --experimental-strip-types test/identity/d1.ts
 node --experimental-strip-types test/media/r2.ts
+node --experimental-strip-types test/product-d1.ts
 bun run test:product
 ```
 
@@ -49,4 +50,4 @@ LG_DEVICE_LIFETIME_MS=3600000 bun run start:product
 | תוכן ומעקב | `LG_CONTENT_DB`, ‏`LG_TRACKING_DB` עם `sqlite` וקובץ `LG_SQLITE_FILE` או `./learning.sqlite` | `postgres` עם `LG_DATABASE_URL`, מתאמי D1 ב־Worker |
 | [מדיה](media/walkthrough.md) | `LG_MEDIA_STORE=local`, תיקייה פרטית `LG_MEDIA_DIR` או `./.localappdata/private-media` | מתאם R2 ל־Worker עם דלי פרטי |
 
-`LG_DB` הוא ברירת המחדל המשותפת לזהויות, לתוכן ולמעקב. ללא הגדרה נבחר SQLite. יש להחזיק כל קובץ פרטי מחוץ לתיקיות הבנייה והנכסים. החלפת חיבור אינה מעבירה נתונים. הבדיקות משתמשות ב־`LG_TEST_POSTGRES` וב־`LG_TEST_AUTH_POSTGRES` רק אם הוגדרו למסדי ניסוי מבודדים. מתאמי D1 ו־R2 נבדקים ב־Miniflare. לא חוברה כניסת Better Auth ל־D1. לא נקבעו מדיניות מחיקה לתורים מבודדים, תקופות שימור, הגנת שורות ייעודית ל־PostgreSQL או תשתית ייצור.
+`LG_DB` הוא ברירת המחדל המשותפת לזהויות, לתוכן ולמעקב. ללא הגדרה נבחר SQLite. יש להחזיק כל קובץ פרטי מחוץ לתיקיות הבנייה והנכסים. החלפת חיבור אינה מעבירה נתונים. הבדיקות משתמשות ב־`LG_TEST_POSTGRES` וב־`LG_TEST_AUTH_POSTGRES` רק אם הוגדרו למסדי ניסוי מבודדים. [בדיקת החיבור החלופי](../test/product-d1.ts) מפעילה ב־Miniflare שלושה מסדי D1 נפרדים לזהויות, לתוכן ולמעקב ודלי R2 פרטי. ספק זיהוי המורה בבדיקה זו סינתטי. הבדיקה בוחנת גם מניעת מסירה לתלמיד אחר וביטול הצימוד מול נתיבי הקבצים והסנכרון. לא חוברה כניסת Better Auth ל־D1. לא נקבעו מדיניות מחיקה לתורים מבודדים, תקופות שימור, הגנת שורות ייעודית ל־PostgreSQL או תשתית ייצור.

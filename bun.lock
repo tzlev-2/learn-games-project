@@ -444,6 +444,7 @@
         "arktype": "^2.2.0",
         "dotenv": "^17.2.3",
         "learn-booster-kit": "*",
+        "learning-core": "workspace:*",
         "learning-evaluators": "workspace:*",
         "learning-kit": "workspace:*",
         "platform-client": "workspace:*",

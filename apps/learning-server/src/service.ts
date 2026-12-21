@@ -8,6 +8,7 @@ import {
   project,
   library,
   correctedWords,
+  wordysEvaluatorVersion,
   readStoredBatch,
   ok,
   personalize,
@@ -177,7 +178,9 @@ export function services({
     return ok({
       ...view,
       updatedAt: latest.value.receivedAt,
-      ...(spelling ? { correctedWords: correctedWords(events) } : {})
+      ...(spelling
+        ? { evaluatorVersion: wordysEvaluatorVersion, correctedWords: correctedWords(events) }
+        : {})
     });
   }
 

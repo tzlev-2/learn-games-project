@@ -128,3 +128,13 @@ it('keeps the original history reader and its historical overlap rule', () => {
 	expect(migrateHistory(history)).toEqual({ ok: true, history, from: 4 });
 	expect(migrateHistory({ ...history, schemaVersion: 5 })).toEqual({ ok: false, reason: 'future' });
 });
+
+it('accepts a legacy array only through one explicit array schema', () => {
+	const legacy = { schema: type('string[]'), upgrade: (names: string[]) => ({ schemaVersion: 1, name: names[0] }) };
+	const history = { version: 1, schema: v1, legacy: [legacy] };
+	expect(readDocument(['one'], history)).toEqual({ ok: true, value: source, from: 0 });
+	expect(readDocument(['one'], { version: 1, schema: v1 })).toEqual(invalid);
+	expect(readDocument(['one'], { ...history, legacy: [legacy, legacy] })).toEqual(invalid);
+	expect(readDocument(Object.assign(['one'], { schemaVersion: 1 }), history)).toEqual(invalid);
+	expect(readDocument([], history)).toEqual(invalid);
+});

@@ -91,9 +91,13 @@ describe('IDB transaction outcomes', () => {
 		expect((await createImageStorage(() => undefined).load('a'))._unsafeUnwrapErr()).toMatchObject({
 			reason: 'unavailable'
 		});
-		const blob = new Blob(['x']);
+		const blob = new Blob([new Uint8Array([0, 255, 17])], { type: 'image/png' });
 		const valid = createImageStorage(() => idbHarness({ id: 'a', blob, savedAt: 1 }).factory);
-		expect((await valid.load('a'))._unsafeUnwrap()).toBe(blob);
+		// המרה עובדת על עותק מובנה, כפי שקורה גם בקריאה מ־IndexedDB בדפדפן.
+		const loaded = (await valid.load('a'))._unsafeUnwrap();
+		expect(loaded).toBeInstanceOf(Blob);
+		expect(loaded?.type).toBe(blob.type);
+		expect(await loaded?.arrayBuffer()).toEqual(await blob.arrayBuffer());
 	});
 	it('commits batched deletes as one transaction result', async () => {
 		const harness = idbHarness(undefined);

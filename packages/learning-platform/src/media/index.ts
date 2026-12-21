@@ -1,3 +1,4 @@
+import { readDocument } from 'learning-core/document';
 import { allowed, library, type Result, type Scope } from '../contracts';
 import { id, principal, type Principal, type Publication, type Resource } from '../schemas/v1';
 import { metadataV1, privateResource } from './schemas/v1';
@@ -12,18 +13,7 @@ export type MediaDocument = { metadata: MediaMetadata; bytes: Uint8Array<ArrayBu
 
 /** אין מסמכי מדיה ישנים חסרי גרסה. כשל זיהוי אינו יוצר מסמך חדש. */
 export function readMetadata(raw: unknown) {
-  if (
-    raw &&
-    typeof raw === 'object' &&
-    'schemaVersion' in raw &&
-    typeof raw.schemaVersion === 'number' &&
-    Number.isSafeInteger(raw.schemaVersion) &&
-    raw.schemaVersion > metadataFormat.version
-  )
-    return { ok: false, reason: 'future' } as const;
-  return metadataFormat.schema.allows(raw)
-    ? ({ ok: true, value: raw, from: metadataFormat.version } as const)
-    : ({ ok: false, reason: 'invalid' } as const);
+  return readDocument(raw, metadataFormat);
 }
 
 /** רק קורא ספרייה רשאי לצרף ממנה קובץ ליעד שבסמכותו לפרסם. */

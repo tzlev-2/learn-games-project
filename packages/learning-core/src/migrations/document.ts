@@ -31,7 +31,9 @@ function isVersion(value: unknown): value is number {
 }
 
 function versionOf(raw: unknown): number | undefined {
-	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+	if (!raw || typeof raw !== 'object') return undefined;
+	// מדפי Wordys ובחירות נשמרו כמערכים. רק סכמת מורשת מפורשת רשאית לקבל אותם.
+	if (Array.isArray(raw)) return 'schemaVersion' in raw ? undefined : 0;
 	if (!('schemaVersion' in raw)) return 0;
 	return Object.hasOwn(raw, 'schemaVersion') && isVersion(raw.schemaVersion)
 		? raw.schemaVersion

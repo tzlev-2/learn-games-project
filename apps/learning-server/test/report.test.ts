@@ -44,6 +44,7 @@ test('server receipt time and correction count survive redelivery without disclo
   expect(summary).toMatchObject({
     value: {
       updatedAt: 600,
+      evaluatorVersion: 1,
       correctedWords: 1,
       metrics: { started: 1, hints: 1, errors: 2, completed: 1 }
     }
