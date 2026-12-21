@@ -56,6 +56,10 @@ describe('בחירת יעד המשחק', () => {
 			'/',
 			'/settings',
 			'/profiles',
+			'/api/auth/callback/google',
+			'/v1/me',
+			'/v1/workspaces/demo/learners',
+			'/teacher',
 			'/_app/immutable/entry/start.js',
 			'/games',
 			'/games/unknown/',
@@ -79,7 +83,7 @@ describe('תיווך בקשות ותשובות', () => {
 		assert.equal(result, null);
 	});
 
-	it('שומר שיטה, גוף בינארי וכותרות, ומתרגם Origin של אותו מקור', async () => {
+	it('שומר גוף בינארי וכותרות משחק בלי להעביר פרטי התחברות או לקבל עוגיות', async () => {
 		const body = new Uint8Array([0, 1, 127, 255]);
 		const request = new Request(publicOrigin + '/games/passcode/settings?/save&x=%2F', {
 			method: 'POST',
@@ -88,6 +92,9 @@ describe('תיווך בקשות ותשובות', () => {
 				'content-type': 'application/octet-stream',
 				origin: publicOrigin,
 				cookie: 'session=test',
+				authorization: 'Bearer test',
+				referer: publicOrigin + '/teacher',
+				'x-private-token': 'test',
 				range: 'bytes=0-3',
 				'x-forwarded-host': 'forged.example'
 			}
@@ -98,7 +105,9 @@ describe('תיווך בקשות ותשובות', () => {
 			assert.equal(forwarded.redirect, 'manual');
 			assert.deepEqual(new Uint8Array(await forwarded.arrayBuffer()), body);
 			assert.equal(forwarded.headers.get('content-type'), 'application/octet-stream');
-			assert.equal(forwarded.headers.get('cookie'), 'session=test');
+			for (const name of ['cookie', 'authorization', 'referer', 'x-private-token']) {
+				assert.equal(forwarded.headers.get(name), null);
+			}
 			assert.equal(forwarded.headers.get('range'), 'bytes=0-3');
 			assert.equal(forwarded.headers.get('origin'), upstreamOrigin);
 			assert.equal(forwarded.headers.get('x-forwarded-host'), new URL(publicOrigin).host);
@@ -111,6 +120,8 @@ describe('תיווך בקשות ותשובות', () => {
 					'content-range': 'bytes 0-3/8',
 					'cache-control': 'public, max-age=3600',
 					etag: '"test"',
+					'service-worker-allowed': '/',
+					'clear-site-data': '"storage"',
 					'set-cookie': 'session=test; Path=/games/passcode; HttpOnly'
 				}
 			});
@@ -121,10 +132,9 @@ describe('תיווך בקשות ותשובות', () => {
 		assert.equal(response.headers.get('content-range'), 'bytes 0-3/8');
 		assert.equal(response.headers.get('cache-control'), 'public, max-age=3600');
 		assert.equal(response.headers.get('etag'), '"test"');
-		assert.equal(
-			response.headers.get('set-cookie'),
-			'session=test; Path=/games/passcode; HttpOnly'
-		);
+		for (const name of ['set-cookie', 'service-worker-allowed', 'clear-site-data']) {
+			assert.equal(response.headers.get(name), null);
+		}
 		assert.deepEqual(new Uint8Array(await response.arrayBuffer()), body);
 	});
 

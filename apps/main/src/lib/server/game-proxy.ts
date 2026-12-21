@@ -39,8 +39,16 @@ export async function proxyGameRequest(
 	const upstreamUrl = getGameUpstream(publicUrl);
 	if (!upstreamUrl) return null;
 
-	const headers = new Headers(request.headers);
-	headers.delete('host');
+	// המשחקים אינם צורכים זהות מהפורטל. גם כותרות התחברות עתידיות נשארות במקור.
+	const headers = new Headers();
+	for (const name of [
+		'accept', 'accept-language', 'content-type', 'content-encoding', 'range', 'if-range',
+		'if-match', 'if-none-match', 'if-modified-since', 'if-unmodified-since', 'origin',
+		'cache-control', 'pragma', 'user-agent', 'x-sveltekit-action', 'x-sveltekit-invalidated'
+	]) {
+		const value = request.headers.get(name);
+		if (value !== null) headers.set(name, value);
+	}
 	headers.set('x-forwarded-host', publicUrl.host);
 	headers.set('x-forwarded-proto', publicUrl.protocol.slice(0, -1));
 	// בקשת טופס מאותו מקור נשארת מאותו מקור גם בבדיקת CSRF של המשחק.
@@ -55,6 +63,10 @@ export async function proxyGameRequest(
 		});
 		const upstreamResponse = await fetchUpstream(upstreamRequest);
 		const responseHeaders = new Headers(upstreamResponse.headers);
+		// שרת משחק אינו רשאי ליצור מושב בפורטל או להרחיב את תחום ה־Service Worker.
+		responseHeaders.delete('set-cookie');
+		responseHeaders.delete('service-worker-allowed');
+		responseHeaders.delete('clear-site-data');
 		const location = responseHeaders.get('location');
 		if (location) {
 			try {
@@ -74,8 +86,8 @@ export async function proxyGameRequest(
 			statusText: upstreamResponse.statusText,
 			headers: responseHeaders
 		});
-	} catch (error) {
-		console.error('Game upstream request failed', error);
+	} catch {
+		console.error('Game upstream request failed');
 		return new Response(null, { status: 502, headers: { 'cache-control': 'no-store' } });
 	}
 }
