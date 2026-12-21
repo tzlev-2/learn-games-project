@@ -21,7 +21,7 @@ const grant = {
 	nickname: 'sample',
 	expiresAt: 1000
 };
-const connection: Connection = { schemaVersion: 1, grant, tracking: true };
+const connection: Connection = { schemaVersion: 2, grant, tracking: true };
 const activity = {
 	gameId: 'wordys-game',
 	skillId: 'spelling',
@@ -72,6 +72,20 @@ afterEach(async () => {
 });
 
 describe('device IndexedDB', () => {
+	it('keeps the active grant and tracking choice after a year offline until disconnected', async () => {
+		await setup();
+		const permanent = { ...connection, grant: { ...grant, expiresAt: null } };
+		await store.choose(grant, permanent);
+		const library = { schemaVersion: 1 as const, ...target(grant), collections: [] };
+		await store.cache(permanent.grant, library);
+		await store.close();
+		time += 365 * 86_400_000;
+		store = createDeviceStore(name, now);
+		expect(await store.active()).toEqual({ ok: true, value: permanent });
+		expect(await store.cache(permanent.grant)).toEqual({ ok: true, value: library });
+		await store.choose(permanent.grant, null);
+		expect((await store.cache(permanent.grant)).ok).toBe(false);
+	});
 	it('keeps tracker events across both display limits and reopen, replays identical unconfirmed batches', async () => {
 		await setup();
 		const tracker = createLearningTracker({
@@ -181,7 +195,7 @@ describe('device IndexedDB', () => {
 			await store.cache(grant, { schemaVersion: 1, ...target(grant), collections: [] })
 		).toEqual(future);
 		await transaction((tx) => {
-			tx.objectStore('connection').put({ schemaVersion: 2 }, 'active');
+			tx.objectStore('connection').put({ schemaVersion: 3 }, 'active');
 		});
 		expect(await store.choose(grant, null)).toEqual(future);
 		expect(await store.active()).toEqual(future);

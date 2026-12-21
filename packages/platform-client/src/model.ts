@@ -1,10 +1,11 @@
 import type { Scope, Batch, Pin } from 'learning-platform';
+import type * as v2 from './schemas/connection-v2';
 import type * as v1 from './schemas/v1';
 
-export type Device = typeof v1.device.infer;
-export type Grant = typeof v1.claim.infer;
+export type Device = typeof v2.device.infer;
+export type Grant = typeof v2.claim.infer;
 export type Challenge = typeof v1.challenge.infer;
-export type Connection = typeof v1.connection.infer;
+export type Connection = typeof v2.connection.infer;
 export type Library = typeof v1.library.infer;
 export type Collection = typeof v1.collection.infer;
 export type Cursor = typeof v1.cursor.infer;
@@ -28,6 +29,9 @@ export function sameActivity(a: Activity, b: Omit<Batch, 'events' | 'schemaVersi
     a.content.id === b.content?.id &&
     a.content.revision === b.content.revision
   );
+}
+export function grantActive(grant: Grant, now: number) {
+  return grant.expiresAt === null || now < grant.expiresAt;
 }
 export function sameGrant(a: Grant, b: Grant) {
   return sameTarget(a, b) && a.expiresAt === b.expiresAt && a.token === b.token;

@@ -64,6 +64,7 @@ try {
   const { id } = await call(first + '/devices', owner, 'POST', { code });
   const { token } = await call<{ token: string }>(claimPath, null, 'POST', { claimToken });
   const headers = bearer(token);
+  assert.equal((await call('/v1/device', headers)).expiresAt, null);
   const media = '/media/' + image.key + '/' + image.version + '?contentId=lesson&revision=1';
   const file = async (root: string) =>
     send(new Request('http://localhost' + root + media, { headers }));

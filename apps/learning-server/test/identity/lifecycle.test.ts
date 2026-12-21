@@ -13,23 +13,26 @@ test('restart preserves scope, grants, device credentials and revocation', async
   const file = join(dir, 'identity.sqlite');
   let db = new Database(file);
   let now = start;
-  let api = fixture(sqliteIdentity(db), () => now);
+  let api = fixture(sqliteIdentity(db), () => now, null);
   const { setup, call, guest, owner, invite, acceptPath, pairing, claimPath, bearer } = client(
     async (req) => api.app.fetch(req)
   );
   function restart() {
     db.close();
     db = new Database(file);
-    api = fixture(sqliteIdentity(db), () => now);
+    api = fixture(sqliteIdentity(db), () => now, null);
   }
   try {
     const { first, second, students } = await setup();
     const permissions = await invite(first, 'summary', now + 100);
     const pending = await invite(second, 'typing', now + 100);
-    const { code, claimToken } = await pairing();
+    const { code, claimToken, expiresAt } = await pairing();
     restart();
     await call(acceptPath, guest, 'POST', { token: permissions.token });
     const approved = await call(first + '/devices', owner, 'POST', { code });
+    expect(await call<unknown[]>(first + '/devices', owner)).toEqual([
+      { ...approved, claimExpiresAt: expiresAt }
+    ]);
     restart();
     const { token } = await call<{ token: string }>(claimPath, null, 'POST', { claimToken });
     restart();
@@ -41,9 +44,15 @@ test('restart preserves scope, grants, device credentials and revocation', async
     expect(await call<unknown[]>(first + '/invitations', owner)).toEqual([]);
     expect((await call('/v1/me', guest)).workspaces).toEqual([]);
     await call(students, guest, 'GET', undefined, 403);
+    expect(approved.expiresAt).toBeNull();
+    now += 365 * 86_400_000;
+    restart();
+    expect((await call('/v1/device', bearer(token))).expiresAt).toBeNull();
+    expect(await call<unknown[]>(first + '/devices', owner)).toEqual([approved]);
     await call(first + '/devices/' + approved.id, owner, 'DELETE');
     restart();
     await call('/v1/device', bearer(token), 'GET', undefined, 401);
+    await call(first + '/content', bearer(token), 'GET', undefined, 401);
     expect(await call<unknown[]>(first + '/devices', owner)).toEqual([]);
   } finally {
     db.close();

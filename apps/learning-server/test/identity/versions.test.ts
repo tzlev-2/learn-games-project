@@ -35,6 +35,7 @@ function documents() {
     },
     {
       ...common,
+      schemaVersion: 2,
       entity: 'pairing',
       codeHash: tokenHash,
       claimHash: tokenHash,
@@ -57,6 +58,22 @@ function documents() {
   ] satisfies Document[];
 }
 
+test('v1 approvals keep their expiry and only v2 accepts explicit null', () => {
+  const row = documents().find((doc) => doc.entity === 'pairing')!;
+  const approval = {
+    subject: row.id, workspaceId: row.id, learnerId: row.id, at: start, expiresAt: start + 50
+  };
+  const old = { ...row, schemaVersion: 1, approval };
+  expect(readIdentity('pairing', old)).toEqual({ ok: true, value: { ...row, approval } });
+  expect(old.schemaVersion).toBe(1);
+  const permanent = { ...row, approval: { ...approval, expiresAt: null } };
+  expect(readIdentity('pairing', permanent).ok).toBe(true);
+  expect(readIdentity('pairing', { ...permanent, schemaVersion: 1 }).ok).toBe(false);
+  for (const expiresAt of [undefined, start, 0, '']) {
+    expect(readIdentity('pairing', { ...row, approval: { ...approval, expiresAt } }).ok).toBe(false);
+  }
+});
+
 async function versions(store: IdentityStore) {
   const samples = documents();
   expect(Object.keys(identitySchemas[1]).sort()).toEqual(samples.map((s) => s.entity).sort());
@@ -68,7 +85,7 @@ async function versions(store: IdentityStore) {
     expect(readIdentity(entity, JSON.parse(JSON.stringify(doc)))).toEqual(valid);
     for (const bad of [
       withoutVersion,
-      { ...doc, schemaVersion: 2 },
+      { ...doc, schemaVersion: doc.schemaVersion + 1 },
       { ...doc, schemaVersion: '1' },
       { ...doc, unknown: true },
       { ...doc, id: '' },
@@ -101,7 +118,7 @@ test('schema readers and storage round trips cover every identity document', asy
       .all();
     for (const { entity, payload } of all) {
       const doc: Document = JSON.parse(payload);
-      for (const damaged of ['{', '{}', JSON.stringify({ ...doc, schemaVersion: 2 })]) {
+      for (const damaged of ['{', '{}', JSON.stringify({ ...doc, schemaVersion: doc.schemaVersion + 1 })]) {
         db.run('UPDATE lg_identity_v1 SET payload=? WHERE entity=? AND id=?', [
           damaged,
           entity,

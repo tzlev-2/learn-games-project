@@ -13,7 +13,11 @@ export const invitation = type({
   expiresAt: timestamp,
   accepted: 'boolean'
 });
-export const device = type({ id, expiresAt: timestamp });
+export const device = type({
+  id,
+  expiresAt: timestamp.or('null'),
+  'claimExpiresAt?': timestamp
+});
 export const issued = type({ id, token: name });
 export const accepted = type({ id });
 export const deleted = type('true');

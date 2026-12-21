@@ -12,7 +12,7 @@ export interface ProductOptions extends Stores {
   identity: IdentityOptions['store'];
   media: MediaOptions['store'];
   identify: IdentityOptions['identify'];
-  deviceLifetimeMs: number;
+  deviceLifetimeMs: number | null;
   now?: () => number;
 }
 

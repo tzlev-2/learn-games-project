@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type } from 'arktype';
+import { lifetimeSetting } from '../identity/lifetime';
 
 // הגדרות פרטיות של הפריסה מגיעות מהסביבה ולא נכנסות למאגר או לנכסי הדפדפן.
 const settings = type({
@@ -10,7 +11,7 @@ const settings = type({
   LG_WORKERS_SUBDOMAIN: /^[a-z0-9][a-z0-9-]*$/,
   LG_ACCESS_ISSUER: /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/,
   LG_ACCESS_AUD: /^[a-f0-9]{64}$/,
-  LG_DEVICE_LIFETIME_MS: /^[1-9]\d{0,10}$/
+  LG_DEVICE_LIFETIME_MS: lifetimeSetting
 });
 const env = process.env;
 if (!settings.allows(env)) throw new Error('Missing or invalid pilot settings');

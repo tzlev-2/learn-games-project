@@ -1,6 +1,8 @@
 import { type } from 'arktype';
 import { ok, fail, pin, id, type Resource, type Result, type Pin } from 'learning-platform';
-import { challenge, claim, device, edition, receipt } from './schemas/v1';
+import { claim, device } from './schemas/connection-v2';
+import { grantActive } from './model';
+import { challenge, edition, receipt } from './schemas/v1';
 import type { Challenge, Collection, Device, Envelope, Grant } from './model';
 
 export type PairingResult = Result<Grant> | { ok: false; reason: 'pending' };
@@ -33,7 +35,7 @@ export function createHttpApi(
   now = Date.now
 ): DeviceApi & ContentApi & TrackingApi {
   async function request(url: string, signal: AbortSignal, grant?: Grant, body?: unknown) {
-    if (signal.aborted || (grant && now() >= grant.expiresAt)) return fail('forbidden');
+    if (signal.aborted || (grant && !grantActive(grant, now()))) return fail('forbidden');
     try {
       const result = await fetcher(url, {
         method: body === undefined ? 'GET' : 'POST',

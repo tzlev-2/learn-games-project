@@ -1,4 +1,5 @@
 import '../worker-config';
+import { deviceLifetime, lifetimeSetting } from '../identity/lifetime';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import { d1 } from 'platform-storage/d1';
 import { d1Identity } from 'platform-storage/identity/d1';
@@ -68,8 +69,7 @@ function redirect(location: string) {
 function endpoints(env: Env) {
   const teacher = env.TEACHER_ORIGIN;
   const game = env.GAME_ORIGIN;
-  const duration = Number(env.DEVICE_LIFETIME_MS);
-  if (!Number.isSafeInteger(duration) || duration <= 0 || teacher === game)
+  if (!lifetimeSetting.allows(env.DEVICE_LIFETIME_MS) || teacher === game)
     throw Error('Invalid deployment');
   const identify = accessIdentity(env.ACCESS_ISSUER, env.ACCESS_AUD);
   const product = createProduct({
@@ -77,7 +77,7 @@ function endpoints(env: Env) {
     content: d1(env.CONTENT).content,
     tracking: d1(env.TRACKING).tracking,
     media: r2MediaStore(env.MEDIA),
-    deviceLifetimeMs: duration,
+    deviceLifetimeMs: deviceLifetime(env.DEVICE_LIFETIME_MS),
     identify
   });
   const auth = (req: Request) => {

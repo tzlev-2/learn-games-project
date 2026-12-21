@@ -7,7 +7,7 @@ export interface IdentityOptions {
   store: IdentityStore;
   identify(request: Request): Promise<User | null>;
   now(): number;
-  deviceLifetimeMs: number;
+  deviceLifetimeMs: number | null;
 }
 
 export const statuses = {

@@ -97,7 +97,10 @@
   }
   onMount(() => {
     void refresh();
-    const timer = setInterval(() => (now = Date.now()), 10000);
+    const timer = setInterval(() => {
+      now = Date.now();
+      if (!busy && !document.hidden && rows.some((row) => 'claimExpiresAt' in row)) void refresh();
+    }, 10000);
     return () => clearInterval(timer);
   });
   onDestroy(api.close);
@@ -156,7 +159,16 @@
         {:else}
           <strong>{t.device} <bdi>{row.id}</bdi></strong>
         {/if}
-        <small>{row.expiresAt <= now ? t.expired : t.until} {dateText(row.expiresAt)}</small>
+        {#if 'claimExpiresAt' in row && row.claimExpiresAt !== undefined}
+          <small
+            >{row.claimExpiresAt <= now ? t.expired : t.pendingPair}
+            {dateText(row.claimExpiresAt)}</small
+          >
+        {:else if row.expiresAt === null}
+          <small>{t.untilRevoked}</small>
+        {:else}
+          <small>{row.expiresAt <= now ? t.expired : t.until} {dateText(row.expiresAt)}</small>
+        {/if}
       </div>
       <button class="danger" disabled={busy} onclick={() => revoke(row.id)}
         >{pairing ? t.unpair : t.revoke}</button

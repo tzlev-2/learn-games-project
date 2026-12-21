@@ -35,7 +35,7 @@ try {
           LG_SQLITE_FILE: join(directory, 'learning.sqlite'),
           LG_IDENTITY_SQLITE_FILE: join(directory, 'identity.sqlite'),
           LG_MEDIA_DIR: join(directory, 'media'),
-          LG_DEVICE_LIFETIME_MS: '3600000'
+          LG_DEVICE_LIFETIME_MS: 'until-revoked'
         },
         close,
         auth
@@ -86,7 +86,10 @@ try {
     await tablet.context.close();
     assert.deepEqual(tablet.errors, []);
     tablet = await profile(directory, 'tablet', true);
+    await tablet.page.clock.setFixedTime(new Date(Date.now() + 365 * 86_400_000));
     await offlineLibrary(tablet.page, gameOrigin);
+    await tablet.page.getByText(deviceText.untilRevoked, { exact: true }).waitFor();
+    await tablet.page.clock.setFixedTime(new Date());
     await tablet.page.locator('[data-assignment]').click();
     await practice(tablet.page);
     await savedLocally(tablet.page);

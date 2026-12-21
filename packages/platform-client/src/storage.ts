@@ -2,6 +2,7 @@ import type { LearningEvent } from 'learning-core';
 import { fail, ok, fromTracker, type Result } from 'learning-platform';
 import { records } from './migrations';
 import {
+  grantActive,
   sameActivity,
   sameGrant,
   sameTarget,
@@ -95,10 +96,10 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
     work: (tx: IDBTransaction, current: Connection) => Promise<Result<T>>
   ) {
     return transact<T>(mode, names, async (tx, current) => {
-      if (!current || !sameGrant(current.grant, grant) || now() >= grant.expiresAt)
+      if (!current || !sameGrant(current.grant, grant) || !grantActive(grant, now()))
         return fail('forbidden');
       const result = await work(tx, current);
-      return now() < grant.expiresAt ? result : fail('forbidden');
+      return grantActive(grant, now()) ? result : fail('forbidden');
     });
   }
 
@@ -110,7 +111,7 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
       if (next) {
         const data = records.connection.read(next);
         if (!data.ok) return data;
-        if (next.grant.expiresAt <= now()) return fail('forbidden');
+        if (!grantActive(data.value.grant, now())) return fail('forbidden');
         store.put(data.value, active);
       } else store.delete(active);
       return ok(next);

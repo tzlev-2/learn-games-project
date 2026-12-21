@@ -39,7 +39,7 @@ const collection: Collection = {
   assets: [{ kind: 'image', itemId: 'w', blob: new Blob(['ok'], { type: 'image/png' }), size: 2 }]
 };
 const fixtures = {
-  connection: { schemaVersion: 1, grant, tracking: true },
+  connection: { schemaVersion: 2, grant, tracking: true },
   cursor: { ...stream, ...activity, written: 1, confirmed: 0 },
   envelope: { ...stream, value: { schemaVersion: 1, ...activity, events: [event] } },
   library: { ...scope, schemaVersion: 1, collections: [collection] }
@@ -52,7 +52,7 @@ describe('versioned documents', () => {
       const result = reader.read(row);
       expect(result.ok).toBe(true);
       expect(reader.read(row)).toEqual(result);
-      for (const schemaVersion of [null, undefined, '1', -1, 0, 1.5, 2, 900]) {
+      for (const schemaVersion of [null, undefined, '1', -1, 0, 1.5, row.schemaVersion + 1, 900]) {
         const input = { ...row, schemaVersion };
         expect(reader.read(input).ok).toBe(false);
         expect(input.schemaVersion).toBe(schemaVersion);
@@ -61,6 +61,19 @@ describe('versioned documents', () => {
       expect(reader.read({ schemaVersion: 1 }).ok).toBe(false);
     });
   }
+  it('retains the original deadline and requires explicit null for a permanent grant', () => {
+    const row = fixtures.connection;
+    const old = { ...row, schemaVersion: 1 };
+    expect(records.connection.read(old)).toEqual({ ok: true, value: row });
+    expect(old.schemaVersion).toBe(1);
+    const permanent = { ...row, grant: { ...grant, expiresAt: null } };
+    expect(records.connection.read(permanent).ok).toBe(true);
+    expect(records.connection.read({ ...row, grant: { ...grant, extra: true } }).ok).toBe(false);
+    expect(records.connection.read({ ...permanent, schemaVersion: 1 }).ok).toBe(false);
+    for (const expiresAt of [0, undefined, '']) {
+      expect(records.connection.read({ ...row, grant: { ...grant, expiresAt } }).ok).toBe(false);
+    }
+  });
   it('validates media metadata, nested format, progress and sequence', () => {
     for (const patch of [
       { data: { ...collection.data, schemaVersion: 2 } },

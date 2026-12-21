@@ -48,7 +48,7 @@ const mf = new Miniflare({
     ACCESS_ISSUER: issuer,
     GAME_ORIGIN: game,
     TEACHER_ORIGIN: teacher,
-    DEVICE_LIFETIME_MS: '86400000'
+    DEVICE_LIFETIME_MS: 'until-revoked'
   },
   d1Databases: ['IDENTITY', 'TRACKING', 'CONTENT'],
   r2Buckets: ['MEDIA'],
@@ -102,9 +102,36 @@ try {
     })
   ).json()) as { value: { id: string } };
   const path = '/v1/workspaces/' + workspace.value.id + '/learners';
-  assert.equal((await send(teacher, path, owner, { nickname: 'test' })).status, 200);
+  const learner = await send(teacher, path, owner, { nickname: 'test' });
+  assert.equal(learner.status, 200);
   assert.equal((await send(teacher, path, visitor)).status, 403);
-  assert.equal((await send(game, '/v1/pairings', undefined, {})).status, 200);
+  const { value: student } = (await learner.json()) as { value: { id: string } };
+  const devices = path + '/' + student.id + '/devices';
+  const request = await send(game, '/v1/pairings', undefined, {});
+  const { value: challenge } = (await request.json()) as {
+    value: { code: string; claimToken: string; expiresAt: number };
+  };
+  assert.ok(challenge.expiresAt > Date.now());
+  const approval = await send(teacher, devices, owner, { code: challenge.code });
+  assert.equal(approval.status, 200);
+  const claim = await send(game, '/v1/pairings/claim', undefined, {
+    claimToken: challenge.claimToken
+  });
+  const { value: grant } = (await claim.json()) as {
+    value: { token: string; expiresAt: number | null; deviceId: string };
+  };
+  assert.equal(grant.expiresAt, null);
+  const check = () =>
+    mf.dispatchFetch(game + '/v1/device', {
+      headers: { origin: game, authorization: 'Bearer ' + grant.token }
+    });
+  assert.equal((await check()).status, 200);
+  const revoked = await mf.dispatchFetch(teacher + devices + '/' + grant.deviceId, {
+    method: 'DELETE',
+    headers: { origin: teacher, 'cf-access-jwt-assertion': owner }
+  });
+  assert.equal(revoked.status, 200);
+  assert.equal((await check()).status, 401);
   assert.equal((await send(teacher, '/v1/pairings', owner, {})).status, 403);
   console.log('Pilot identity, routing, learner scope and device separation OK');
 } finally {

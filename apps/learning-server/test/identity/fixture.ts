@@ -7,11 +7,15 @@ import { createIdentityApi } from '../../src/identity';
 export const start = 1_800_000_000_000;
 export const deviceLifetimeMs = 3_600_000;
 
-export function fixture(store: IdentityStore, now: () => number) {
+export function fixture(
+  store: IdentityStore,
+  now: () => number,
+  lifetime: number | null = deviceLifetimeMs
+) {
   const identity = createIdentityApi({
     store,
     now,
-    deviceLifetimeMs,
+    deviceLifetimeMs: lifetime,
     async identify(request) {
       const match = /^user=([a-z0-9-]+)$/.exec(request.headers.get('cookie') ?? '');
       if (!match) return null;

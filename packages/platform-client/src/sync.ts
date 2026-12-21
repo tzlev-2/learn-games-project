@@ -1,5 +1,12 @@
 import { fail, ok, type Pin, type Result } from 'learning-platform';
-import { sameTarget, target, type Collection, type Grant, type Library } from './model';
+import {
+  grantActive,
+  sameTarget,
+  target,
+  type Collection,
+  type Grant,
+  type Library
+} from './model';
 import type { DeviceStore } from './storage';
 import type { ContentApi, DeviceApi, TrackingApi } from './transport';
 import { records } from './migrations';
@@ -13,7 +20,7 @@ export interface Transfer {
 }
 
 async function verify({ grant, signal, identity, now = Date.now }: Transfer) {
-  if (signal.aborted || grant.expiresAt <= now()) return fail('forbidden');
+  if (signal.aborted || !grantActive(grant, now())) return fail('forbidden');
   const result = await identity.verify(grant, signal);
   if (!result.ok) return result;
   return sameTarget(grant, result.value) && grant.expiresAt === result.value.expiresAt

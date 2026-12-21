@@ -36,8 +36,8 @@ const devices = student + '/devices';
 /** רושמים ביישום המארח לפני נתיבי המדיה והתוכן. בדיקת מקור הבקשה באחריות המארח. */
 export function createIdentityApi(options: IdentityOptions) {
   if (
-    !time.allows(options.deviceLifetimeMs) ||
-    !options.deviceLifetimeMs ||
+    (options.deviceLifetimeMs !== null &&
+      (!time.allows(options.deviceLifetimeMs) || !options.deviceLifetimeMs)) ||
     typeof options.identify !== 'function' ||
     typeof options.now !== 'function' ||
     !options.store

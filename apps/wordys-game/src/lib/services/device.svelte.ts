@@ -3,6 +3,7 @@ import {
 	createHttpApi,
 	download,
 	deliver,
+	grantActive,
 	sameGrant,
 	type Collection,
 	type Connection,
@@ -104,7 +105,7 @@ export function createPracticeDevice({ identity, content, tracking, store }: Pro
 		else timer = setTimeout(() => scheduleExpiry(deadline), Math.min(remaining, 2147483647));
 	}
 	function allowed(grant: Grant) {
-		return current && sameGrant(current.grant, grant) && Date.now() < grant.expiresAt;
+		return current && sameGrant(current.grant, grant) && grantActive(grant, Date.now());
 	}
 	async function count(grant: Grant, signal: AbortSignal) {
 		const result = await store.count(grant);
@@ -183,7 +184,7 @@ export function createPracticeDevice({ identity, content, tracking, store }: Pro
 		}
 		current = result.value;
 		if (!current) return;
-		scheduleExpiry(current.grant.expiresAt);
+		if (current.grant.expiresAt !== null) scheduleExpiry(current.grant.expiresAt);
 		if (!signal.aborted) await refresh();
 	}
 	async function save(next: Connection) {
@@ -223,7 +224,11 @@ export function createPracticeDevice({ identity, content, tracking, store }: Pro
 		if (result.ok) {
 			clearTimeout(timer);
 			challenge = null;
-			await save({ schemaVersion: 1, grant: result.value, tracking: false });
+			await save({ schemaVersion: 2, grant: result.value, tracking: false });
+			// הדפדפן רשאי לדחות את בקשת האחסון המתמיד גם אחרי שהצימוד נשמר בהצלחה.
+			if (result.value.expiresAt === null && allowed(result.value)) {
+				void navigator.storage?.persist?.().catch(() => false);
+			}
 		} else issue = result.reason === 'pending' ? 'waiting' : 'pair';
 	}
 

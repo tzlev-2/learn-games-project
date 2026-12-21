@@ -70,6 +70,12 @@ export function permissionsFor(
 
 export function paired(pairing: Document<'pairing'>, now: number) {
   const { approval, activation, revoked, claimExpiresAt } = pairing;
-  if (!approval || revoked || approval.at > now || now >= approval.expiresAt) return null;
+  if (
+    !approval ||
+    revoked ||
+    approval.at > now ||
+    (approval.expiresAt !== null && now >= approval.expiresAt)
+  )
+    return null;
   return (activation ? activation.at <= now : now < claimExpiresAt) ? approval : null;
 }

@@ -70,7 +70,7 @@ export function pairingService({ store, now, deviceLifetimeMs }: IdentityOptions
         unwrap(
           await store.write(
             {
-              schemaVersion: 1,
+              schemaVersion: 2,
               entity: 'pairing',
               id: crypto.randomUUID(),
               createdAt,
@@ -97,8 +97,8 @@ export function pairingService({ store, now, deviceLifetimeMs }: IdentityOptions
     const at = instant(now);
     if (!row || row.value.approval || row.value.createdAt > at || at >= row.value.claimExpiresAt)
       throw new Rejection('invalid');
-    const expiresAt = at + deviceLifetimeMs;
-    if (!time.allows(expiresAt)) throw new Rejection('configuration');
+    const expiresAt = deviceLifetimeMs === null ? null : at + deviceLifetimeMs;
+    if (expiresAt !== null && !time.allows(expiresAt)) throw new Rejection('configuration');
     committed(
       await store.write(
         { ...row.value, approval: { ...scope, at, subject, expiresAt } },
@@ -148,7 +148,9 @@ export function pairingService({ store, now, deviceLifetimeMs }: IdentityOptions
     const at = instant(now);
     return rows.flatMap((row) => {
       const approval = paired(row, at);
-      return approval ? [{ id: row.id, expiresAt: approval.expiresAt }] : [];
+      if (!approval) return [];
+      const pending = row.activation ? {} : { claimExpiresAt: row.claimExpiresAt };
+      return [{ id: row.id, expiresAt: approval.expiresAt, ...pending }];
     });
   }
 

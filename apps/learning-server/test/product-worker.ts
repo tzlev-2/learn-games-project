@@ -22,7 +22,7 @@ export default {
       content: d1(env.CONTENT).content,
       tracking: d1(env.TRACKING).tracking,
       media: r2MediaStore(env.MEDIA),
-      deviceLifetimeMs: 3600000,
+      deviceLifetimeMs: null,
       async identify(req) {
         const subject = /^user=([a-z0-9-]+)$/.exec(req.headers.get('cookie') ?? '')?.[1];
         return subject ? { subject, email: subject + '@example.test' } : null;

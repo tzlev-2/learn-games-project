@@ -66,6 +66,7 @@ export async function beginPairing(page: Page, origin: string) {
 
 export async function claimPairing(page: Page) {
   await page.getByText(deviceText.claim, { exact: true }).click();
+  await page.getByText(deviceText.untilRevoked, { exact: true }).waitFor();
   const track = page.getByRole('checkbox', { name: deviceText.tracking });
   await track.waitFor();
   assert.equal(await track.isChecked(), false);

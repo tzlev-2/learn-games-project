@@ -76,6 +76,7 @@ export async function approve(page: Page, code: string) {
   await field(t.code).fill(code);
   await button(t.pair).click();
   await shown(t.paired);
+  await page.getByText(t.pendingPair, { exact: false }).waitFor();
   await button(t.practice).click();
 }
 export async function assign(page: Page) {
@@ -108,6 +109,7 @@ export async function report(page: Page) {
 export async function revoke(page: Page) {
   const { button, shown } = controls(page);
   await button(t.devices).click();
+  await shown(t.untilRevoked);
   await button(t.unpair).click();
   await shown(t.unpaired);
   await button(t.logout).click();

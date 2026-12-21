@@ -89,7 +89,9 @@
 		<div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/80 p-4">
 			<div class="space-y-1">
 				<p role="status" data-download={device.download}>{text.download[device.download]}</p>
-				{#if device.expiresAt}<p>
+				{#if device.expiresAt === null}
+					<p>{text.untilRevoked}</p>
+				{:else if device.expiresAt}<p>
 						{text.valid}
 						{new Date(device.expiresAt).toLocaleString('he-IL')}
 					</p>{/if}

@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { type } from 'arktype';
+import { deviceLifetime, lifetimeSetting } from './identity/lifetime';
 import { sqliteIdentity } from 'platform-storage/identity/sqlite';
 import { connectPostgresIdentity } from 'platform-storage/identity/postgres';
 import { localMediaStore } from './media/local';
@@ -8,7 +8,6 @@ import { localStores, type Cleanup } from './local-stores';
 import type { TeacherAuth } from './auth';
 
 type Env = Record<string, string | undefined>;
-const milliseconds = type(/^[1-9]\d{0,14}$/);
 
 async function localIdentity(env: Env, close: Cleanup[]) {
   const selected = env.LG_IDENTITY_DB ?? env.LG_DB ?? 'sqlite';
@@ -32,7 +31,7 @@ async function localIdentity(env: Env, close: Cleanup[]) {
 export async function connectLocalProduct(env: Env, close: Cleanup[], auth: TeacherAuth) {
   close.push(auth.close);
   const duration = env.LG_DEVICE_LIFETIME_MS;
-  if (!milliseconds.allows(duration)) throw Error('LG_DEVICE_LIFETIME_MS');
+  if (!lifetimeSetting.allows(duration)) throw Error('LG_DEVICE_LIFETIME_MS');
   if ((env.LG_MEDIA_STORE ?? 'local') !== 'local' || env.LG_MEDIA_DIR?.trim() === '')
     throw Error('LG_MEDIA_STORE / LG_MEDIA_DIR');
   const stores = await localStores(env, close);
@@ -43,7 +42,7 @@ export async function connectLocalProduct(env: Env, close: Cleanup[], auth: Teac
     identity,
     media,
     identify: auth.identify,
-    deviceLifetimeMs: Number(duration)
+    deviceLifetimeMs: deviceLifetime(duration)
   });
   return { api: app.fetch, auth: auth.handle };
 }
