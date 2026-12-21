@@ -45,7 +45,12 @@ export interface TrackingStore {
   list: Listing;
 }
 export type Stores = { content: ContentStore; tracking: TrackingStore };
-export type MediaPolicy = (actor: Principal, scope: Scope, reference: Resource) => Promise<boolean>;
+export type MediaPolicy = (
+  actor: Principal,
+  scope: Scope,
+  reference: Resource,
+  usage?: 'image' | 'audio'
+) => Promise<boolean>;
 
 export function allowed(
   actor: Principal,

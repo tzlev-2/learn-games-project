@@ -7,7 +7,8 @@ import {
   fail,
   project,
   library,
-  mediaRefs,
+  correctedWords,
+  storedBatch,
   ok,
   personalize,
   planBatch,
@@ -51,8 +52,10 @@ export function services({
       if (!current.ok) return current.reason === 'not_found' ? fail('conflict') : current;
       if (current.value.revision !== expected) return fail('conflict');
     }
-    for (const ref of mediaRefs(data)) {
-      if (!media || !(await media(actor, key, ref))) return fail('forbidden');
+    for (const item of data.items) {
+      if (item.type === 'word' && item.image && !(await media?.(actor, key, item.image, 'image')))
+        return fail('forbidden');
+      if (item.audio && !(await media?.(actor, key, item.audio, 'audio'))) return fail('forbidden');
     }
     const result = await content.publish(key, expected, {
       subject: actor.subject,
@@ -127,7 +130,17 @@ export function services({
     const state = restore(key.id, rows.value, activities);
     if (!state.ok) return state;
     if (!state.value) return fail('not_found');
-    return ok(project(key.id, state.value, detail, allowed(actor, key, 'learning.typing.read')));
+    const view = project(key.id, state.value, detail, allowed(actor, key, 'learning.typing.read'));
+    if (detail) return ok(view);
+    const latest = rows.value.at(-1)?.payload;
+    if (!storedBatch.allows(latest)) return fail('corrupt');
+    const { info, events } = state.value;
+    const spelling = info.gameId === 'wordys-game' && info.skillId === 'spelling';
+    return ok({
+      ...view,
+      updatedAt: latest.receivedAt,
+      ...(spelling ? { correctedWords: correctedWords(events) } : {})
+    });
   }
 
   return {

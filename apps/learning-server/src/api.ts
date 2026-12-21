@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import {
+  batch,
   id,
   principal,
   type Failure,
@@ -44,7 +45,9 @@ async function body(c: Context) {
   }
 }
 
-export function createApi(deps: Dependencies & { authenticate: Authenticate }) {
+export function createApi(
+  deps: Dependencies & { authenticate: Authenticate; pairedWordys?: boolean }
+) {
   const app = new Hono<Api>();
   const service = services(deps);
   app.onError((_error, c) => c.json({ ok: false, reason: 'storage' }, 503));
@@ -109,7 +112,18 @@ export function createApi(deps: Dependencies & { authenticate: Authenticate }) {
   app.get(student + '/sessions', list('sessions'));
   app.post(
     student + '/sessions/:id/events',
-    route(async (c, a, k) => service.receive(a, k, await body(c)))
+    route(async (c, a, k) => {
+      const input = await body(c);
+      if (
+        deps.pairedWordys &&
+        (!batch.allows(input) ||
+          !input.content ||
+          input.gameId !== 'wordys-game' ||
+          input.skillId !== 'spelling')
+      )
+        return { ok: false, reason: 'invalid' };
+      return service.receive(a, k, input);
+    })
   );
   app.get(
     student + '/sessions/:id/events',

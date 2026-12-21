@@ -3,3 +3,4 @@ export * from './contracts';
 export * from './content';
 export * from './activities';
 export * from './tracking';
+export * from './wordys-report';
