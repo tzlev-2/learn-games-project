@@ -1,4 +1,5 @@
 import type { Signal } from 'learning-core';
+import { readDocument } from 'learning-core/document';
 import type { Curriculum, Decision, Stage } from './index';
 import { cursorV1 } from './schemas/cursor-v1';
 import { assessment } from './schemas/v1';
@@ -69,7 +70,11 @@ export function readAssessmentCursor(
   raw: unknown,
   curriculum: Curriculum
 ): AssessmentCursor | undefined {
-  return validCursor(raw, curriculum.id, stagesOf(curriculum)) ? raw : undefined;
+  const document = readDocument(raw, { version: 1, schema: cursorV1 });
+  if (!document.ok) return;
+  return validCursor(document.value, curriculum.id, stagesOf(curriculum))
+    ? document.value
+    : undefined;
 }
 
 /** בודק רק את הפעולות החדשות ומחזיר סמן המשך בלי לשנות את הסמן הקודם. */
