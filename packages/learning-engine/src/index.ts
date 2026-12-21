@@ -1,6 +1,10 @@
 import type { Signal } from 'learning-core';
 import { assessment } from './schemas/v1';
+import { stageDecision, validResponse } from './task';
+import { cursorDecision, type AssessmentCursor } from './cursor';
+
 export { assessment };
+export { advanceAssessment, readAssessmentCursor, type AssessmentCursor } from './cursor';
 
 export type Item = { id: string; prompt: string; speech: string; options: readonly string[] };
 export type Stage = { skill: string; items: readonly Item[] };
@@ -20,18 +24,10 @@ export type Decision =
       reason: Response['reason'];
     };
 
-function shuffle<T>(values: T[], seed: number) {
-  let x = seed;
-  for (let i = values.length - 1; i > 0; i--) {
-    x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
-    const j = Math.floor((x / 4294967296) * (i + 1));
-    [values[i], values[j]] = [values[j], values[i]];
-  }
-}
-
 // ההחלטה משוחזרת מאותו זרע ומאותן תשובות גם אחרי סגירת הדפדפן.
 // שני ניסיונות קלים יותר בודקים את השפעת העומס ואינם מעלים רמה.
-export function decide(state: State, curriculum: Curriculum): Decision {
+export function decide(state: State | AssessmentCursor, curriculum: Curriculum): Decision {
+  if ('schemaVersion' in state) return cursorDecision(state, curriculum);
   if (state.ended) return { kind: 'finish', reason: 'teacher' };
   const log = state.responses;
   if (log.length >= 3 && log.slice(-3).every((r) => r.choice === -1))
@@ -42,32 +38,13 @@ export function decide(state: State, curriculum: Curriculum): Decision {
     const n = attempts.length;
     const passed = attempts.filter((r) => r.correct && !r.assisted).length;
     if (n === 3 && passed >= 2) continue;
-    if (n >= 5 || !stage.items[n]) return { kind: 'finish', reason: 'check' };
-    const item = stage.items[n];
-    const options = item.options.slice(0, n >= 3 ? 2 : 4);
-    // שלושת הפריטים הראשונים בכל שלב משתמשים בלוחות באותו גודל.
-    // מיקום קבוע אינו יכול להספיק למעבר. שאר האפשרויות מעורבבות בנפרד.
-    const positions = options.map((_, i) => i);
-    const block = log.length - n + (n >= 3 ? 3 : 0);
-    shuffle(positions, state.seed + 7919 * (block + 1));
-    const target = positions[(n >= 3 ? n - 3 : n) % positions.length];
-    const correct = options.shift()!;
-    shuffle(options, state.seed + 3571 * (log.length + 1));
-    options.splice(target, 0, correct);
-    return {
-      kind: 'task',
-      item,
-      skill: stage.skill,
-      options,
-      target,
-      reason: n >= 3 ? 'simplify' : n ? 'confirm' : log.length ? 'advance' : 'probe'
-    };
+    return stageDecision(stage, n, log.length, state.seed);
   }
   return { kind: 'finish', reason: 'complete' };
 }
 
 export function response(
-  state: State,
+  state: State | AssessmentCursor,
   task: Extract<Decision, { kind: 'task' }>,
   input: Pick<Response, 'choice' | 'elapsed' | 'repeats' | 'assisted' | 'manual'>
 ): Action {
@@ -75,7 +52,7 @@ export function response(
     type: 'assessment.response',
     data: {
       ...input,
-      step: state.responses.length,
+      step: 'step' in state ? state.step : state.responses.length,
       skill: task.skill,
       item: task.item.id,
       size: task.options.length,
@@ -102,17 +79,7 @@ export function replay(events: readonly Signal[], curriculum: Curriculum): State
     if (event.type === 'assessment.finish') state.ended = true;
     else if (event.type === 'assessment.response') {
       const r = event.data;
-      if (
-        task.kind !== 'task' ||
-        task.item.id !== r.item ||
-        task.skill !== r.skill ||
-        task.reason !== r.reason ||
-        r.size !== task.options.length ||
-        r.choice >= r.size ||
-        r.selected !== (task.options[r.choice] ?? '') ||
-        r.correct !== (task.target === r.choice)
-      )
-        return;
+      if (!validResponse(task, r)) return;
       state.responses.push(r);
       state.paused = r.choice === -1 && state.responses.at(-2)?.choice === -1;
     } else {

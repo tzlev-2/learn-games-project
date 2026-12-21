@@ -1,5 +1,5 @@
 import { it, expect } from 'bun:test';
-import { decide, replay, report, response, type Action } from '../src';
+import { advanceAssessment, decide, replay, report, response, type Action } from '../src';
 import { reading } from '../src/reading';
 const start: Action = {
   type: 'assessment.start',
@@ -23,11 +23,11 @@ function reply(actions: Action[], mode = 'correct') {
   return task;
 }
 it('visits all five skills with distinct options, stable replay and no automatic training', () => {
-  const actions = [start];
+  const actions: Action[] = [start];
   for (let i = 0; i < 15; i++) {
     const expected = decide(read(actions), reading);
     const task = reply(actions);
-    expect(task).toEqual(expected);
+    expect(expected).toEqual(task);
     expect(new Set(task.options).size).toBe(task.options.length);
     expect(task.options[task.target]).toBe(task.item.options[0]);
   }
@@ -35,7 +35,7 @@ it('visits all five skills with distinct options, stable replay and no automatic
   expect(report(read(actions), reading).every((r) => r.correct === 3)).toBe(true);
 });
 it('keeps assistance and reduced boards separate and rejects inconsistent outcomes', () => {
-  const a = [start];
+  const a: Action[] = [start];
   reply(a, 'help');
   reply(a, 'wrong');
   reply(a);
@@ -54,7 +54,7 @@ it('keeps assistance and reduced boards separate and rejects inconsistent outcom
   expect(read([...a, a[1]])).toBeUndefined();
 });
 it('pauses on missing responses and retains the next item across manual breaks', () => {
-  const a = [start];
+  const a: Action[] = [start];
   const before = decide(read(a), reading);
   a.push(
     { type: 'assessment.pause', data: { step: 0 } },
@@ -71,11 +71,19 @@ it('pauses on missing responses and retains the next item across manual breaks',
 });
 it('prevents a fixed position from passing any three-item block', () => {
   for (const seed of [0, 1, 257, 65535]) {
-    const actions:Action[] = [{ type:'assessment.start', data:{version:1, curriculum:reading.id,seed} }];
+    const actions: Action[] = [
+      { type: 'assessment.start', data: { version: 1, curriculum: reading.id, seed } }
+    ];
+    let cursor = advanceAssessment(undefined, actions, reading)!;
     for (const stage of reading.stages) {
-      const tasks = [reply(actions), reply(actions), reply(actions)];
-      expect(tasks.every(t=>t.skill===stage.skill)).toBe(true);
-      expect(new Set(tasks.map(t=>t.target)).size).toBe(3);
+      const tasks = Array.from({ length: 3 }, () => {
+        const task = reply(actions);
+        expect(decide(cursor, reading)).toEqual(task);
+        cursor = advanceAssessment(cursor, [actions.at(-1)!], reading)!;
+        return task;
+      });
+      expect(tasks.every((t) => t.skill === stage.skill)).toBe(true);
+      expect(new Set(tasks.map((t) => t.target)).size).toBe(3);
     }
   }
 });
