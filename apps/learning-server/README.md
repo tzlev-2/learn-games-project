@@ -1,5 +1,7 @@
 # שרת הלמידה
 
+[סביבת הניסוי ב־Cloudflare](docs/cloudflare.md) כוללת [ממשק מורה](https://test.learn-games.tzlev.ovh/) ו[משחק לתלמיד](https://test.learn-games.tzlev.ovh/wordys). בניסוי הכניסה עוברת דרך Google ב־Cloudflare Access. הוראות Better Auth בהמשך מתייחסות להרצה המקומית.
+
 [הפעלת המוצר ובדיקת קבלה](docs/product.md) כוללות כניסת מורה, סביבות עבודה, תלמידים, הרשאות, מדיה פרטית, פרסום והקצאה, צימוד Wordys ודוח המתעדכן אחרי סנכרון. `bun run start:product` מחבר את בניות שני היישומים לשירותים המתמידים. `bun run test:product` מפעיל את אותם יישומים מול ספק התחברות סינתטי מבודד. כניסה חיה דרך Google מחייבת לקוח OAuth ייעודי וטרם נבדקה בחשבון אמיתי.
 
 ## מפת הגרסאות

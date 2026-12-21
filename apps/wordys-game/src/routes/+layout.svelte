@@ -46,13 +46,13 @@
 	const isAdmin = (path: string) =>
 		localPath(path).startsWith('/admin') || localPath(path) === '/settings';
 	beforeNavigate(({ to }) => {
-		if (to && isAdmin(to.url.pathname)) session.pause();
+		if (to?.url && isAdmin(to.url.pathname)) session.pause();
 	});
 	afterNavigate(({ from, to }) => {
 		if (
-			from &&
+			from?.url &&
 			localPath(from.url.pathname).startsWith('/game/') &&
-			to &&
+			to?.url &&
 			!localPath(to.url.pathname).startsWith('/game/') &&
 			!isAdmin(to.url.pathname)
 		) {

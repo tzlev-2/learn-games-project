@@ -9,6 +9,7 @@
   import Classroom from './_components/Classroom.svelte';
   import './layout.css';
 
+  const pilot = import.meta.env.VITE_LEARNING_PILOT === '1';
   let user = $state<Account>();
   let selected = $state('');
   let workspace = $derived(user?.workspaces.find((item) => item.id === selected));
@@ -83,6 +84,7 @@
       error = '';
       setup = undefined;
       notice?.postMessage('logout');
+      if (result.value.logoutPath) location.replace(result.value.logoutPath);
     } else error = t.logoutError;
     busy = false;
   }
@@ -127,6 +129,12 @@
         >
         {#if error}<button onclick={() => identify()}>{t.retry}</button>{/if}
         <small>{t.private}</small>
+        {#if pilot}
+          <a class="pilot-game" href="/wordys" target="_blank" rel="noopener noreferrer"
+            >{t.openWordys}</a
+          >
+          <small>{t.pilot}</small>
+        {/if}
       </section>
     </div>
   </main>
@@ -135,6 +143,12 @@
   <header>
     <div class="topbar wrap">
       {@render brand()}
+      {#if pilot}
+        <small>{t.pilot}</small>
+        <a class="pilot-game" href="/wordys" target="_blank" rel="noopener noreferrer"
+          >{t.openWordys}</a
+        >
+      {/if}
       <div class="account">
         <bdi>{user.email}</bdi><button disabled={busy} class="plain" onclick={logout}
           ><LogOut />{t.logout}</button
@@ -184,3 +198,13 @@
     {/if}
   </main>
 {/if}
+
+<style>
+  .pilot-game {
+    color: var(--green);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+    font-weight: 500;
+    padding-block: 0.75rem;
+  }
+</style>

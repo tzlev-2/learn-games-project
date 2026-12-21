@@ -67,13 +67,18 @@ export function createClient(onExpired: () => void) {
         credentials: 'same-origin',
         mode: 'same-origin',
         cache: 'no-store',
-        redirect: 'error',
+        redirect: 'manual',
         method: write?.method ?? 'GET',
         headers: payload ? { 'Content-Type': binary ? payload.type : 'application/json' } : {},
         body: binary ? payload : JSON.stringify(payload)
       });
       if (signal.aborted) return { ok: false, reason: 'offline' };
       if (response.status === 401 && path.startsWith('/v1/') && path !== '/v1/me') onExpired();
+      // Access מפנה לכניסה כשאין מושב. בקשות נתונים אינן עוקבות אחרי ההפניה.
+      if (response.type === 'opaqueredirect' && path.startsWith('/v1/')) {
+        if (path !== '/v1/me') onExpired();
+        return { ok: false, reason: 'expired' };
+      }
       return response.ok
         ? { ok: true, value: response }
         : { ok: false, reason: errors[response.status] ?? 'unavailable' };

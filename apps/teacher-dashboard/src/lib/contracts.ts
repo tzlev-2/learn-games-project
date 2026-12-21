@@ -18,7 +18,7 @@ export const issued = type({ id, token: name });
 export const accepted = type({ id });
 export const deleted = type('true');
 export const signedIn = type({ url: name });
-export const signedOut = type({ success: 'true' });
+export const signedOut = type({ success: 'true', 'logoutPath?': "'/cdn-cgi/access/logout'" });
 export const resource = type({ '+': 'reject', provider: "'private'", key: name, version: id });
 export const edition = publication
   .merge({ revision: pin.get('revision') })
