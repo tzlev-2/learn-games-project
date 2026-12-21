@@ -1,0 +1,98 @@
+import type { Page } from 'playwright';
+import assert from 'node:assert/strict';
+import { checkLayout, words } from './fixtures';
+
+/** הקשה שגויה אחת, תיקון והשלמה מול המקלדת של המשחק עצמו. */
+export async function practice(page: Page) {
+  const input = page.getByRole('textbox', { name: language.game.inputLabel, exact: true });
+  await input.waitFor();
+  await page.waitForSelector('.game-container[data-phase="answering"]');
+  const image = page.locator('#imageSection img');
+  await image.evaluate((img: HTMLImageElement) => img.decode());
+  const seen = new Set<string>();
+  for (let i = 0; i < words.length; i++) {
+    await page.waitForSelector('.game-container[data-phase="answering"]');
+    const target = await image.getAttribute('alt');
+    assert.ok(target && words.some((word) => word.text === target));
+    assert.ok(!seen.has(target));
+    seen.add(target);
+    assert.ok((await image.getAttribute('src'))?.startsWith('blob:'));
+    if (!i) {
+      await page.getByRole('button', { name: language.game.requestHint, exact: true }).click();
+      await checkLayout(page, 'tablet-game');
+      await input.fill('ז');
+      if (await input.inputValue()) await input.fill('');
+    }
+    for (const letter of target) {
+      await page.getByRole('button', { name: letter, exact: true }).click();
+    }
+    if (i + 1 < words.length)
+      await page.waitForFunction(
+        (previous) => document.querySelector('#imageSection img')?.getAttribute('alt') !== previous,
+        target
+      );
+  }
+  await page.waitForSelector('.game-container[data-phase="completed"]');
+}
+
+export async function privateCacheCheck(page: Page) {
+  const cached = await page.evaluate(async () => {
+    const urls: string[] = [];
+    for (const key of await caches.keys()) {
+      for (const request of await (await caches.open(key)).keys()) {
+        urls.push(new URL(request.url).pathname);
+      }
+    }
+    return urls;
+  });
+  assert.ok(cached.length > 0);
+  assert.ok(cached.every((path) => !path.startsWith('/v1/') && !path.startsWith('/api/auth/')));
+  assert.equal((await page.context().cookies()).length, 0);
+}
+
+import { deviceText, language } from '../../wordys-game/src/lib/services/language';
+
+export async function beginPairing(page: Page, origin: string) {
+  await page.goto(origin + '/select');
+  const gate = page.locator('[data-pairing-gate]');
+  await gate.click();
+  await page.waitForTimeout(950);
+  await gate.dblclick();
+  await page.getByText(deviceText.pair, { exact: true }).click();
+  const code = (await page.locator('[data-pair-code]').innerText()).trim();
+  assert.match(code, /^\d{8}$/);
+  return code;
+}
+
+export async function claimPairing(page: Page) {
+  await page.getByText(deviceText.claim, { exact: true }).click();
+  const track = page.getByRole('checkbox', { name: deviceText.tracking });
+  await track.waitFor();
+  assert.equal(await track.isChecked(), false);
+  await track.check();
+  await page.locator('[data-delivery=idle]').filter({ hasText: deviceText.sent }).waitFor();
+}
+
+export async function synchronize(page: Page) {
+  await page.getByText(deviceText.refresh, { exact: true }).click();
+  await page.locator('[data-download=ready]').waitFor();
+  await page.locator('[data-offline-ready=true]').waitFor();
+}
+
+export async function offlineLibrary(page: Page, origin: string) {
+  const res = await page.goto(origin + '/');
+  assert.ok(res?.fromServiceWorker());
+  await page.getByRole('button', { name: language.startButton, exact: true }).click();
+  await page.locator('[data-assignment]').waitFor();
+  await privateCacheCheck(page);
+}
+
+export async function savedLocally(page: Page) {
+  await page
+    .locator('[data-delivery]')
+    .filter({
+      hasText: deviceText.pending,
+      hasNotText: deviceText.saving
+    })
+    .waitFor();
+}

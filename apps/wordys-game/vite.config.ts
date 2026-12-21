@@ -13,6 +13,10 @@ export default defineConfig({
 		projects: [
 			{
 				extends: './vite.config.ts',
+				// טעינה מראש מונעת מהדפדפן להחליף את מופע Svelte באמצע בדיקת ניווט.
+				optimizeDeps: {
+					include: ['arktype', 'learning-kit > idb-keyval', 'learn-booster-kit > neverthrow']
+				},
 				test: {
 					name: 'client',
 					browser: {
