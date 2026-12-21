@@ -25,6 +25,7 @@
 </script>
 
 <script lang="ts" generics="T extends object">
+    import type { BoosterInput } from "./booster-input";
     import { onMount, setContext, tick, type Snippet } from "svelte";
     import { fromStore } from "svelte/store";
     import type { Config } from "../../types";
@@ -51,6 +52,7 @@
         gameSection,
         config,
         handleShowVideo,
+        boosterInput,
         hideTurnsPerReward = false,
         basePath = "",
     }: {
@@ -62,6 +64,7 @@
         config: Config;
         handleShowVideo: (newConfig: Config) => void;
         hideTurnsPerReward?: boolean;
+        boosterInput?: BoosterInput;
         /** נתיב הבסיס של האפליקציה; חזרה לפורטל זמינה רק תחת ‎/games/. */
         basePath?: string;
     } = $props();
@@ -254,6 +257,7 @@
                         config={boosterConfig}
                         {handleShowVideo}
                         embedded={true}
+                        {boosterInput}
                         {hideTurnsPerReward}
                         embedCheckEndpoint={embedCheckEndpoint(basePath)}
                         showProfiles={false}

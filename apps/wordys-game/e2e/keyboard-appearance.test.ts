@@ -81,9 +81,9 @@ test('מתג קומפקטי שומר מצב בלחיצה על התווית וב�
 	const rect = await toggle.boundingBox();
 	expect(rect?.width).toBe(44);
 	expect(rect?.height).toBe(24);
-	const row = toggle.locator('xpath=ancestor::section[1]');
+	const row = page.getByRole('group', { name: 'מצב מתחילים', exact: true });
 	expect((await row.boundingBox())?.height).toBeGreaterThan(rect?.height ?? 0);
-	await row.locator('strong').click();
+	await row.getByText('מצב מתחילים', { exact: true }).click();
 	await expect(toggle).toBeChecked();
 	await page.reload();
 	await expect(toggle).toBeChecked();
@@ -95,7 +95,7 @@ test('מתג קומפקטי שומר מצב בלחיצה על התווית וב�
 	await page.reload();
 	await expect(toggle).not.toBeChecked();
 	await page.getByRole('combobox', { name: 'מצב תצוגת מילה', exact: true }).selectOption('hidden');
-	const hint = page.getByRole('checkbox', { name: 'מנגנון רמז', exact: true });
+	const hint = page.getByRole('switch', { name: 'הפעלת מנגנון רמז', exact: true });
 	await expect(hint).toBeChecked();
 	expect((await hint.boundingBox())?.height).toBe(24);
 	await hint.press('Space');

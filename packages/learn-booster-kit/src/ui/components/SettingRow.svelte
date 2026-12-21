@@ -5,6 +5,7 @@
 
     let {
         label,
+        controlId,
         description,
         key,
         settings,
@@ -14,6 +15,7 @@
         secondary = false,
     }: {
         label: string;
+        controlId?: string;
         description?: string;
         key?: keyof T;
         settings?: GameSettingsHandle<T>;
@@ -33,7 +35,11 @@
 >
     <div class="copy">
         <div class="heading">
-            <strong id={`${id}-label`}>{label}</strong>
+            {#if controlId}
+                <strong id={`${id}-label`}><label for={controlId}>{label}</label></strong>
+            {:else}
+                <strong id={`${id}-label`}>{label}</strong>
+            {/if}
             {#if settings && key !== undefined}<OverriddenMark
                     {key}
                     {settings}

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { BoosterInput } from "./booster-input";
     import type { Snippet } from "svelte";
     import type { AppListItem, Config } from "../../types";
     import { language } from "../language";
@@ -10,6 +11,7 @@
         config = $bindable(),
         displayTime = $bindable(),
         showProfiles,
+        boosterInput,
         hideTurnsPerReward = false,
         isNotFullyKiosk,
         disabledAppMode,
@@ -25,6 +27,7 @@
         displayTime: number;
         showProfiles: boolean;
         hideTurnsPerReward?: boolean;
+        boosterInput?: BoosterInput;
         isNotFullyKiosk: boolean;
         disabledAppMode: boolean;
         appListPromise: Promise<AppListItem[]>;
@@ -63,25 +66,41 @@
             {#if !hideTurnsPerReward}
                 <div class="form-field">
                     <label for="turnsPerVideo">{text.turns}</label>
-                    <input
-                        id="turnsPerVideo"
-                        type="number"
-                        bind:value={config.turnsPerReward}
-                        min="1"
-                        dir="ltr"
-                    />
+                    {#if boosterInput}
+                        {@render boosterInput({
+                            id: "turnsPerVideo", label: text.turns,
+                            field: "turnsPerReward", value: config.turnsPerReward,
+                            oncommit: (n) => { config.turnsPerReward = n; }
+                        })}
+                    {:else}
+                        <input
+                            id="turnsPerVideo"
+                            type="number"
+                            bind:value={config.turnsPerReward}
+                            min="1"
+                            dir="ltr"
+                        />
+                    {/if}
                     <p class="field-help">{text.turnsHelp}</p>
                 </div>
             {/if}
             <div class="form-field">
                 <label for="displayTime">{text.duration}</label>
-                <input
-                    id="displayTime"
-                    type="number"
-                    bind:value={displayTime}
-                    min="1"
-                    dir="ltr"
-                />
+                {#if boosterInput}
+                    {@render boosterInput({
+                        id: "displayTime", label: text.duration,
+                        field: "rewardDisplayDurationMs", value: Math.round(displayTime * 1000),
+                        oncommit: (n) => { displayTime = n / 1000; }
+                    })}
+                {:else}
+                    <input
+                        id="displayTime"
+                        type="number"
+                        bind:value={displayTime}
+                        min="1"
+                        dir="ltr"
+                    />
+                {/if}
                 <p class="field-help">{text.durationHelp}</p>
             </div>
         </div>

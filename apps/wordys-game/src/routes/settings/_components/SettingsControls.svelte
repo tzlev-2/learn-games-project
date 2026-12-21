@@ -10,6 +10,7 @@
 	type EditableSetting = keyof typeof settingsFields;
 	import { language } from '$lib/services/language';
 
+	const controlPrefix = $props.id();
 	let { scope }: { scope: GameSettingsScope } = $props();
 	const current = fromStore(settingsHandle);
 	const reportSaved = useGameSettingsSaveStatus();
@@ -34,7 +35,9 @@
 </script>
 
 {#snippet field(key: EditableSetting, secondary = false, small = false)}
+	{@const controlId = typeof values[key] === 'boolean' ? controlPrefix + '-' + key : undefined}
 	<SettingRow
+		{controlId}
 		{...language.settingsFields[key]}
 		{key}
 		settings={settingsHandle}
@@ -91,6 +94,7 @@
 			{:else}
 				<button
 					type="button"
+					id={controlId}
 					role="switch"
 					aria-checked={values[key]}
 					aria-label={key === 'hintEnabled'

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { BoosterInput } from "./booster-input";
   import type { AppListItem, Config, SettingsController } from "../../types";
 
   import { onMount, untrack } from "svelte";
@@ -33,6 +34,7 @@
     embedded?: boolean;
     /** מסתיר את שדה סף המחזק בתצוגה המשובצת בלבד, בלי לשנות את ערכו. */
     hideTurnsPerReward?: boolean;
+    boosterInput?: BoosterInput;
     showProfiles?: boolean;
     onSaved?: () => void;
     embedCheckEndpoint?: string;
@@ -44,6 +46,7 @@
     handleShowVideo,
     onClose,
     embedded = false,
+    boosterInput,
     hideTurnsPerReward = false,
     showProfiles = true,
     onSaved,
@@ -52,7 +55,7 @@
 
   const text = language.booster;
 
-  const msToSec = (n: number) => Math.floor(n / 1000);
+  const msToSec = (n: number) => boosterInput ? n / 1000 : Math.floor(n / 1000);
 
   const initialConfig = untrack(() =>
     normalizeBoosterConfig($state.snapshot(config)),
@@ -74,7 +77,7 @@
 
   let videoDisplayTime = $state(msToSec(initialConfig.rewardDisplayDurationMs));
 
-  let videoDisplayTimeInSec = $derived(videoDisplayTime * 1000);
+  let videoDisplayTimeInSec = $derived(boosterInput ? Math.round(videoDisplayTime * 1000) : videoDisplayTime * 1000);
 
   let profilesState = $state(getProfilesState());
 
@@ -350,6 +353,7 @@
       bind:config={newConfig}
       bind:displayTime={videoDisplayTime}
       {showProfiles}
+      {boosterInput}
       {hideTurnsPerReward}
       {isNotFullyKiosk}
       {disabledAppMode}

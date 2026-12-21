@@ -14,6 +14,7 @@
 	import { initializeBooster } from '$lib/services/booster-init';
 	import { language } from '$lib/services/language';
 	import AdminShell from '$lib/components/AdminShell.svelte';
+	import NumericSettingsInput from './_components/NumericSettingsInput.svelte';
 	import SettingsControls from './_components/SettingsControls.svelte';
 
 	const navigation = useNavigation();
@@ -58,6 +59,9 @@
 				config={$configStore}
 				handleShowVideo={(config) => void boosterService.triggerReward(undefined, config)}
 			>
+				{#snippet boosterInput(props)}
+					<NumericSettingsInput {...props} />
+				{/snippet}
 				{#snippet gameSection(scope)}
 					<LearningPanel tracker={learning}>
 						{#snippet eventDetails(events)}

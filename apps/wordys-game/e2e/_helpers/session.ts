@@ -266,12 +266,14 @@ export async function assertBoosterNumericDraft(page: Page, baseURL: string) {
 	await turns.press('Tab');
 	await expect(turns).toBeEnabled();
 	await expect(turns).toHaveAttribute('aria-invalid', 'false');
-	expect(
-		await page.evaluate(() => {
-			const s = JSON.parse(localStorage.getItem('learn-booster-profiles:v1') ?? '{}');
-			return s.profiles?.[s.activeProfileId]?.boosterConfig?.turnsPerReward;
-		})
-	).toBe(1);
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const s = JSON.parse(localStorage.getItem('learn-booster-profiles:v1') ?? '{}');
+				return s.profiles?.[s.activeProfileId]?.boosterConfig?.turnsPerReward;
+			})
+		)
+		.toBe(1);
 	const duration = page.locator('#displayTime');
 	await duration.fill('0');
 	await duration.press('Tab');
@@ -280,10 +282,12 @@ export async function assertBoosterNumericDraft(page: Page, baseURL: string) {
 	await duration.press('Tab');
 	await expect(duration).toBeEnabled();
 	await expect(duration).toHaveAttribute('aria-invalid', 'false');
-	expect(
-		await page.evaluate(() => {
-			const s = JSON.parse(localStorage.getItem('learn-booster-profiles:v1') ?? '{}');
-			return s.profiles?.[s.activeProfileId]?.boosterConfig?.rewardDisplayDurationMs;
-		})
-	).toBe(1100);
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const s = JSON.parse(localStorage.getItem('learn-booster-profiles:v1') ?? '{}');
+				return s.profiles?.[s.activeProfileId]?.boosterConfig?.rewardDisplayDurationMs;
+			})
+		)
+		.toBe(1100);
 }
