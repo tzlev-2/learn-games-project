@@ -182,6 +182,7 @@ test('corrupt or future data is never overwritten', async () => {
     ...stores,
     tracking: {
       ...stores.tracking,
+      resume: async () => ({ ok: true, value: null }),
       history: async () => ({ ok: true, value: [{ revision: 1, payload: { schemaVersion: 2 } }] })
     }
   });
@@ -190,7 +191,7 @@ test('corrupt or future data is never overwritten', async () => {
       ...identity,
       events: [{ sequence: 1, id: 'one', at: 0, type: 'x', data: {} }]
     })
-  ).toEqual({ ok: false, reason: 'corrupt' });
+  ).toEqual({ ok: false, reason: 'future' });
   expect(await stores.tracking.history(key)).toEqual({ ok: true, value: [] });
 });
 

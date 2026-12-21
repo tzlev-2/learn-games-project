@@ -1,13 +1,14 @@
 import type { LearningEvent } from 'learning-core';
-import { batch, storedBatch, type Publication, type Batch, type Observation } from './schemas/v1';
+import { readStoredBatch } from './documents';
+import { batch, type Publication, type Batch, type Observation } from './schemas/v1';
 import { ok, fail, type Result, type RecordVersion } from './contracts';
 import type { ActivityProvider, Activity } from './activities';
 
-type Stream = { info: Omit<Batch, 'events'>; events: Observation[]; activity: Activity };
+export type Stream = { info: Omit<Batch, 'events'>; events: Observation[]; activity: Activity };
 export function learningEvents(session: string, rows: readonly Observation[]): LearningEvent[] {
   return rows.map(({ id, type, data, at }) => ({ session, id, type, data, at }));
 }
-function sameStream(a: Stream['info'], b: Stream['info']) {
+export function sameStream(a: Stream['info'], b: Stream['info']) {
   return (
     a.gameId === b.gameId &&
     a.skillId === b.skillId &&
@@ -34,8 +35,10 @@ export function restore(
   let stream: Stream | null = null;
   const ids = new Set<string>();
   for (const [index, row] of rows.entries()) {
-    if (row.revision !== index + 1 || !storedBatch.allows(row.payload)) return fail('corrupt');
-    const { events, ...info } = row.payload.value;
+    const document = readStoredBatch(row.payload);
+    if (!document.ok) return fail(document.reason === 'future' ? 'future' : 'corrupt');
+    if (row.revision !== index + 1) return fail('corrupt');
+    const { events, ...info } = document.value.value;
     if (!stream) {
       const activity = provider(info.gameId, info.skillId);
       if (!activity) return fail('unsupported');
@@ -57,6 +60,31 @@ export function restore(
 }
 
 export type Receipt = { accepted: number; duplicates: number; nextSequence: number };
+// גם בשחזור מלא וגם בהמשך מאותה נקודה משתמשים באותם כללי כפילות וסדר.
+export function selectFresh(
+  position: number,
+  known: readonly Observation[],
+  events: readonly Observation[]
+): Result<Observation[]> {
+  const ids = new Set(known.map((e) => e.id));
+  const bySequence = new Map(known.map((e) => [e.sequence, e]));
+  const fresh: Observation[] = [];
+  for (const event of [...events].sort((a, b) => a.sequence - b.sequence)) {
+    const previous = bySequence.get(event.sequence);
+    if (previous) {
+      if (!equalEvent(previous, event)) return fail('conflict', position + 1);
+      continue;
+    }
+    if (event.sequence <= position) return fail('corrupt');
+    if (ids.has(event.id)) return fail('conflict', position + 1);
+    if (event.sequence !== position + fresh.length + 1) return fail('gap', position + 1);
+    ids.add(event.id);
+    bySequence.set(event.sequence, event);
+    fresh.push(event);
+  }
+  return ok(fresh);
+}
+
 export function planBatch(
   session: string,
   stream: Stream | null,
@@ -69,21 +97,9 @@ export function planBatch(
   const activity = stream?.activity ?? provider(info.gameId, info.skillId);
   if (!activity) return fail('unsupported');
   const known = stream?.events ?? [];
-  const ids = new Set(known.map((e) => e.id));
-  const fresh: Observation[] = [];
-  // סדר ההגעה ברשת עשוי להשתנות. מאשרים רק רצף בלי פערים ובודקים גם כפילות באצווה עצמה.
-  for (const event of [...events].sort((a, b) => a.sequence - b.sequence)) {
-    const index = event.sequence - 1;
-    const previous = index < known.length ? known[index] : fresh[index - known.length];
-    if (previous) {
-      if (!equalEvent(previous, event)) return fail('conflict', known.length + 1);
-      continue;
-    }
-    if (ids.has(event.id)) return fail('conflict', known.length + 1);
-    if (index !== known.length + fresh.length) return fail('gap', known.length + 1);
-    ids.add(event.id);
-    fresh.push(event);
-  }
+  const plan = selectFresh(known.length, known, events);
+  if (!plan.ok) return plan;
+  const fresh = plan.value;
   if (
     !learningEvents(session, fresh).every(
       (e) => activity.accepts(e) && (!content || activity.matches?.(content, e) !== false)

@@ -8,3 +8,71 @@ export function migrationV1(domain: Domain) {
     PRIMARY KEY (workspace_id, learner_id, stream_id, revision)
   )`;
 }
+
+// גרסאות המקור הקיימות אינן משתנות. אינדקס האירועים ונקודות ההמשך ניתנים לשחזור.
+export const positions = 'lg_tracking_positions_v1';
+export const checkpoints = 'lg_tracking_checkpoints_v1';
+export const writeGuard = 'lg_tracking_guard_v1';
+const key = 'workspace_id,learner_id,stream_id';
+const scope = `workspace_id TEXT NOT NULL, learner_id TEXT NOT NULL, stream_id TEXT NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision > 0)`;
+const trackingV2 = [
+  `CREATE TABLE IF NOT EXISTS ${positions} (
+    ${scope}, schema_version INTEGER NOT NULL, sequence INTEGER NOT NULL CHECK (sequence > 0),
+    event_id TEXT NOT NULL, question_id TEXT NOT NULL,
+    PRIMARY KEY (${key},sequence), UNIQUE (${key},event_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS lg_tracking_questions_v1
+    ON ${positions} (${key},question_id,sequence DESC)`,
+  `CREATE TABLE IF NOT EXISTS ${checkpoints} (
+    ${scope}, payload TEXT NOT NULL, dirty INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (${key},revision)
+  )`
+];
+
+// שינוי ידני או מחיקה באמצע הרצף לא יתגלו בבדיקת הקצה בלבד.
+// מסמנים את נקודת הקצה לשחזור בלי לשנות את המסמך, גם אם הוא מגרסה עתידית.
+function invalidation(postgres: boolean) {
+  const match =
+    'workspace_id=OLD.workspace_id AND learner_id=OLD.learner_id AND stream_id=OLD.stream_id';
+  const mark = `UPDATE ${checkpoints} SET dirty=1 WHERE dirty=0 AND ${match}
+    AND revision=(SELECT MAX(revision) FROM ${checkpoints} WHERE ${match})`;
+  const sources = [tables.tracking, positions];
+  // נקודה נוצרת בהוספה בלבד. לאחר עריכה חיצונית של המטען אי אפשר לסמוך גם על מסמך תקין תחבירית.
+  const untrusted = `UPDATE ${checkpoints} SET dirty=2 WHERE ${match} AND revision=OLD.revision`;
+  if (postgres)
+    return [
+      `CREATE OR REPLACE FUNCTION lg_tracking_invalidate_v1() RETURNS trigger LANGUAGE plpgsql
+     AS $$ BEGIN ${mark}; RETURN OLD; END; $$`,
+      `CREATE OR REPLACE FUNCTION lg_checkpoint_invalidate_v1() RETURNS trigger LANGUAGE plpgsql
+     AS $$ BEGIN ${untrusted}; RETURN OLD; END; $$`,
+      `CREATE OR REPLACE TRIGGER lg_checkpoint_edited AFTER UPDATE OF payload ON ${checkpoints}
+     FOR EACH ROW EXECUTE FUNCTION lg_checkpoint_invalidate_v1()`,
+      ...sources.map(
+        (table) => `CREATE OR REPLACE TRIGGER ${table}_invalidate
+      AFTER DELETE OR UPDATE ON ${table} FOR EACH ROW EXECUTE FUNCTION lg_tracking_invalidate_v1()`
+      )
+    ];
+  return [
+    // טבלה ריקה תמיד. ב־D1 האילוץ מאפשר לבטל עסקה גם בפקודה שנדחתה בשקט.
+    `CREATE TABLE IF NOT EXISTS ${writeGuard} (incomplete INTEGER NOT NULL CHECK (incomplete=0))`,
+    `CREATE TRIGGER IF NOT EXISTS lg_checkpoint_edited AFTER UPDATE OF payload ON ${checkpoints}
+     BEGIN ${untrusted}; END`,
+    ...sources.flatMap((table) =>
+      ['DELETE', 'UPDATE'].map(
+        (action) =>
+          `CREATE TRIGGER IF NOT EXISTS ${table}_invalidate_${action}
+       AFTER ${action} ON ${table} BEGIN ${mark}; END`
+      )
+    )
+  ];
+}
+
+/** כל שלב ניתן להרצה חוזרת, גם לאחר עצירה בין פקודות של שדרוג מקומי. */
+export function migrations(domain: Domain, dialect: 'sqlite' | 'postgres' = 'sqlite') {
+  return [
+    { version: 1, statements: [migrationV1(domain)] },
+    ...(domain === 'tracking'
+      ? [{ version: 2, statements: [...trackingV2, ...invalidation(dialect === 'postgres')] }]
+      : [])
+  ];
+}

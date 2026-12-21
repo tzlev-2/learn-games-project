@@ -1,2 +1,7 @@
-import { migrationV1 } from 'platform-storage/migration';
-for (const domain of ['content', 'tracking'] as const) console.log(migrationV1(domain) + ';');
+import { migrations } from 'platform-storage/migration';
+for (const domain of ['content', 'tracking'] as const) {
+  for (const step of migrations(domain)) {
+    console.log(`-- ${domain} v${step.version}`);
+    for (const statement of step.statements) console.log(statement + ';');
+  }
+}

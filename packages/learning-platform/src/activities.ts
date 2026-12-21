@@ -5,6 +5,8 @@ import { replay, report } from 'learning-engine';
 import { reading as curriculum } from 'learning-engine/reading';
 
 export type Activity = {
+  // ללא הצהרת המשך נשחזר את כל האירועים לפני בדיקת הרצף של ההרחבה.
+  continuation?: 'independent' | 'question' | 'assessment';
   accepts: (event: LearningEvent) => boolean;
   consistent?: (events: readonly LearningEvent[]) => boolean;
   summarize: (events: readonly LearningEvent[]) => unknown;
@@ -16,31 +18,40 @@ export type ActivityProvider = (gameId: string, skillId: string) => Activity | u
 // המעריכים הוותיקים מקבלים גם שדות נוספים. בכניסה לשרת הרשימה סגורה.
 function metrics(evaluator: Evaluator, keys: string[]): Activity {
   return {
+    continuation: 'independent',
     accepts: (e) => evaluator.accepts(e) && Object.keys(e.data).every((k) => keys.includes(k)),
     summarize: (events) => evaluator.measure(events)
   };
 }
+// הספירה זהה בשחזור מן ההתחלה ובהמשך מהניסיון האחרון בכל שאלה.
+export function validAttempts(
+  events: readonly LearningEvent[],
+  prior: readonly LearningEvent[] = []
+) {
+  const seen = new Map<string, LearningEvent['data']>();
+  for (const { data } of prior) seen.set(String(data.question), data);
+  for (const { data } of events) {
+    const question = String(data.question);
+    const previous = seen.get(question);
+    if (
+      (previous && previous.target !== data.target) ||
+      data.attempt !== Number(previous?.attempt ?? 0) + 1
+    )
+      return false;
+    seen.set(question, data);
+  }
+  return true;
+}
 const question: Activity = {
   ...metrics(answers, ['question', 'target', 'selected', 'attempt', 'elapsedMs', 'correct']),
-  consistent(events) {
-    const seen = new Map<string, { target: string; attempt: number }>();
-    for (const { data } of events) {
-      const question = String(data.question);
-      const previous = seen.get(question);
-      if (
-        (previous && previous.target !== data.target) ||
-        data.attempt !== (previous?.attempt ?? 0) + 1
-      )
-        return false;
-      seen.set(question, { target: String(data.target), attempt: Number(data.attempt) });
-    }
-    return true;
-  }
+  continuation: 'question',
+  consistent: validAttempts
 };
 const activities = new Map<string, Activity>([
   [
     'wordys-game/spelling',
     {
+      continuation: 'independent',
       summarize: (events) => spelling.measure(events),
       matches: (content, e) =>
         content.items.some((i) => i.type === 'word' && i.text === e.data.word),
@@ -63,6 +74,7 @@ const activities = new Map<string, Activity>([
   [
     'find-letter-game/reading-baseline',
     {
+      continuation: 'assessment',
       accepts: (e) => e.type.startsWith('assessment.'),
       consistent: (events) => !!replay(events, curriculum),
       summarize: (events) => {

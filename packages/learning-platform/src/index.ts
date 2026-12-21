@@ -4,3 +4,4 @@ export * from './content';
 export * from './activities';
 export * from './tracking';
 export * from './documents';
+export * from './continuation';
