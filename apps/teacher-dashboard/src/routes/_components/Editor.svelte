@@ -8,7 +8,7 @@
   import { asDraft, prepare, replaceFile, type Draft } from '$lib/words';
   import Comparison from './Comparison.svelte';
   import Preview from './Preview.svelte';
-  import WordMedia from './WordMedia.svelte';
+  import WordListEditor from './WordListEditor.svelte';
 
   let {
     workspace,
@@ -118,56 +118,16 @@
     <fieldset class="stack" disabled={busy || uploading}>
       <label>{t.name}<input required maxlength="256" bind:value={draft.title} /></label>
       <p>{t.mediaHelp}</p>
-      {#each draft.items as item, index}
-        <fieldset class="card-edit">
-          <legend>{t.word} {index + 1}</legend>
-          <div class="word-fields">
-            <label>{t.target}<input required maxlength="256" bind:value={item.text} /></label>
-            <label
-              >{t.vocalized}<input
-                maxlength="256"
-                placeholder={t.optional}
-                bind:value={item.vocalizedText}
-              /></label
-            >
-            <label
-              >{t.spoken}<input
-                maxlength="256"
-                placeholder={t.optional}
-                bind:value={item.spokenText}
-              /></label
-            >
-          </div>
-          <div class="actions">
-            {#each ['image', 'audio'] as const as kind}
-              <label class="upload"
-                >{item[kind] ? t.change : '+'}
-                {t[kind]}<input
-                  aria-label={t[kind]}
-                  type="file"
-                  accept={kind === 'image'
-                    ? 'image/png,image/jpeg'
-                    : 'audio/mpeg,audio/wav,audio/x-wav'}
-                  onchange={(e) => upload(index, kind, e.currentTarget)}
-                /></label
-              >
-              {#if item[kind]}
-                <button
-                  type="button"
-                  class="danger plain"
-                  onclick={() => {
-                    draft.items[index] = replaceFile(item, kind);
-                    dirty = true;
-                  }}
-                >
-                  {kind === 'image' ? t.removeImage : t.removeAudio}
-                </button>
-              {/if}
-            {/each}
-          </div>
-          {#if item.image || item.audio}<WordMedia {workspace} {expire} {item} />{/if}
-        </fieldset>
-      {/each}
+      <WordListEditor
+        bind:items={draft.items}
+        {workspace}
+        {expire}
+        {upload}
+        changed={() => {
+          dirty = true;
+          error = '';
+        }}
+      />
     </fieldset>
     {#if error}<p role="alert">{error}</p>{/if}
     {#if compare}<Comparison {latest} {workspace} {expire} />{/if}

@@ -30,6 +30,7 @@ export async function createLesson(page: Page, files: Awaited<ReturnType<typeof 
   await button(t.addCollection).click();
   await field(t.name).fill('במטבח');
   for (const [i, example] of files.entries()) {
+    if (i > 0) await button(t.addWord).click();
     await field(t.target).nth(i).fill(example.text);
     await field(t.vocalized).nth(i).fill(example.vocalized);
     await field(t.spoken).nth(i).fill(example.vocalized);
@@ -86,6 +87,8 @@ export async function edit(page: Page) {
   const { button, field, shown } = controls(page);
   await button(t.edit).click();
   await field(t.name).fill('מזון');
+  await button(t.addWord).click();
+  await field(t.target).nth(3).fill('לחם');
   await button(t.publish).click();
   await shown(t.published);
 }

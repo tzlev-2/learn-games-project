@@ -3,9 +3,13 @@ import { pin, type Publication } from 'learning-platform';
 import { createClient, learnerPath, mediaPath } from './api';
 import { edition, me, type Learner } from './contracts';
 import { access, report, timeline, totals } from './reports';
-import { emptyDraft, asDraft, prepare, replaceFile } from './words';
+import { emptyDraft, asDraft, maxWords, prepare, replaceFile } from './words';
 
-const items = emptyDraft().items.map((item, i) => ({ ...item, text: ['מַיִם', 'חלב', 'לחם'][i] }));
+const items = ['מַיִם', 'חלב', 'לחם'].map((text, i) => ({
+  type: 'word' as const,
+  id: 'word-' + (i + 1),
+  text
+}));
 const content: Publication = { schemaVersion: 1, title: 'אוכל', items };
 const image = { provider: 'private', key: 'photo', version: 'a' };
 const ok = (value: unknown) => Response.json({ ok: true, value });
@@ -42,8 +46,48 @@ describe('Wordys publication', () => {
     expect(mediaPath('w', { ...image, key: '..' })).toBeNull();
     expect(mediaPath('w', image)).toBe('/v1/workspaces/w/media/photo/a');
   });
+  it('supports a single word and the full publication range without losing item ids', () => {
+    const draft = emptyDraft();
+    expect(draft.items).toHaveLength(1);
+    draft.title = content.title;
+    draft.items[0].text = items[0].text;
+    expect(prepare(draft, 0).ok).toBe(true);
+    const all = Array.from({ length: maxWords + 1 }, (_, i) => ({
+      type: 'word' as const,
+      id: 'w' + i,
+      text: 'term' + i
+    }));
+    for (const n of [1, 2, 4, maxWords]) {
+      const row = { ...content, items: all.slice(0, n) };
+      const loaded = asDraft(row);
+      expect(loaded?.items).toEqual(row.items);
+      expect(prepare(loaded!, 2)).toMatchObject({ ok: true, value: { items: row.items } });
+    }
+    for (const outOfBounds of [[], all]) {
+      const row = { ...content, items: outOfBounds };
+      expect(asDraft(row)).toBeNull();
+      expect(prepare(row, 2).ok).toBe(false);
+    }
+  });
   it('does not drop other kinds or accept unknown document versions', () => {
-    expect(asDraft({ ...content, items: items.slice(1) })).toBeNull();
+    expect(
+      asDraft({
+        ...content,
+        items: [
+          items[0],
+          {
+            id: 'question',
+            type: 'choice',
+            prompt: 'Choose',
+            correctId: 'a',
+            options: [
+              { id: 'a', text: 'A' },
+              { id: 'b', text: 'B' }
+            ]
+          }
+        ]
+      })
+    ).toBeNull();
     expect(edition.allows({ ...content, revision: 1 })).toBe(true);
     for (const schemaVersion of [0, 2, undefined, '1']) {
       expect(edition.allows({ ...content, revision: 1, schemaVersion })).toBe(false);

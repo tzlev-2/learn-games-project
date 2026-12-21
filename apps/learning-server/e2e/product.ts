@@ -105,6 +105,7 @@ try {
     await tablet.page
       .locator('[data-assignment]')
       .filter({ hasText: deviceText.version + ' 2' })
+      .filter({ hasText: '4 ' + deviceText.words })
       .waitFor();
     assert.ok(fault.stats().dropped > 0);
     fault.release();

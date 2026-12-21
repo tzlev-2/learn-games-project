@@ -239,7 +239,20 @@ try {
   await checkLayout('empty');
   await button(t.addCollection).click();
   await field(t.name).fill('במטבח');
-  for (const [i, text] of ['מים', 'לחם', 'חלב'].entries()) await field(t.target).nth(i).fill(text);
+  assert.equal(await field(t.target).count(), 1);
+  assert.equal(await button(t.removeWord(1)).count(), 0);
+  await field(t.target).fill('מים');
+  await button(t.preview).click();
+  await button(t.finish).click();
+  for (const text of ['לחם', 'חלב']) {
+    await button(t.addWord).click();
+    assert.ok(
+      await field(t.target)
+        .last()
+        .evaluate((el) => el === document.activeElement)
+    );
+    await field(t.target).last().fill(text);
+  }
   await field(t.vocalized).first().fill('מַיִם');
   await field(t.spoken).first().fill('מַיִם');
   await field(t.image)
@@ -270,10 +283,26 @@ try {
   await page.getByText(t.assignedOk, { exact: false }).waitFor();
   await button(t.edit).click();
   await field(t.name).fill('מזון');
+  await button(t.addWord).click();
+  await field(t.target).last().fill('תפוח');
+  await button(t.removeWord(2)).click();
+  assert.equal(await field(t.target).nth(1).inputValue(), 'חלב');
+  assert.ok(
+    await field(t.target)
+      .nth(1)
+      .evaluate((el) => el === document.activeElement)
+  );
+  await button(t.addWord).click();
+  await field(t.target).last().fill('סלט');
+  await checkLayout('expanded');
   await button(t.publish).click();
   await button(t.prior).click();
   await button(t.restore).waitFor();
   assert.equal(assigned?.title, 'במטבח');
+  assert.equal(assigned?.items.length, 3);
+  assert.equal(versions[1].items.length, 4);
+  assert.deepEqual(versions[1].items.slice(0, 2), [versions[0].items[0], versions[0].items[2]]);
+  assert.equal(new Set(versions[1].items.map((item) => item.id)).size, 4);
   await button(t.back).click();
   await button(t.edit).click();
   conflict = true;

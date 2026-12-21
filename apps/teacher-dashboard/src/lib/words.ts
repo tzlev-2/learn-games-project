@@ -8,13 +8,15 @@ export interface Draft {
 }
 export type Problem = 'incomplete' | 'duplicate' | 'mismatch' | 'unsupported';
 
+export const maxWords = 200;
+
 export function emptyDraft(): Draft {
-  return { title: '', items: [1, 2, 3].map((n) => ({ id: 'word-' + n, type: 'word', text: '' })) };
+  return { title: '', items: [{ id: 'word-1', type: 'word', text: '' }] };
 }
 
 export function asDraft(data: Publication): Draft | null {
   const items = data.items.filter((item): item is Word => item.type === 'word');
-  return items.length === data.items.length && items.length === 3
+  return items.length === data.items.length && items.length > 0 && items.length <= maxWords
     ? { title: data.title, items: items.map((item) => ({ ...item })) }
     : null;
 }
@@ -54,9 +56,8 @@ export function prepare(
     });
   }
   const value = { schemaVersion: 1 as const, title: draft.title.trim(), expectedRevision, items };
-  if (items.length !== 3 || !publish.allows(value) || !validItems(items))
-    return { ok: false, reason: 'incomplete' };
-  if (new Set(items.map((item) => item.text.normalize('NFC'))).size !== 3)
+  if (!publish.allows(value) || !validItems(items)) return { ok: false, reason: 'incomplete' };
+  if (new Set(items.map((item) => item.text.normalize('NFC'))).size !== items.length)
     return { ok: false, reason: 'duplicate' };
   return { ok: true, value };
 }
