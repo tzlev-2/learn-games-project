@@ -4,6 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
+    "./identity/sqlite": "./src/identity/sqlite.ts",
+    "./identity/postgres": "./src/identity/postgres.ts",
+    "./identity/d1": "./src/identity/d1.ts",
+    "./identity/migration": "./src/identity/migration.ts",
     "./memory": "./src/memory.ts",
     "./sqlite": "./src/sqlite.ts",
     "./postgres": "./src/postgres.ts",
