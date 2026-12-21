@@ -1,5 +1,6 @@
 <script lang="ts">
 	import './layout.css';
+	import { device } from '$lib/services/device.svelte';
 	import { page } from '$app/state';
 	import favicon from '$lib/assets/favicon.svg';
 	import { beforeNavigate, afterNavigate, goto } from '$app/navigation';
@@ -54,11 +55,14 @@
 			to &&
 			!localPath(to.url.pathname).startsWith('/game/') &&
 			!isAdmin(to.url.pathname)
-		)
-			session.exit();
+		) {
+			if (device.practice) device.stopPractice();
+			else session.exit();
+		}
 	});
 	onMount(() => {
 		let mounted = true;
+		const disconnect = device.connect(session);
 		const unsubscribe = configStore.subscribe((value) => {
 			config = value;
 		});
@@ -70,6 +74,7 @@
 		return () => {
 			mounted = false;
 			unsubscribe();
+			disconnect();
 			navigation.dispose();
 			session.dispose();
 		};

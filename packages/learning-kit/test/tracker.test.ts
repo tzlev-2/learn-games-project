@@ -16,7 +16,11 @@ function fixture() {
 		uid: () => String(++n),
 		now: () => n,
 	};
-	return { options, tracker: createLearningTracker(options), switchTo: (next: string) => (id = next) };
+	return {
+		options,
+		tracker: createLearningTracker(options),
+		switchTo: (next: string) => (id = next),
+	};
 }
 it('serializes retries, persists by learner, game and skill and ignores stale sessions', async () => {
 	const { options, tracker, switchTo } = fixture();
@@ -130,5 +134,35 @@ it('resumes an assessment only at the expected last event across tabs', async ()
 	const cursor = { resumeId: first.session, afterId: first.id };
 	expect(await other.startSession(cursor).emit(signal)).toBe(true);
 	expect(await tracker.startSession(cursor).emit(signal)).toBe(false);
-	expect(tracker.currentHistory()?.events?.map(e=>e.session)).toEqual([first.session, first.session]);
+	expect(tracker.currentHistory()?.events?.map((e) => e.session)).toEqual([
+		first.session,
+		first.session,
+	]);
+});
+
+it('validates original events before an independent destination and never reads a local profile', async () => {
+	const { options } = fixture();
+	const tracker = createLearningTracker({
+		...options,
+		learner: () => {
+			throw new Error('unexpected local access');
+		},
+		evaluator: { accepts: (e) => e.type === 'valid', measure: () => ({}), metrics: [] },
+	});
+	const received: unknown[] = [];
+	const session = tracker.startEventSession(async (events) => {
+		received.push(...events);
+		return true;
+	});
+	expect(await session.emit({ type: 'invalid', data: {} })).toBe(false);
+	expect(
+		await session.emitBatch([
+			{ type: 'valid', data: { n: 1 }, at: 123 },
+			{ type: 'valid', data: { n: 2 } },
+		]),
+	).toBe(true);
+	expect(received).toEqual([
+		{ session: '1', id: '3', type: 'valid', data: { n: 1 }, at: 123 },
+		{ session: '1', id: '4', type: 'valid', data: { n: 2 }, at: 4 },
+	]);
 });

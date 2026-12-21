@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { GameShell } from 'learn-booster-kit';
 	import { settings } from '$lib/stores/settings.svelte';
-	import { language } from '$lib/services/language';
+	import { deviceText, language } from '$lib/services/language';
 	import { useSession } from '$lib/game/session-context';
 	import { removeLastInputCharacter } from '$lib/game/input-model';
 	import { getCardImageState } from '$lib/services/assets';
@@ -26,12 +26,17 @@
 	const session = useSession();
 	let state = $derived(session.state);
 	let current = $derived(state?.current);
-	let image = $derived(current ? getCardImageState({ id: current.cardId }) : null);
+	let media = $derived(state?.cards.find((card) => card.id === current?.cardId)?.media);
+	let image = $derived(current && !media ? getCardImageState({ id: current.cardId }) : null);
 	let locked = $derived(state?.phase !== 'answering');
 	let finished = $derived(
 		state?.phase === 'completed' || (state?.phase === 'reward' && !state.current)
 	);
-	function edit(value: string, source: 'paste' | 'physical' | 'virtual' | 'composition', letter?: string) {
+	function edit(
+		value: string,
+		source: 'paste' | 'physical' | 'virtual' | 'composition',
+		letter?: string
+	) {
 		if (!state || !current) return state?.typedValue ?? '';
 		session.dispatch({
 			type: 'edit',
@@ -88,8 +93,14 @@
 					<div id="gameContent">
 						<div id="imageSection">
 							<div class="image-card">
-								{#if image?.status === 'ready'}<ImageDisplay
-										src={image.url}
+								{#if media && !media.image}
+									<button
+										class="size-full text-2xl font-bold"
+										onclick={() => session.dispatch({ type: 'speak-current' })}
+										disabled={locked}>{deviceText.noImage}</button
+									>
+								{:else if media?.image || image?.status === 'ready'}<ImageDisplay
+										src={media?.image ?? (image?.status === 'ready' ? image.url : '')}
 										alt={current.targetWord}
 										onclick={() => session.dispatch({ type: 'speak-current' })}
 										disabled={locked}

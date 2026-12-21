@@ -44,6 +44,9 @@ export function createSessionEffects(
 			failed: outcome.failed
 		});
 	}
+	function media(id: string) {
+		return getState()?.cards.find((card) => card.id === id)?.media;
+	}
 	async function run(command: SessionCommand) {
 		if (disposed) return;
 		switch (command.type) {
@@ -110,7 +113,11 @@ export function createSessionEffects(
 			}
 			case 'feedback': {
 				const signal = abort.signal;
-				const outcome = await playFeedbackResult(command.occurrence, signal);
+				const outcome = await playFeedbackResult(
+					command.occurrence,
+					signal,
+					media(command.occurrence.cardId)
+				);
 				if (!current(command.generation) || signal.aborted) return;
 				dispatch({
 					type: 'feedback-settled',
@@ -123,14 +130,23 @@ export function createSessionEffects(
 			}
 			case 'speak': {
 				const signal = abort.signal;
-				const outcome = await playWordResult(command.occurrence, signal);
+				const outcome = await playWordResult(
+					command.occurrence,
+					signal,
+					media(command.occurrence.cardId)
+				);
 				if (audioFailed(outcome) && current(command.generation) && !signal.aborted)
 					dispatch({ type: 'audio-failed', generation: command.generation });
 				return;
 			}
 			case 'sound': {
 				const signal = abort.signal;
-				const outcome = await playInputSoundResult(command.sound, command.letter, signal);
+				const outcome = await playInputSoundResult(
+					command.sound,
+					command.letter,
+					signal,
+					!!media(getState()?.current?.cardId ?? '')
+				);
 				if (audioFailed(outcome) && current(command.generation) && !signal.aborted)
 					dispatch({ type: 'audio-failed', generation: command.generation });
 			}

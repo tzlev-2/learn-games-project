@@ -7,7 +7,11 @@
 	import HintButton from './HintButton.svelte';
 	let { locked, onEdit } = $props<{
 		locked: boolean;
-		onEdit: (value: string, source: 'paste' | 'physical' | 'composition', letter?: string) => string;
+		onEdit: (
+			value: string,
+			source: 'paste' | 'physical' | 'composition',
+			letter?: string
+		) => string;
 	}>();
 	const session = useSession();
 	let state = $derived(session.state);
@@ -18,6 +22,7 @@
 	<div id="controlsSection">
 		<WordDisplay
 			word={current.targetWord}
+			vocalized={state.cards.find((card) => card.id === current?.cardId)?.media?.vocalizedText}
 			forceShow={state.hint !== null}
 			currentIndex={correctPrefixLength(state.typedValue, current.targetWord)}
 		/>

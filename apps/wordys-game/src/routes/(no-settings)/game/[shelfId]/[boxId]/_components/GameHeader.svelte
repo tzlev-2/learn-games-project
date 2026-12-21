@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { HeaderBar, IconButton, XIcon } from 'learn-booster-kit';
+	import DeliveryStatus from '$lib/components/DeliveryStatus.svelte';
+	import { device } from '$lib/services/device.svelte';
 	import RewardProgress from './RewardProgress.svelte';
 	import SettingsButton from '$lib/components/SettingsButton.svelte';
 	import { language } from '$lib/services/language';
@@ -41,6 +43,7 @@
 					<RewardProgress value={rewardWins} max={turnsPerReward} label={language.game.progress} />
 				</div>
 			{/if}
+			{#if device.practice}<div class="sync-status"><DeliveryStatus /></div>{/if}
 			{#if total > 0 || endless}
 				<div class="round-progress" role="group" aria-label={language.game.roundProgress}>
 					<span>{language.game.roundProgress}</span>
@@ -79,6 +82,12 @@
 		grid-row: 1;
 		min-inline-size: 0;
 	}
+	.sync-status {
+		grid-column: 3;
+		grid-row: 1;
+		font-size: 0.8rem;
+		text-align: center;
+	}
 	.round-progress {
 		grid-column: 1;
 		grid-row: 1;
@@ -109,6 +118,10 @@
 			gap: 0.25rem;
 		}
 		.reward-progress {
+			grid-column: 1;
+		}
+		.sync-status {
+			grid-row: 3;
 			grid-column: 1;
 		}
 		.round-progress {

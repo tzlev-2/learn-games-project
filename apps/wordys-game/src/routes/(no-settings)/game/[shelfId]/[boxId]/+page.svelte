@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { device } from '$lib/services/device.svelte';
+	import { deviceText } from '$lib/services/language';
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
@@ -18,6 +20,11 @@
 	let excluded = $state(false);
 	let unavailable = $state(false);
 	let navigationError = $state(false);
+	let assigned = $derived(
+		page.params.shelfId === 'device' &&
+			page.params.boxId === 'current' &&
+			page.url.searchParams.get('paired') === '1'
+	);
 	let shelf = $derived(shelvesStore.shelves.find((item) => item.id === page.params.shelfId));
 	let box = $derived(shelf?.boxes.find((item) => item.id === page.params.boxId));
 	let selection = $derived(box ? parseCardQuery(page.url.searchParams.get('cards'), box) : null);
@@ -33,6 +40,14 @@
 	// גבול IO: הכנת התמונות מתבטלת בהחלפת כתובת או גרסת תוכן.
 	function prepareSessionImages() {
 		if (!mounted) return;
+		if (assigned) {
+			const practice = device.practice;
+			unavailable =
+				!practice ||
+				untrack(() => session.enter(practice.key, practice.cards, practice.source).isErr());
+			loading = false;
+			return;
+		}
 		const key = sessionKey;
 		const selected = cards.map((card) => ({ ...card }));
 		const revision = shelvesStore.revision;
@@ -72,14 +87,14 @@
 	$effect(prepareSessionImages);
 	function exit() {
 		void navigation
-			.go(box && shelf ? selectionLink(shelf.id, box.id) : '/select')
+			.go(!assigned && box && shelf ? selectionLink(shelf.id, box.id) : '/select')
 			.then((result) => {
 				navigationError = result.isErr() && result.error.kind === 'failed';
 			});
 	}
 </script>
 
-{#if !box || !shelf || selection?.isErr() || !cards.length || unavailable}
+{#if (assigned ? !device.practice : !box || !shelf || selection?.isErr() || !cards.length) || unavailable}
 	<div class="recovery-page">
 		<GameHeader onExit={exit} />
 		{#if navigationError}<p class="navigation-error" role="alert">
@@ -87,11 +102,13 @@
 			</p>{/if}
 		<div class="recovery">
 			<p>
-				{!box || !shelf
-					? language.game.missingGame
-					: unavailable
-						? language.game.imageUnavailable
-						: language.game.noCards}
+				{assigned && device.issue
+					? deviceText.error[device.issue]
+					: !box || !shelf
+						? language.game.missingGame
+						: unavailable
+							? language.game.imageUnavailable
+							: language.game.noCards}
 			</p>
 			<Button onclick={exit} disabled={!mounted}>{language.game.chooseCards}</Button>
 		</div>

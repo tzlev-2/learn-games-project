@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { settings } from '$lib/stores/settings.svelte';
 	import { language } from '$lib/services/language';
+	import { lettersForDisplay } from '$lib/game/assignment';
 	import { fitWordLayout } from '$lib/game/word-layout';
 	let {
 		word,
+		vocalized,
 		currentIndex = 0,
 		forceShow = false
-	} = $props<{ word: string; currentIndex?: number; forceShow?: boolean }>();
+	} = $props<{ word: string; vocalized?: string; currentIndex?: number; forceShow?: boolean }>();
 	let width = $state(0);
 	let height = $state(0);
-	let characters = $derived(Array.from(word));
+	let characters = $derived(lettersForDisplay(word, vocalized));
 	let layout = $derived(fitWordLayout(word, width, height));
 </script>
 
@@ -22,7 +24,11 @@
 		>
 			{#each layout.rows as row (row.start)}
 				{#if settings.wordDisplayMode === 'word'}
-					<div class="word-line">{characters.slice(row.start, row.end).join('')}</div>
+					<div class="word-line">
+						{layout.rows.length === 1 && vocalized
+							? vocalized
+							: characters.slice(row.start, row.end).join('')}
+					</div>
 				{:else}<div class="word-row">
 						{#each characters.slice(row.start, row.end) as char, offset (offset)}
 							{@const index = row.start + offset}

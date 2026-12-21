@@ -22,6 +22,7 @@ import {
 } from './storage';
 
 export type Learner = { id: string; name: string };
+export type EventSink = (events: readonly LearningEvent[]) => Promise<boolean>;
 export type Tracker = ReturnType<typeof createLearningTracker>;
 export type TrackerOptions = {
 	gameId: string;
@@ -93,12 +94,8 @@ export function createLearningTracker(options: TrackerOptions) {
 		return pending;
 	}
 
-	function startSession(cursor?: { resumeId?: string; afterId: string | null }) {
-		const profile = learner()?.id;
-		const ready = run();
-		const version = generation;
-		const session = cursor?.resumeId ?? uid();
-		let expected = cursor?.afterId;
+	// מזהה, זמן ואימות נקבעים באותו מקור לפני בחירת חלון התצוגה או תור המסירה.
+	function eventSession(session: string, save: EventSink) {
 		async function emitBatch(signals: readonly (Signal & { at?: number })[]) {
 			const evaluator = options.evaluator ?? answers;
 			if (!evaluator || !signals.length || signals.length > 1000) return false;
@@ -114,8 +111,28 @@ export function createLearningTracker(options: TrackerOptions) {
 				if (!eventSchema.allows(event) || !evaluator.accepts(event)) return false;
 				events.push(event);
 			}
+			return save(events);
+		}
+		return {
+			emit: (event: Signal) => emitBatch([event]),
+			emitBatch,
+		};
+	}
+
+	function startSession(cursor?: { resumeId?: string; afterId: string | null }) {
+		const profile = learner()?.id;
+		const ready = run();
+		const version = generation;
+		const session = cursor?.resumeId ?? uid();
+		let expected = cursor?.afterId;
+		const source = eventSession(session, async (events) => {
 			await ready;
-			if (!profile || learner()?.id !== profile || version !== generation || !currentHistory()?.enabled)
+			if (
+				!profile ||
+				learner()?.id !== profile ||
+				version !== generation ||
+				!currentHistory()?.enabled
+			)
 				return false;
 			await run((h) => {
 				// השוואה בתוך עסקת השמירה מונעת דריסה בין לשוניות.
@@ -127,11 +144,12 @@ export function createLearningTracker(options: TrackerOptions) {
 				return next;
 			});
 			return !!currentHistory()?.events?.some((e) => e.id === events[events.length - 1].id);
-		}
+		});
 		return {
-			emit: (event: Signal) => emitBatch([event]),
-			emitBatch,
-			startQuestion(input: Pick<Question, 'target' | 'board' | 'voice' | 'context' | 'expectedNotes'>) {
+			...source,
+			startQuestion(
+				input: Pick<Question, 'target' | 'board' | 'voice' | 'context' | 'expectedNotes'>,
+			) {
 				const at = now();
 				const entry: Question = {
 					...input,
@@ -192,6 +210,8 @@ export function createLearningTracker(options: TrackerOptions) {
 			return run((h) => ({ ...h, thresholds: { ...h.thresholds, [id]: value } }));
 		},
 		startSession,
+		// יעד עצמאי עם בחירת מעקב משלו. אין קריאה או עדכון של פרופיל מקומי.
+		startEventSession: (save: EventSink) => eventSession(uid(), save),
 		currentHistory,
 		adaptive: !!options.adaptive,
 		load: () => run(),

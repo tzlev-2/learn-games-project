@@ -1,0 +1,14 @@
+{
+  "name": "platform-client",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": { "check": "tsc --noEmit", "test": "bun test" },
+  "dependencies": {
+    "arktype": "^2.2.0",
+    "learning-core": "workspace:*",
+    "learning-platform": "workspace:*"
+  },
+  "devDependencies": { "typescript": "^5.9.3" }
+}

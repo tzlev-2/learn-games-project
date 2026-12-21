@@ -8,9 +8,15 @@ import {
 	type SessionPolicy,
 	type SessionState
 } from './session';
+import type { EventSink } from 'learning-kit/tracker';
 import { learning } from '../stores/learning';
 import { wordEvent, typingStep } from './learning-events';
 import { createSessionEffects } from './session-effects';
+
+export interface PracticeSource {
+	allowed: () => boolean;
+	record: EventSink;
+}
 
 /** המעטפת מחילה מעבר לפני הפעלת כל פקודה אסינכרונית. */
 export function createSessionController(getPolicy: () => SessionPolicy) {
@@ -19,16 +25,22 @@ export function createSessionController(getPolicy: () => SessionPolicy) {
 	let lastReturnTarget = $state('/select');
 	let serial = 0;
 	let hidden = false;
-	let practice: ReturnType<typeof learning.startSession> | undefined;
+	let source: PracticeSource | undefined;
+	let practice: ReturnType<typeof learning.startEventSession> | undefined;
 	let activeKey: string | null = null;
 	let learnerId: string | undefined;
 	const effects = createSessionEffects(() => state, dispatch);
 
 	function dispatch(event: SessionEvent) {
 		if (!state) return;
+		if (source && event.type !== 'exit' && !source.allowed()) {
+			exit();
+			return;
+		}
 		const policy = getPolicy();
 		const next = transition(state, event, policy);
-		if (event.type === 'restart') practice = learning.startSession();
+		if (event.type === 'restart')
+			practice = source ? learning.startEventSession(source.record) : learning.startSession();
 		if (!next.diagnostics.length) {
 			const signal = wordEvent(state, next.state, event, policy.beginnerMode);
 			if (signal?.type === 'word.started') hidden = false;
@@ -60,9 +72,26 @@ export function createSessionController(getPolicy: () => SessionPolicy) {
 			});
 		}
 	}
-	function enter(key: string, cards: readonly SessionCard[]): Result<void, SessionContentError> {
-		const profileId = getActiveProfile()?.id;
-		if (activeKey === key && learnerId === profileId && state && state.phase !== 'idle') {
+	function exit() {
+		dispatch({ type: 'exit' });
+		practice = undefined;
+		source = undefined;
+		if (state) state = { ...state, typedValue: '', cards: [] };
+	}
+	function enter(
+		key: string,
+		cards: readonly SessionCard[],
+		origin?: PracticeSource
+	): Result<void, SessionContentError> {
+		if (origin && !origin.allowed()) return err({ kind: 'invalid-content' });
+		const profileId = origin ? undefined : getActiveProfile()?.id;
+		if (
+			source === origin &&
+			activeKey === key &&
+			learnerId === profileId &&
+			state &&
+			state.phase !== 'idle'
+		) {
 			dispatch({ type: 'content-reconciled', cards });
 			dispatch({ type: 'resume' });
 			effects.collectReward();
@@ -74,6 +103,7 @@ export function createSessionController(getPolicy: () => SessionPolicy) {
 			return err(error);
 		}
 		// דור רציף ומזהה instance נפרד מונעים התנגשות מול callbacks מסשן קודם.
+		source = origin;
 		activeKey = key;
 		learnerId = profileId;
 		state = { ...created.value, generation: (state?.generation ?? 0) + 1 };
@@ -102,9 +132,7 @@ export function createSessionController(getPolicy: () => SessionPolicy) {
 		pause() {
 			dispatch({ type: 'pause' });
 		},
-		exit() {
-			dispatch({ type: 'exit' });
-		},
+		exit,
 		dispose: effects.dispose
 	};
 }

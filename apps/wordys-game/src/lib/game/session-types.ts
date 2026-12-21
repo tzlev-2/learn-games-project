@@ -1,6 +1,13 @@
 import type { InputPolicy } from './input-model';
 
+export interface AssignedMedia {
+	image?: string;
+	audio?: string;
+	vocalizedText?: string;
+	spokenText?: string;
+}
 export interface SessionCard {
+	media?: AssignedMedia;
 	id: string;
 	word: string;
 	contentRevision: string;
