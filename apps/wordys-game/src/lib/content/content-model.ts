@@ -1,22 +1,14 @@
 import { type } from 'arktype';
 import { err, ok, type Result, type ValidationError } from 'learn-booster-kit';
 
-export const CardSchema = type({ id: 'string > 0', word: 'string > 0' });
-export const BoxSchema = type({
-	id: 'string > 0',
-	name: 'string > 0',
-	cards: CardSchema.array(),
-	'color?': 'string',
-	'coverCardId?': 'string'
-});
-export const ShelfSchema = type({
-	id: 'string > 0',
-	name: 'string > 0',
-	boxes: BoxSchema.array(),
-	'color?': 'string',
-	'coverBoxId?': 'string'
-});
-export const ShelvesSchema = ShelfSchema.array();
+import {
+	CardSchema,
+	BoxSchema,
+	ShelfSchema,
+	ShelvesSchema
+} from '../migrations/schemas/content-v1';
+import { readShelves } from '../migrations/readers';
+export { CardSchema, BoxSchema, ShelfSchema, ShelvesSchema };
 export type Card = typeof CardSchema.infer;
 export type Box = typeof BoxSchema.infer;
 export type Shelf = typeof ShelfSchema.infer;
@@ -61,11 +53,13 @@ export function repairCoverReferences(shelves: readonly Shelf[]): Shelf[] {
 
 /** מאמת נתונים חיצוניים ומתקן רק הפניות שער על עותק. */
 export function decodeShelves(input: unknown): Result<DecodedShelves, ContentError> {
-	if (input && typeof input === 'object' && 'schemaVersion' in input) {
-		return err({ kind: 'unsupported-version', version: input.schemaVersion });
+	const read = readShelves(input);
+	if (!read.ok) {
+		if (read.reason === 'future' && input && typeof input === 'object' && 'schemaVersion' in input)
+			return err({ kind: 'unsupported-version', version: input.schemaVersion });
+		return err({ kind: 'validation', summary: read.reason });
 	}
-	const parsed = ShelvesSchema(input);
-	if (parsed instanceof type.errors) return err({ kind: 'validation', summary: parsed.summary });
+	const parsed = read.value.shelves;
 	const ids = new Set<string>();
 	for (const shelf of parsed) {
 		for (const item of [shelf, ...shelf.boxes, ...shelf.boxes.flatMap((box) => box.cards)]) {

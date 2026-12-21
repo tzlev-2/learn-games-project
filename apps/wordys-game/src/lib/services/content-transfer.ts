@@ -1,40 +1,13 @@
-import { type } from 'arktype';
 import { err, ok, type Result } from 'learn-booster-kit';
-
-export const SHELVES_KEY = 'wordys_shelves';
-export const SELECTION_PREFIX = 'wordys_selection_';
-
-const CardSchema = type({ id: 'string > 0', word: 'string' });
-const BoxSchema = type({
-	id: 'string > 0',
-	name: 'string',
-	cards: CardSchema.array(),
-	'color?': 'string',
-	'coverCardId?': 'string'
-});
-export const ShelvesSchema = type({
-	id: 'string > 0',
-	name: 'string',
-	boxes: BoxSchema.array(),
-	'color?': 'string',
-	'coverBoxId?': 'string'
-}).array();
-const ImageSchema = type({
-	id: 'string > 0',
-	mimeType: 'string',
-	base64: 'string > 0',
-	savedAt: 'number >= 0'
-});
-export const ContentArchiveSchema = type({
-	schemaVersion: '1',
-	exportedAt: 'string',
-	wordys_shelves: ShelvesSchema,
-	selections: { '[string]': 'string[]' },
-	images: ImageSchema.array()
-});
-
-export type ContentArchive = typeof ContentArchiveSchema.infer;
-export type ContentImage = typeof ImageSchema.infer;
+import { readArchive, SELECTION_PREFIX } from '../migrations/readers';
+import type { ContentArchive, ContentImage } from '../migrations/schemas/archive-v1';
+export { SELECTION_PREFIX, SHELVES_KEY } from '../migrations/readers';
+export {
+	ContentArchiveSchema,
+	ShelvesSchema,
+	type ContentArchive,
+	type ContentImage
+} from '../migrations/schemas/archive-v1';
 export type ContentErrorKind =
 	| 'validation'
 	| 'read'
@@ -61,8 +34,10 @@ const base64Pattern = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]
 
 /** מאמת פורמט ומזהים בלי לנקות הפניות שנשארו אחרי מחיקה בממשק. */
 export function validateContentArchive(input: unknown): Result<ContentArchive, ContentError> {
-	const archive = ContentArchiveSchema(input);
-	if (archive instanceof type.errors) return invalid(archive.summary);
+	const read = readArchive(input);
+	if (!read.ok) return invalid(read.reason);
+	const archive = read.value;
+	if (Array.isArray(archive.selections)) return invalid('selection map');
 	if (
 		!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(archive.exportedAt) ||
 		!Number.isFinite(Date.parse(archive.exportedAt)) ||

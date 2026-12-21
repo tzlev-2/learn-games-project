@@ -1,17 +1,9 @@
-import {
-	defineGameSettings,
-	type GameSettingsHandle,
-	type GameSettingsScope
-} from 'learn-booster-kit';
-import {
-	CURRENT_VERSION,
-	DEFAULT_SETTINGS,
-	settingsDefinition,
-	type Settings
-} from './settings-schema';
+import type { GameSettingsHandle, GameSettingsScope } from 'learn-booster-kit';
+import { DEFAULT_SETTINGS, type Settings } from './settings-schema';
 export type { Settings } from './settings-schema';
 
-export const settingsHandle = defineGameSettings(settingsDefinition);
+import { createWordysSettings } from './settings-storage';
+export const settingsHandle = createWordysSettings();
 
 /** חזית הקריאה של המשחק; הידית היא הכותב היחיד של הגדרות. */
 export class SettingsStore {

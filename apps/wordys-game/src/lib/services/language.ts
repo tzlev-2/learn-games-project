@@ -316,6 +316,8 @@ export const language = {
 
 /** תוכן, ניהול ובחירה — הודעות המורה מרוכזות לצד שפת המשחק. */
 export const contentLanguage = {
+	legacyShelf: 'מדף - ישן',
+	legacyBox: 'מייבוא',
 	manageShelves: 'ניהול מדפים',
 	addShelf: 'הוסף מדף',
 	newShelf: 'שם מדף חדש...',

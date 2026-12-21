@@ -36,21 +36,16 @@ describe('metadata persistence', () => {
 			expect(storage.values.get(SHELVES_KEY)).toBe(raw);
 		}
 	});
-	it('backs up migration raw before writing and does not migrate if backup fails', () => {
+	it('repairs orphan covers in memory without touching the old source or an earlier backup', () => {
 		const raw = JSON.stringify([{ ...defaults[0], coverBoxId: 'gone' }]);
 		const storage = memory(raw);
-		storage.fail(`${SHELVES_KEY}_backup`);
+		storage.values.set('wordys_shelves_backup', 'older');
 		const content = createContentPersistence(() => storage.port, defaults);
-		expect(content.load()._unsafeUnwrapErr()).toMatchObject({
-			kind: 'storage',
-			operation: 'backup'
-		});
-		expect(storage.values.get(SHELVES_KEY)).toBe(raw);
-		storage.fail('');
 		const snapshot = content.load()._unsafeUnwrap();
-		expect(storage.values.get(`${SHELVES_KEY}_backup`)).toBe(raw);
 		expect(snapshot.shelves[0].coverBoxId).toBeUndefined();
-		expect(content.load()._unsafeUnwrap().raw).toBe(snapshot.raw);
+		expect(content.load()._unsafeUnwrap().raw).toBe(raw);
+		expect(storage.values.get(SHELVES_KEY)).toBe(raw);
+		expect(storage.values.get('wordys_shelves_backup')).toBe('older');
 	});
 	it('handles storage access denial and missing key without an eager write', () => {
 		const denied = createContentPersistence(() => {

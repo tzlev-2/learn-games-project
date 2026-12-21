@@ -1,13 +1,11 @@
 import { err, ok, type Result } from 'learn-booster-kit';
 import { SELECTION_PREFIX, SHELVES_KEY, type ContentError } from './content-transfer';
 
-export const IMAGES_DB = 'wordys-game-images';
-export const IMAGES_STORE = 'cards';
-export interface StoredImage {
-	id: string;
-	blob: Blob;
-	savedAt: number;
-}
+import { readImage, WORDS_KEY } from '../migrations/readers';
+import { decodeLocal, encodeLocal } from '../migrations/local-content';
+import { createImageStorage, IMAGES_STORE, type ImageRecord } from '../content/image-storage';
+export { IMAGES_DB, IMAGES_STORE } from '../content/image-storage';
+export type StoredImage = ImageRecord;
 export interface ContentSnapshot {
 	local: Record<string, string>;
 	images: StoredImage[];
@@ -27,6 +25,10 @@ function readLocal(storage: Storage): Record<string, string> {
 			if (value !== null) entries.push([key, value]);
 		}
 	}
+	if (!entries.some(([key]) => key === SHELVES_KEY)) {
+		const words = storage.getItem(WORDS_KEY);
+		if (words !== null) entries.push([WORDS_KEY, words]);
+	}
 	return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
 }
 
@@ -36,18 +38,21 @@ function writeLocal(storage: Storage, next: Record<string, string>, restoring = 
 	if (restoring) {
 		// מפנים ערכים חדשים/גדולים לפני שחזור, כדי לא לחסום אותו במכסה שהתמלאה.
 		for (const [key, value] of Object.entries(previous))
-			if (next[key] !== value) storage.removeItem(key);
+			if (key !== WORDS_KEY && next[key] !== value) storage.removeItem(key);
 	}
 	// כתיבה לפני הסרה שומרת את רוב המקור גם במקרה של מכסה מלאה.
 	for (const [key, value] of Object.entries(next))
-		if (previous[key] !== value) storage.setItem(key, value);
-	for (const key of Object.keys(previous)) if (!Object.hasOwn(next, key)) storage.removeItem(key);
+		if (key !== WORDS_KEY && previous[key] !== value) storage.setItem(key, value);
+	for (const key of Object.keys(previous))
+		if (key !== WORDS_KEY && !Object.hasOwn(next, key)) storage.removeItem(key);
 }
 
 /** גבול האחסון המקומי: קריאה עם כשל מפורש. */
 export function readContentLocal(storage: Storage): Result<Record<string, string>, ContentError> {
 	try {
-		return ok(readLocal(storage));
+		const values = readLocal(storage);
+		const decoded = decodeLocal(values);
+		return decoded.isErr() ? err({ kind: 'validation', detail: decoded.error }) : ok(values);
 	} catch (cause) {
 		return err({ kind: 'read', detail: String(cause) });
 	}
@@ -65,7 +70,9 @@ export function replaceContentLocal(
 		return err({ kind: 'read', detail: String(cause) });
 	}
 	try {
-		writeLocal(storage, next);
+		const decoded = decodeLocal(next);
+		if (decoded.isErr() || decodeLocal(previous).isErr()) return err({ kind: 'validation' });
+		writeLocal(storage, encodeLocal(decoded.value));
 		return ok(undefined);
 	} catch (cause) {
 		try {
@@ -77,43 +84,17 @@ export function replaceContentLocal(
 	}
 }
 
-function openImages(factory: IDBFactory): Promise<IDBDatabase> {
-	return new Promise((resolve, reject) => {
-		let blocked = false;
-		const request = factory.open(IMAGES_DB, 1);
-		request.onupgradeneeded = () => {
-			if (!request.result.objectStoreNames.contains(IMAGES_STORE))
-				request.result.createObjectStore(IMAGES_STORE, { keyPath: 'id' });
-		};
-		request.onerror = () => reject(request.error);
-		request.onblocked = () => {
-			blocked = true;
-			reject(new Error('IndexedDB blocked'));
-		};
-		request.onsuccess = () => {
-			if (blocked) request.result.close();
-			else resolve(request.result);
-		};
-	});
-}
-
-function validStoredImages(input: unknown): input is StoredImage[] {
-	return (
-		Array.isArray(input) &&
-		input.every(
-			(entry: unknown) =>
-				typeof entry === 'object' &&
-				entry !== null &&
-				'id' in entry &&
-				typeof entry.id === 'string' &&
-				'blob' in entry &&
-				entry.blob instanceof Blob &&
-				'savedAt' in entry &&
-				typeof entry.savedAt === 'number' &&
-				Number.isSafeInteger(entry.savedAt) &&
-				entry.savedAt >= 0
-		)
-	);
+function decodeImages(input: unknown): StoredImage[] | null {
+	if (!Array.isArray(input)) return null;
+	const images: StoredImage[] = [];
+	const ids = new Set<string>();
+	for (const raw of input) {
+		const image = readImage(raw);
+		if (!image.ok || ids.has(image.value.id)) return null;
+		ids.add(image.value.id);
+		images.push(image.value);
+	}
+	return images;
 }
 
 /** מתאם הדפדפן: החלפת תמונות בטרנזקציה אחת וגלגול מפתחות חזרה אם היא נכשלת. */
@@ -122,17 +103,20 @@ export function createBrowserContentStorage(storage: Storage, factory: IDBFactor
 		async read() {
 			let db: IDBDatabase | undefined;
 			try {
-				db = await openImages(factory);
+				const opened = await createImageStorage(() => factory).open();
+				if (opened.isErr()) return err({ kind: 'read', detail: opened.error.reason });
+				db = opened.value;
 				const images = await new Promise<StoredImage[]>((resolve, reject) => {
 					const tx = db!.transaction(IMAGES_STORE, 'readonly');
 					const request = tx.objectStore(IMAGES_STORE).getAll();
-					tx.oncomplete = () =>
-						validStoredImages(request.result)
-							? resolve(request.result)
-							: reject(new Error('Invalid stored image'));
+					tx.oncomplete = () => {
+						const decoded = decodeImages(request.result);
+						if (decoded) resolve(decoded);
+						else reject(new Error('Invalid stored image'));
+					};
 					tx.onabort = () => reject(tx.error);
 				});
-				return ok({ local: readLocal(storage), images });
+				return readContentLocal(storage).map((local) => ({ local, images }));
 			} catch (cause) {
 				return err({ kind: 'read', detail: String(cause) });
 			} finally {
@@ -140,9 +124,16 @@ export function createBrowserContentStorage(storage: Storage, factory: IDBFactor
 			}
 		},
 		async replace(next, previous) {
+			const decoded = decodeLocal(next.local);
+			const images = decodeImages(next.images);
+			if (decoded.isErr() || !images || decodeLocal(previous.local).isErr())
+				return err({ kind: 'validation' });
+			const local = encodeLocal(decoded.value);
 			let db: IDBDatabase | undefined;
 			try {
-				db = await openImages(factory);
+				const opened = await createImageStorage(() => factory).open();
+				if (opened.isErr()) return err({ kind: 'read', detail: opened.error.reason });
+				db = opened.value;
 				return await new Promise<Result<void, ContentError>>((resolve) => {
 					const tx = db!.transaction(IMAGES_STORE, 'readwrite');
 					const store = tx.objectStore(IMAGES_STORE);
@@ -154,7 +145,7 @@ export function createBrowserContentStorage(storage: Storage, factory: IDBFactor
 						try {
 							if (
 								JSON.stringify(readLocal(storage)) !== JSON.stringify(previous.local) ||
-								!validStoredImages(current.result) ||
+								!decodeImages(current.result) ||
 								current.result.length !== previous.images.length ||
 								current.result.some(
 									(image) =>
@@ -172,7 +163,7 @@ export function createBrowserContentStorage(storage: Storage, factory: IDBFactor
 								return;
 							}
 							store.clear();
-							for (const image of next.images) store.put(image);
+							for (const image of images) store.put(image);
 							// הסמן נקרא אחרי כל put, בעוד הטרנזקציה עדיין פעילה וניתנת לביטול.
 							const barrier = store.getAllKeys();
 							barrier.onsuccess = () => {
@@ -183,7 +174,7 @@ export function createBrowserContentStorage(storage: Storage, factory: IDBFactor
 										return;
 									}
 									localTouched = true;
-									writeLocal(storage, next.local);
+									writeLocal(storage, local);
 								} catch (cause) {
 									failure = { kind: 'write', detail: String(cause) };
 									tx.abort();

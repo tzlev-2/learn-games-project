@@ -113,7 +113,9 @@ test('explicit empty selection survives reload and corrupt selection is not over
 	await page.getByRole('button', { name: 'נקה בחירה', exact: true }).click();
 	await page.reload();
 	await expect(page.getByRole('button', { name: /התחל משחק/ })).toBeDisabled();
-	expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe('[]');
+	expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(
+		JSON.stringify({ schemaVersion: 1, ids: [] })
+	);
 	await page.evaluate((key) => localStorage.setItem(key, '{broken'), key);
 	await page.reload();
 	await expect(page.getByRole('alert')).toContainText('הבחירה השמורה אינה תקינה');

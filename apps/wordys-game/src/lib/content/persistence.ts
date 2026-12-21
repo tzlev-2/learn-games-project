@@ -1,10 +1,12 @@
 import { err, ok, type Result } from 'learn-booster-kit';
 import { cloneShelves, decodeShelves, type ContentError, type Shelf } from './content-model';
 
-export const SHELVES_KEY = 'wordys_shelves';
+import { SHELVES_KEY, WORDS_KEY, readOldWords } from '../migrations/readers';
+import { encodeShelves } from '../migrations/local-content';
+export { SHELVES_KEY };
 export interface StorageError {
 	kind: 'storage';
-	operation: 'read' | 'write' | 'backup';
+	operation: 'read' | 'write';
 	cause: unknown;
 }
 export interface ConflictError {
@@ -28,19 +30,29 @@ export function createContentPersistence(storage: () => StoragePort, defaults: r
 	let raw: string | null = null;
 	let loadError: PersistenceError | null = null;
 	let loaded = false;
+	let oldWords: string | null = null;
 	const snapshot = (): ContentSnapshot => ({ shelves: cloneShelves(shelves), revision, raw });
 	function load(): Result<ContentSnapshot, PersistenceError> {
 		let stored: string | null;
 		try {
-			stored = storage().getItem(SHELVES_KEY);
+			const port = storage();
+			stored = port.getItem(SHELVES_KEY);
+			oldWords = stored === null ? port.getItem(WORDS_KEY) : null;
 		} catch (cause) {
 			loadError = { kind: 'storage', operation: 'read', cause };
 			return err(loadError);
 		}
 		let value: unknown;
 		try {
-			value = stored === null ? defaults : JSON.parse(stored);
-		} catch (cause) {
+			if (oldWords !== null) {
+				const legacy = readOldWords(JSON.parse(oldWords));
+				if (!legacy.ok) {
+					loadError = { kind: 'validation', summary: legacy.reason };
+					return err(loadError);
+				}
+				value = legacy.value;
+			} else value = stored === null ? defaults : JSON.parse(stored);
+		} catch {
 			loadError = { kind: 'validation', summary: 'invalid-shelves-json' };
 			return err(loadError);
 		}
@@ -49,24 +61,9 @@ export function createContentPersistence(storage: () => StoragePort, defaults: r
 			loadError = decoded.error;
 			return err(loadError);
 		}
-		let nextRaw = stored;
-		if (decoded.value.repaired && stored !== null) {
-			try {
-				storage().setItem(`${SHELVES_KEY}_backup`, stored);
-			} catch (cause) {
-				loadError = { kind: 'storage', operation: 'backup', cause };
-				return err(loadError);
-			}
-			nextRaw = JSON.stringify(decoded.value.shelves);
-			try {
-				storage().setItem(SHELVES_KEY, nextRaw);
-			} catch (cause) {
-				loadError = { kind: 'storage', operation: 'write', cause };
-				return err(loadError);
-			}
-		}
+		// קריאה אינה משנה את המקור. עריכה מפורשת תכתוב את הגרסה הנוכחית.
 		shelves = decoded.value.shelves;
-		raw = nextRaw;
+		raw = stored;
 		revision += 1;
 		loaded = true;
 		loadError = null;
@@ -77,7 +74,12 @@ export function createContentPersistence(storage: () => StoragePort, defaults: r
 		if (!loaded || expected.revision !== revision || expected.raw !== raw)
 			return err({ kind: 'conflict' });
 		try {
-			if (storage().getItem(SHELVES_KEY) !== raw) return err({ kind: 'conflict' });
+			const port = storage();
+			if (
+				port.getItem(SHELVES_KEY) !== raw ||
+				(raw === null && port.getItem(WORDS_KEY) !== oldWords)
+			)
+				return err({ kind: 'conflict' });
 		} catch (cause) {
 			return err({ kind: 'storage', operation: 'read', cause });
 		}
@@ -91,7 +93,7 @@ export function createContentPersistence(storage: () => StoragePort, defaults: r
 		if (valid.isErr()) return err(valid.error);
 		const current = check(expected);
 		if (current.isErr()) return err(current.error);
-		const nextRaw = JSON.stringify(valid.value.shelves);
+		const nextRaw = encodeShelves(valid.value.shelves);
 		try {
 			storage().setItem(SHELVES_KEY, nextRaw);
 		} catch (cause) {

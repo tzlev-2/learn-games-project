@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineGameSettings } from '../../../../../packages/learn-booster-kit/src/lib/config/game-settings';
+import { createWordysSettings } from './settings-storage';
 import {
 	_resetProfilesStateForTesting,
 	getProfilesState
 } from '../../../../../packages/learn-booster-kit/src/lib/config/profile-manager';
-import { DEFAULT_SETTINGS, settingsDefinition } from './settings-schema';
+import { DEFAULT_SETTINGS } from './settings-schema';
 import { SettingsStore } from './settings.svelte';
 const key = 'learn-booster-profiles:v1';
 const values = new Map<string, string>();
@@ -38,12 +38,12 @@ describe('גבולות שמירת Wordys דרך פרופילים v3 בלבד', (
 			JSON.stringify({
 				schemaVersion: 4,
 				beginnerMode: true,
-				hintDuration: -1,
+				hintDuration: 1500,
 				wordsPerBooster: 3,
 				custom: 'kept'
 			})
 		);
-		const handle = defineGameSettings(settingsDefinition);
+		const handle = createWordysSettings();
 		expect(handle.get()).toMatchObject({
 			schemaVersion: 5,
 			beginnerMode: true,
@@ -56,7 +56,7 @@ describe('גבולות שמירת Wordys דרך פרופילים v3 בלבד', (
 		expect(values.has('learn-booster-config')).toBe(false);
 	});
 	it('מחזיר כשל, שומר טיוטה בזיכרון לפי חוזה dev ואינו דורס עריכה מטאב אחר', () => {
-		const handle = defineGameSettings(settingsDefinition);
+		const handle = createWordysSettings();
 		const facade = new SettingsStore(handle);
 		const original = values.get(key);
 		fail = true;
@@ -71,7 +71,7 @@ describe('גבולות שמירת Wordys דרך פרופילים v3 בלבד', (
 		facade.destroy();
 	});
 	it('דוחה עריכה פגומה, בלי לתקן אותה כמו נתונים היסטוריים', () => {
-		const handle = defineGameSettings(settingsDefinition);
+		const handle = createWordysSettings();
 		const before = values.get(key);
 		expect(handle.set({ hintDuration: -1 }, 'general').isErr()).toBe(true);
 		expect(handle.get()).toEqual(DEFAULT_SETTINGS);
@@ -81,7 +81,7 @@ describe('גבולות שמירת Wordys דרך פרופילים v3 בלבד', (
 		'משאיר מקור פרופילים פגום או עתידי ללא דריסה: %s',
 		(raw) => {
 			values.set(key, raw);
-			const handle = defineGameSettings(settingsDefinition);
+			const handle = createWordysSettings();
 			expect(handle.set({ beginnerMode: true }, 'general').isErr()).toBe(true);
 			expect(values.get(key)).toBe(raw);
 		}
@@ -90,11 +90,11 @@ describe('גבולות שמירת Wordys דרך פרופילים v3 בלבד', (
 		const raw = JSON.stringify({ ...DEFAULT_SETTINGS, beginnerMode: true });
 		values.set('wordys-settings', raw);
 		fail = true;
-		defineGameSettings(settingsDefinition);
+		createWordysSettings();
 		expect(values.get('wordys-settings')).toBe(raw);
 		fail = false;
 		_resetProfilesStateForTesting();
-		expect(defineGameSettings(settingsDefinition).get().beginnerMode).toBe(true);
+		expect(createWordysSettings().get().beginnerMode).toBe(true);
 		expect(values.has('wordys-settings')).toBe(false);
 	});
 });

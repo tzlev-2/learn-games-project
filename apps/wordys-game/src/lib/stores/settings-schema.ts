@@ -1,134 +1,59 @@
 import { type } from 'arktype';
-import { err, ok, type Result } from 'learn-booster-kit';
+import { err, ok, type Result, type GameSettingsDefinition } from 'learn-booster-kit';
 
-export const SETTINGS_VERSION = 5;
-export const SettingsRecordSchema = type({ '[string]': 'unknown' }).narrow(
-	(value) => !Array.isArray(value)
-);
-const safeInteger = type('number').narrow((value) => Number.isSafeInteger(value));
-const nonnegativeInteger = safeInteger.narrow((value) => value >= 0);
-export const settingsFields = {
-	wordDisplayMode: type("'hidden' | 'letters' | 'word'"),
-	errorFeedback: type('boolean'),
-	highlightCurrentChar: type('boolean'),
-	cardRepetitions: type('0 | 1 | 2 | 3 | 5 | 10'),
-	virtualKeyboardMode: type("'none' | 'full' | 'focused'"),
-	boosterEnabled: type('boolean'),
-	autoBoosterLoop: type('boolean'),
-	hintEnabled: type('boolean'),
-	hintDuration: safeInteger.narrow((value) => value >= 500),
-	hintCooldown: nonnegativeInteger,
-	beginnerMode: type('boolean'),
-	speakLetters: type('boolean')
-};
-export const WordysSettingsSchemaV5 = type({
-	schemaVersion: '5',
-	...settingsFields,
-	// שדה מורשת נשמר כמות שהוא ל-round-trip ואינו מקור לסף המשחק.
-	'wordsPerBooster?': 'unknown'
-});
-export type Settings = typeof WordysSettingsSchemaV5.infer;
-export type SettingsKey = keyof typeof settingsFields;
-export interface SettingsWarning {
-	field: string;
-	reason: 'missing' | 'invalid';
-}
+import {
+	SETTINGS_VERSION,
+	SettingsRecordSchema,
+	WordysSettingsSchemaV5,
+	settingsFields,
+	DEFAULT_SETTINGS,
+	type Settings
+} from '../migrations/schemas/settings-v5';
+export * from '../migrations/schemas/settings-v5';
+import { readSettings, settingsHistory } from '../migrations/settings-history';
 export interface SettingsFailure {
 	kind: 'validation' | 'unsupported-version';
 	summary: string;
 }
 export interface DecodedSettings {
 	value: Settings;
-	warnings: SettingsWarning[];
 	migrated: boolean;
 }
-export const DEFAULT_SETTINGS: Settings = {
-	schemaVersion: 5,
-	wordDisplayMode: 'letters',
-	errorFeedback: true,
-	highlightCurrentChar: true,
-	cardRepetitions: 2,
-	virtualKeyboardMode: 'full',
-	boosterEnabled: true,
-	autoBoosterLoop: false,
-	hintEnabled: true,
-	hintDuration: 1500,
-	hintCooldown: 0,
-	beginnerMode: false,
-	speakLetters: false
-};
 
-/** פענוח גרסת המקור בלבד, לפני הפעלת מנוע הקיט במעטפת. */
-export function parseSettingsEnvelope(
-	input: unknown
-): Result<{ schemaVersion: number; data: Record<string, unknown> }, SettingsFailure> {
-	const record = SettingsRecordSchema(input);
-	if (record instanceof type.errors) return err({ kind: 'validation', summary: record.summary });
-	const version = record.schemaVersion === undefined ? 0 : record.schemaVersion;
-	if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0)
-		return err({ kind: 'validation', summary: 'invalid-version' });
-	if (version > SETTINGS_VERSION)
-		return err({ kind: 'unsupported-version', summary: 'future-version' });
-	return ok({
-		schemaVersion: Math.max(1, version),
-		data: {
-			...record,
-			...(record.wordDisplayMode === undefined && typeof record.showWord === 'boolean'
-				? { wordDisplayMode: record.showWord ? 'letters' : 'hidden' }
-				: {})
-		}
-	});
-}
-
-export function migrateLegacySettings(data: Record<string, unknown>): Record<string, unknown> {
-	return {
-		...data,
-		...(data.wordDisplayMode === undefined && typeof data.showWord === 'boolean'
-			? { wordDisplayMode: data.showWord ? 'letters' : 'hidden' }
-			: {}),
-		schemaVersion: 1
-	};
-}
-
-/** צעדים טהורים; הרישום והלולאה שייכים למנוע הקיט. */
-export function migrateWordysSettingsStep(input: unknown, oldVersion: number): unknown {
-	const record = SettingsRecordSchema(input);
-	if (record instanceof type.errors) return input;
-	return { ...record, schemaVersion: oldVersion + 1 };
-}
-
-/** תיקון שדה פגום בלבד, ושימור שדות שאינם בשליטת מסך ההגדרות. */
+/** פענוח כל הנתונים לפני העברה למעטפת הקיט. */
 export function decodeWordysSettings(input: unknown): Result<DecodedSettings, SettingsFailure> {
-	const envelope = parseSettingsEnvelope(input);
-	if (envelope.isErr()) return err(envelope.error);
-	const source = envelope.value.data;
-	const candidate: Record<string, unknown> = { ...source, schemaVersion: SETTINGS_VERSION };
-	const warnings: SettingsWarning[] = [];
-	for (const [key, schema] of Object.entries(settingsFields)) {
-		const checked = schema(source[key]);
-		if (checked instanceof type.errors) {
-			candidate[key] = DEFAULT_SETTINGS[key as SettingsKey];
-			warnings.push({ field: key, reason: source[key] === undefined ? 'missing' : 'invalid' });
-		} else candidate[key] = checked;
-	}
-	const validated = WordysSettingsSchemaV5(candidate);
-	if (validated instanceof type.errors)
-		return err({ kind: 'validation', summary: validated.summary });
-	return ok({
-		value: validated,
-		warnings,
-		migrated: source.schemaVersion !== SETTINGS_VERSION || warnings.length > 0
-	});
+	const decoded = readSettings(input);
+	if (!decoded.ok)
+		return err({
+			kind: decoded.reason === 'future' ? 'unsupported-version' : 'validation',
+			summary: decoded.reason
+		});
+	return ok({ value: decoded.value, migrated: decoded.from !== SETTINGS_VERSION });
 }
 
-/** שמירה מפורשת דוחה קלט פגום ואינה מפעילה repair כמו מסלול טעינה. */
+/** כל קריאה מהקיט מקדמת צעד יחיד. המעטפת מאמתת את המקור לפני אתחול הקיט. */
+export function migrateWordysSettingsStep(input: unknown, oldVersion: number): unknown {
+	if (!SettingsRecordSchema.allows(input) || !Object.hasOwn(settingsHistory.steps, oldVersion))
+		return input;
+	const version = oldVersion as keyof typeof settingsHistory.steps;
+	const source = { ...input, schemaVersion: version };
+	if (!settingsHistory.previous[version].allows(source)) return input;
+	const next = settingsHistory.steps[version](source);
+	const target =
+		version === 4
+			? settingsHistory.schema
+			: settingsHistory.previous[(version + 1) as keyof typeof settingsHistory.previous];
+	return target.allows(next) ? next : input;
+}
+
+/** בשמירה מפורשת מותרים רק השדות שהמשחק מנהל. */
 export function parseSettingsPatch(
 	current: Settings,
 	patch: unknown
 ): Result<Settings, SettingsFailure> {
 	const record = SettingsRecordSchema(patch);
 	if (record instanceof type.errors) return err({ kind: 'validation', summary: record.summary });
-	if (Object.keys(record).some((key) => !(key in settingsFields)))
+	if (Object.keys(record).some((key) => !Object.hasOwn(settingsFields, key)))
 		return err({ kind: 'validation', summary: 'unknown-setting' });
 	const validated = WordysSettingsSchemaV5({
 		...current,
@@ -174,11 +99,9 @@ export function parseNumericDraft(
 	return ok(converted);
 }
 
-// החזית נשארת על פרופילים v3 של dev; סכמה ומיגרציה בלבד הועברו מהתיקון.
-import type { GameSettingsDefinition } from 'learn-booster-kit';
 export const CURRENT_VERSION = SETTINGS_VERSION;
 export const WordysSettingsSchema = WordysSettingsSchemaV5;
-export function migrateSettings(raw: unknown, _oldVersion: number): unknown {
+export function migrateSettings(raw: unknown): unknown {
 	const result = decodeWordysSettings(raw);
 	return result.isOk() ? result.value.value : raw;
 }
@@ -187,7 +110,7 @@ export const settingsDefinition = {
 	defaults: DEFAULT_SETTINGS,
 	schema: WordysSettingsSchemaV5,
 	currentVersion: SETTINGS_VERSION,
-	migrate: migrateSettings,
+	migrate: migrateWordysSettingsStep,
 	legacyStorageKey: 'wordys-settings',
-	migrateLegacy: (raw: unknown) => migrateSettings(raw, 0)
+	migrateLegacy: migrateSettings
 } satisfies GameSettingsDefinition<Settings>;

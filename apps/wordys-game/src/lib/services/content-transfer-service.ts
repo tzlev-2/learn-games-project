@@ -1,7 +1,9 @@
 import { err, ok, type Result } from 'learn-booster-kit';
+import { decodeLocal, encodeLocal } from '../migrations/local-content';
+import { readImage } from '../migrations/readers';
+import { decodeShelves } from '../content/content-model';
 import { defaultShelves } from '$lib/data/words';
 import {
-	SHELVES_KEY,
 	bytesToBase64,
 	imageToBlob,
 	parseContentArchive,
@@ -41,11 +43,12 @@ export async function archiveSnapshot(
 	date: string
 ): Promise<Result<ContentArchive, ContentError>> {
 	try {
-		const selections = Object.fromEntries(
-			Object.entries(snapshot.local)
-				.filter(([key]) => key !== SHELVES_KEY)
-				.map(([key, value]) => [key, JSON.parse(value)])
-		);
+		const local = decodeLocal(snapshot.local);
+		if (local.isErr()) return err({ kind: 'validation', detail: local.error });
+		for (const image of snapshot.images) {
+			const parsed = readImage(image);
+			if (!parsed.ok) return err({ kind: 'validation', detail: parsed.reason });
+		}
 		const images = await Promise.all(
 			snapshot.images.map(async (image) => ({
 				id: image.id,
@@ -57,11 +60,8 @@ export async function archiveSnapshot(
 		return validateContentArchive({
 			schemaVersion: 1,
 			exportedAt: date,
-			wordys_shelves:
-				snapshot.local[SHELVES_KEY] === undefined
-					? defaultShelves
-					: JSON.parse(snapshot.local[SHELVES_KEY]),
-			selections,
+			wordys_shelves: local.value.shelves ?? defaultShelves,
+			selections: local.value.selections,
 			images
 		});
 	} catch (cause) {
@@ -72,11 +72,9 @@ export async function archiveSnapshot(
 /** מכין ערכים לכתיבה רק לאחר ולידציה מוצלחת. */
 export function snapshotArchive(archive: ContentArchive): ContentSnapshot {
 	return {
-		local: Object.fromEntries([
-			[SHELVES_KEY, JSON.stringify(archive.wordys_shelves)],
-			...Object.entries(archive.selections).map(([key, value]) => [key, JSON.stringify(value)])
-		]),
+		local: encodeLocal({ shelves: archive.wordys_shelves, selections: archive.selections }),
 		images: archive.images.map((image) => ({
+			schemaVersion: 1,
 			id: image.id,
 			savedAt: image.savedAt,
 			blob: imageToBlob(image)
@@ -124,6 +122,9 @@ export function createContentTransferService(
 			if (busy) return err({ kind: 'busy' });
 			const incoming = parseContentArchive(json);
 			if (incoming.isErr()) return err(incoming.error);
+			// ארכיון v1 יכול להכיל גם מילים ריקות. אין להחליף בו נתונים אם המשחק לא יוכל לטעון אותם.
+			if (decodeShelves(incoming.value.wordys_shelves).isErr())
+				return err({ kind: 'validation', detail: 'invalid-shelves' });
 			busy = true;
 			try {
 				// מכינים את כל ה-Blobs לפני יצירת גיבוי ולפני פתיחת טרנזקציה משנת מצב.

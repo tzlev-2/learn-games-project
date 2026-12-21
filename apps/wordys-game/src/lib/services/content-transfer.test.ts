@@ -45,7 +45,12 @@ const fixture = () => ({
 						{ id: 'other-card', word: 'Other' }
 					]
 				},
-				{ id: 'box_b', name: 'Second', cards: [{ id: 'third-card', word: '' }], coverCardId: '' }
+				{
+					id: 'box_b',
+					name: 'Second',
+					cards: [{ id: 'third-card', word: 'Third' }],
+					coverCardId: ''
+				}
 			]
 		}
 	],
@@ -156,7 +161,9 @@ describe('Wordys content archive and storage boundaries', () => {
 		};
 		expect((await h.service.importContent(JSON.stringify(empty), true)).isOk()).toBe(true);
 		expect(order).toEqual(['backup', 'write']);
-		expect(h.local.getItem('wordys_shelves')).toBe('[]');
+		expect(h.local.getItem('wordys_shelves')).toBe(
+			JSON.stringify({ schemaVersion: 1, shelves: [] })
+		);
 		expect(h.local.getItem('wordys_selection_teacher_shelf_box_a')).toBeNull();
 		expect(value(await h.storage.read()).images).toEqual([]);
 	});
@@ -164,6 +171,15 @@ describe('Wordys content archive and storage boundaries', () => {
 	it.each([
 		['JSON', '{broken'],
 		['unknown schema', JSON.stringify({ ...fixture(), schemaVersion: 2 })],
+		[
+			'invalid live word',
+			JSON.stringify({
+				...fixture(),
+				wordys_shelves: [
+					{ id: 's', name: 'S', boxes: [{ id: 'b', name: 'B', cards: [{ id: 'a', word: '' }] }] }
+				]
+			})
+		],
 		['missing images', JSON.stringify({ ...fixture(), images: undefined })],
 		[
 			'wrong words',
@@ -188,6 +204,7 @@ describe('Wordys content archive and storage boundaries', () => {
 				selections: { wordys_selection_teacher_shelf_box_a: ['custom-card', 42] }
 			})
 		],
+		['array as selection map', JSON.stringify({ ...fixture(), selections: [] })],
 		['unknown selection key', JSON.stringify({ ...fixture(), selections: { unrelated: [] } })],
 		[
 			'invalid box cover type',
@@ -300,13 +317,13 @@ describe('Wordys content archive and storage boundaries', () => {
 	it('refuses replacement if a stored selection has a malformed value that cannot be backed up', async () => {
 		const h = harness();
 		h.local.setItem('wordys_selection_stale_deleted_box', '{"wrong":"format"}');
-		const before = value(readContentLocal(h.local));
-		expect(
-			(await h.service.importContent(JSON.stringify(fixture()), true))._unsafeUnwrapErr().kind
-		).toBe('backup');
+		const before = h.local.getItem('wordys_shelves');
+		expect(readContentLocal(h.local).isErr()).toBe(true);
+		expect((await h.service.importContent(JSON.stringify(fixture()), true)).isErr()).toBe(true);
 		expect(h.storage.replace).not.toHaveBeenCalled();
 		expect(h.download).not.toHaveBeenCalled();
-		expect(value(readContentLocal(h.local))).toEqual(before);
+		expect(h.local.getItem('wordys_shelves')).toBe(before);
+		expect(h.local.getItem('wordys_selection_stale_deleted_box')).toBe('{"wrong":"format"}');
 	});
 
 	it('round-trips stale selections and orphan images after the merged deletion actions, while cover references are repaired', async () => {
@@ -369,18 +386,20 @@ describe('Wordys content archive and storage boundaries', () => {
 				shelfId: 'removed_shelf',
 				expectedRevision: shelvesStore.revision
 			});
-			const persisted = JSON.parse(h.local.getItem('wordys_shelves')!);
+			const persisted = JSON.parse(h.local.getItem('wordys_shelves')!).shelves;
 			expect(persisted[0].coverBoxId).toBeUndefined();
 			expect(persisted[0].boxes[0].coverCardId).toBeUndefined();
 			expect(persisted[0].boxes[0].cards.map((card: { id: string }) => card.id)).toEqual([
 				'other-card'
 			]);
 			expect(h.local.getItem('wordys_selection_teacher_shelf_box_a')).toBe(
-				'["other-card","custom-card"]'
+				JSON.stringify({ schemaVersion: 1, ids: ['other-card', 'custom-card'] })
 			);
-			expect(h.local.getItem('wordys_selection_teacher_shelf_box_b')).toBe('[]');
+			expect(h.local.getItem('wordys_selection_teacher_shelf_box_b')).toBe(
+				JSON.stringify({ schemaVersion: 1, ids: [] })
+			);
 			expect(h.local.getItem('wordys_selection_removed_shelf_removed_box')).toBe(
-				'["removed-card"]'
+				JSON.stringify({ schemaVersion: 1, ids: ['removed-card'] })
 			);
 			expect(remove).toHaveBeenCalledWith([{ id: 'custom-card', blob: null }]);
 			expect((await h.service.exportContent()).isOk()).toBe(true);

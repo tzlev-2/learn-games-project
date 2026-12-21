@@ -101,10 +101,11 @@
 			const result = await withContentTransferLock(() => service!.importContent(json, confirmed));
 			if (result.isErr()) error = text.errors[result.error.kind];
 			else {
-				shelvesStore.shelves = result.value.wordys_shelves;
+				const loaded = shelvesStore.load();
 				cardImageStore.invalidateAll();
 				resetPreview();
-				message = text.imported;
+				if (loaded.isErr()) error = text.errors.read;
+				else message = text.imported;
 			}
 		} catch {
 			error = text.errors.write;

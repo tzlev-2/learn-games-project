@@ -26,6 +26,7 @@ function idbHarness(record: unknown, abortAfterRequest = false) {
 				},
 				objectStore() {
 					return {
+						keyPath: 'id',
 						get() {
 							const request = makeRequest();
 							requests.push(request);

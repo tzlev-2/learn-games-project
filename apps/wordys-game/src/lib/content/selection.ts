@@ -1,8 +1,7 @@
-import { type } from 'arktype';
+import { readSelection } from '../migrations/readers';
 import { err, ok, type Result, type ValidationError } from 'learn-booster-kit';
 import type { Box } from './content-model';
 
-const SelectionSchema = type('string[]');
 export interface DecodedSelection {
 	ids: string[];
 	missingIds: string[];
@@ -42,9 +41,9 @@ export function decodeSelection(
 	} catch {
 		return err({ kind: 'validation', summary: 'invalid-selection-json' });
 	}
-	const parsed = SelectionSchema(value);
-	if (parsed instanceof type.errors) return err({ kind: 'validation', summary: parsed.summary });
-	return ok(membership(parsed, box, 'explicit'));
+	const parsed = readSelection(value);
+	if (!parsed.ok) return err({ kind: 'validation', summary: parsed.reason });
+	return ok(membership(parsed.value.ids, box, 'explicit'));
 }
 
 /** הפרמטר כבר פוענח פעם אחת ע"י URLSearchParams; אין decode נוסף. */
