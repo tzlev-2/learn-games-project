@@ -1,0 +1,168 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+  import { TabletSmartphone, MailPlus, RefreshCw } from '$lib/icons';
+  import { lang as t, dateText, messages } from '$lib/language';
+  import { createClient, learnerPath } from '$lib/api';
+  import {
+    device,
+    invitation,
+    issued,
+    deleted,
+    type Learner,
+    type Workspace,
+    type Device,
+    type Invitation
+  } from '$lib/contracts';
+
+  let {
+    workspace,
+    student,
+    expire,
+    section
+  }: { workspace: Workspace; student: Learner; expire: () => void; section: 'devices' | 'team' } =
+    $props();
+  const api = createClient(() => expire());
+  const pairing = $derived(section === 'devices');
+  const path = $derived(
+    learnerPath(workspace.id, student.id) + (pairing ? '/devices' : '/invitations')
+  );
+  let rows = $state<(Device | Invitation)[]>([]);
+  let busy = $state(true);
+  let error = $state('');
+  let success = $state('');
+  let code = $state('');
+  let email = $state('');
+  let role = $state<Invitation['role']>('summary');
+  let until = $state('');
+  let token = $state('');
+  let now = $state(Date.now());
+
+  async function refresh() {
+    busy = true;
+    error = '';
+    rows = [];
+    const result = pairing
+      ? await api.request(path, device.array())
+      : await api.request(path, invitation.array());
+    if (result.ok) rows = result.value;
+    else error = messages[result.reason];
+    busy = false;
+  }
+  async function submit(e: SubmitEvent) {
+    e.preventDefault();
+    success = error = '';
+    busy = true;
+    if (pairing) {
+      const result = await api.request(path, device, {
+        method: 'POST',
+        body: { code: code.trim() }
+      });
+      if (!result.ok) error = messages[result.reason];
+      else {
+        if (e.target instanceof HTMLFormElement) e.target.reset();
+        code = '';
+        success = t.paired;
+      }
+    } else {
+      const expiresAt = new Date(until).getTime();
+      if (!(expiresAt > Date.now())) error = t.pastDate;
+      else {
+        const result = await api.request(path, issued, {
+          method: 'POST',
+          body: { email: email.trim(), role, expiresAt }
+        });
+        if (!result.ok) error = messages[result.reason];
+        else {
+          token = result.value.token;
+          email = until = '';
+          role = 'summary';
+        }
+      }
+    }
+    if (!error) await refresh();
+    busy = false;
+  }
+  async function revoke(id: string) {
+    if (!confirm(pairing ? t.revokeDevice : t.confirmRevoke)) return;
+    success = error = token = '';
+    busy = true;
+    const result = await api.request(path + '/' + encodeURIComponent(id), deleted, {
+      method: 'DELETE'
+    });
+    if (result.ok) {
+      rows = rows.filter((row) => row.id !== id);
+      success = pairing ? t.unpaired : t.revoked;
+    } else error = messages[result.reason];
+    busy = false;
+  }
+  onMount(() => {
+    void refresh();
+    const timer = setInterval(() => (now = Date.now()), 10000);
+    return () => clearInterval(timer);
+  });
+  onDestroy(api.close);
+</script>
+
+<div class="panel stack">
+  {#if !token}<form class="stack" onsubmit={submit} autocomplete="off">
+      {#if pairing}
+        <h2><TabletSmartphone />{t.deviceTitle}</h2>
+        <p>{t.pairHint}</p>
+        <div class="formline">
+          <label>{t.code}<input required dir="ltr" spellcheck="false" bind:value={code} /></label>
+          <button class="primary" disabled={busy || !code.trim()}>{t.pair}</button>
+        </div>
+      {:else}
+        <h2><MailPlus />{t.invite}</h2>
+        <div class="formline">
+          <label>{t.email}<input required type="email" dir="ltr" bind:value={email} /></label>
+          <label
+            >{t.role}<select aria-label={t.role} bind:value={role}
+              >{#each Object.entries(t.roles) as [key, title]}<option value={key}>{title}</option
+                >{/each}</select
+            ></label
+          >
+          <label>{t.valid}<input required type="datetime-local" bind:value={until} /></label>
+        </div>
+        <button class="primary" disabled={busy}>{t.invite}</button>
+      {/if}
+    </form>
+  {:else}
+    <div class="notice stack" role="status">
+      <label
+        >{t.token}<input
+          readonly
+          dir="ltr"
+          value={token}
+          onclick={(e) => e.currentTarget.select()}
+        /></label
+      >
+      <p>{t.send}</p>
+      <button onclick={() => (token = '')}>{t.close}</button>
+    </div>
+  {/if}
+  {#if error}<p role="alert">{error}</p>{/if}
+  <p role="status">{busy ? t.loading : success}</p>
+  <div class="row">
+    <h3>{pairing ? t.deviceList : t.members}</h3>
+    <button class="plain" disabled={busy} onclick={refresh}><RefreshCw />{t.refresh}</button>
+  </div>
+  {#each rows as row (row.id)}
+    <div class="row entry">
+      <div>
+        {#if 'email' in row}
+          <strong><bdi>{row.email}</bdi></strong>
+          <p>{t.roles[row.role]} · {row.accepted ? t.accepted : t.waiting}</p>
+        {:else}
+          <strong>{t.device} <bdi>{row.id}</bdi></strong>
+        {/if}
+        <small>{row.expiresAt <= now ? t.expired : t.until} {dateText(row.expiresAt)}</small>
+      </div>
+      <button class="danger" disabled={busy} onclick={() => revoke(row.id)}
+        >{pairing ? t.unpair : t.revoke}</button
+      >
+    </div>
+  {:else}
+    {#if !busy && !error}<p>{pairing ? t.noDevices : t.noMembers}</p>{/if}
+  {/each}
+</div>
