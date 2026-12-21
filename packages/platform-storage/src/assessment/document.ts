@@ -1,3 +1,4 @@
+import { readDocument } from 'learning-core/document';
 import type { LearningEvent } from 'learning-core';
 import { assessmentEventV1, legacyAssessment, type AssessmentEventV1, type Scope } from './schemas';
 
@@ -15,18 +16,14 @@ type ReadResult =
 
 /** הגרסה הישנה כוללת אירוע בלבד. את מפתחותיו משלימים מהשורה המקורית. */
 export function readAssessmentEvent(raw: unknown, scope: Scope, position: number): ReadResult {
+  const doc = readDocument(raw, {
+    version: 1,
+    schema: assessmentEventV1,
+    legacy: [{ schema: legacyAssessment, upgrade: (event) => toV1(event, scope, position) }]
+  });
+  if (!doc.ok) return { ok: false, reason: doc.reason === 'future' ? 'future' : 'invalid' };
+  const { value } = doc;
   if (
-    raw &&
-    typeof raw === 'object' &&
-    'schemaVersion' in raw &&
-    typeof raw.schemaVersion === 'number' &&
-    Number.isSafeInteger(raw.schemaVersion) &&
-    raw.schemaVersion > 1
-  )
-    return { ok: false, reason: 'future' };
-  const value = legacyAssessment.allows(raw) ? toV1(raw, scope, position) : raw;
-  if (
-    !assessmentEventV1.allows(value) ||
     value.organization !== scope.organization ||
     value.learner !== scope.learner ||
     value.event.session !== scope.session ||
