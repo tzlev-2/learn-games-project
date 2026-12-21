@@ -32,7 +32,7 @@ test('server receipt time and correction count survive redelivery without disclo
   };
   const report: Principal = { ...actor, subject: 't', permissions: ['learning.summary.read'] };
   const batch = { schemaVersion: 1, gameId: 'wordys-game', skillId: 'spelling', events };
-  const svc = (now: number) => services({ ...stores, now: () => now });
+  const svc = (now: number) => services({ ...stores, includeReport: true, now: () => now });
   expect((await svc(500).receive(actor, key, { ...batch, events: events.slice(0, 3) })).ok).toBe(
     true
   );

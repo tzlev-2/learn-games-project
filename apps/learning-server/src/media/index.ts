@@ -47,6 +47,7 @@ const statuses = {
   too_large: 413,
   unsupported: 422,
   corrupt: 500,
+  future: 409,
   storage: 503,
   unauthorized: 401
 } as const satisfies Record<Failure | 'unauthorized', number>;

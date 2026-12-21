@@ -8,14 +8,17 @@ import {
   project,
   library,
   correctedWords,
-  storedBatch,
+  readStoredBatch,
   ok,
   personalize,
   planBatch,
+  planContinuation,
+  recover,
   publish,
   readEdition,
   restore,
   type ActivityProvider,
+  type Batch,
   type Key,
   type MediaPolicy,
   type Principal,
@@ -26,6 +29,7 @@ import {
 
 export type Dependencies = Stores & {
   activities?: ActivityProvider;
+  includeReport?: boolean;
   media?: MediaPolicy;
   now?: () => number;
 };
@@ -36,6 +40,7 @@ export function services({
   content,
   tracking,
   activities = defaultActivities,
+  includeReport = false,
   media,
   now = Date.now
 }: Dependencies) {
@@ -58,6 +63,7 @@ export function services({
       if (item.audio && !(await media?.(actor, key, item.audio, 'audio'))) return fail('forbidden');
     }
     const result = await content.publish(key, expected, {
+      schemaVersion: 1,
       subject: actor.subject,
       receivedAt: now(),
       value: data
@@ -92,14 +98,42 @@ export function services({
   async function receive(actor: Principal, key: Key, input: unknown) {
     if (!key.learnerId || !allowed(actor, key, 'learning.record')) return fail('forbidden');
     if (!batch.allows(input)) return fail('invalid');
+    if (encoder.encode(JSON.stringify(input)).length > maxBytes) return fail('too_large');
     let edition: Publication | undefined;
     if (input.content) {
       const linked = await load({ ...key, id: input.content.id }, input.content.revision);
       if (!linked.ok) return linked;
       edition = linked.value;
     }
+    const stored = (value: Batch) => ({
+      schemaVersion: 1 as const,
+      subject: actor.subject,
+      receivedAt: now(),
+      value
+    });
+    const incremental = activities(input.gameId, input.skillId)?.continuation;
     // אם מכשיר נוסף הקדים את הבקשה, קריאה חוזרת מבחינה בין ניסיון חוזר לפיצול.
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
+      if (tracking.resume && incremental) {
+        const snapshot = await tracking.resume(key, input.events);
+        if (!snapshot.ok) return snapshot;
+        if (snapshot.value) {
+          const plan = planContinuation(key, snapshot.value, input, activities, edition);
+          if (!plan.ok) return plan;
+          const { write, receipt } = plan.value;
+          if (!write) return ok(receipt);
+          const saved = await tracking.append(
+            key,
+            write.checkpoint.revision - 1,
+            stored(write.batch),
+            write.checkpoint
+          );
+          if (!saved.ok) return saved;
+          if (saved.value) return ok(receipt);
+          continue;
+        }
+      }
+      // יומן ישן, נקודה חסרה או פעילות הרחבה ללא כללי המשך.
       const rows = await tracking.history(key);
       if (!rows.ok) return rows;
       const state = restore(key.id, rows.value, activities);
@@ -107,12 +141,16 @@ export function services({
       const plan = planBatch(key.id, state.value, input, activities, edition);
       if (!plan.ok) return plan;
       const { write, receipt } = plan.value;
+      if (incremental && tracking.resume && tracking.rebuild && state.value) {
+        const checkpoint = recover(key, state.value, rows.value.length);
+        if (!checkpoint.ok) return fail('corrupt');
+        const rebuilt = await tracking.rebuild(key, rows.value, checkpoint.value);
+        if (!rebuilt.ok) return rebuilt;
+        if (rebuilt.value && !write) return ok(receipt);
+        continue;
+      }
       if (!write) return ok(receipt);
-      const saved = await tracking.append(key, rows.value.length, {
-        subject: actor.subject,
-        receivedAt: now(),
-        value: write
-      });
+      const saved = await tracking.append(key, rows.value.length, stored(write));
       if (!saved.ok) return saved;
       if (saved.value) return ok(receipt);
     }
@@ -131,14 +169,14 @@ export function services({
     if (!state.ok) return state;
     if (!state.value) return fail('not_found');
     const view = project(key.id, state.value, detail, allowed(actor, key, 'learning.typing.read'));
-    if (detail) return ok(view);
-    const latest = rows.value.at(-1)?.payload;
-    if (!storedBatch.allows(latest)) return fail('corrupt');
+    if (detail || !includeReport) return ok(view);
+    const latest = readStoredBatch(rows.value.at(-1)?.payload);
+    if (!latest.ok) return fail('corrupt');
     const { info, events } = state.value;
     const spelling = info.gameId === 'wordys-game' && info.skillId === 'spelling';
     return ok({
       ...view,
-      updatedAt: latest.receivedAt,
+      updatedAt: latest.value.receivedAt,
       ...(spelling ? { correctedWords: correctedWords(events) } : {})
     });
   }

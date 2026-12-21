@@ -33,6 +33,7 @@ export function createProduct(options: ProductOptions) {
     now,
     authenticate,
     media: assets.mediaPolicy,
+    includeReport: true,
     pairedWordys: true
   });
   const app = new Hono();

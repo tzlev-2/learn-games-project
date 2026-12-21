@@ -20,6 +20,7 @@ export const statuses = {
   too_large: 413,
   rate_limited: 429,
   corrupt: 500,
+  future: 409,
   unsupported: 422,
   storage: 503,
   configuration: 503,

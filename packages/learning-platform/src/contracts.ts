@@ -1,4 +1,6 @@
-import type { Principal, Resource, storedPublication, storedBatch } from './schemas/v1';
+import type { Principal, Resource, Observation } from './schemas/v1';
+import type { StoredBatch, StoredPublication } from './documents';
+import type { Checkpoint } from './continuation';
 export type Failure =
   | 'invalid'
   | 'unsupported'
@@ -8,6 +10,7 @@ export type Failure =
   | 'gap'
   | 'storage'
   | 'corrupt'
+  | 'future'
   | 'too_large';
 export type Result<T> =
   | { ok: true; value: T }
@@ -28,19 +31,24 @@ type Listing = (scope: Scope, after?: string) => AsyncResult<Head[]>;
 // כתיבה מתאפשרת רק אם הגרסה הצפויה היא הגרסה האחרונה. אין דריסה או שמירה חלקית.
 export interface ContentStore {
   get(key: Key, revision?: number): AsyncResult<RecordVersion | null>;
-  publish(
-    key: Key,
-    expectedRevision: number,
-    payload: typeof storedPublication.infer
-  ): AsyncResult<boolean>;
+  publish(key: Key, expectedRevision: number, payload: StoredPublication): AsyncResult<boolean>;
   list: Listing;
 }
+// האינדקס מחזיר רק אירועים שהתבקשו לפי מזהה, מיקום או ניסיון אחרון בשאלה.
+export interface Snapshot {
+  checkpoint: Checkpoint | null;
+  matches: Observation[];
+}
 export interface TrackingStore {
+  // null מציין שיש לאמת את המקור לפני שימוש באינדקס. ספק ישן יכול להישאר במסלול השחזור.
+  resume?(key: Key, probes: readonly Observation[]): AsyncResult<Snapshot | null>;
+  rebuild?(key: Key, rows: RecordVersion[], checkpoint: Checkpoint): AsyncResult<boolean>;
   history(key: Key): AsyncResult<RecordVersion[]>;
   append(
     key: Key,
     expectedRevision: number,
-    payload: typeof storedBatch.infer
+    payload: StoredBatch,
+    checkpoint?: Checkpoint
   ): AsyncResult<boolean>;
   list: Listing;
 }

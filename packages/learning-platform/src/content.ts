@@ -1,4 +1,5 @@
-import { assign, storedPublication, publish, type Publication } from './schemas/v1';
+import { assign, publish, type Publication } from './schemas/v1';
+import { readStoredPublication } from './documents';
 import { ok, fail, type Result, type RecordVersion } from './contracts';
 
 export type Edition = Publication & { revision: number };
@@ -21,9 +22,10 @@ export function validItems(items: Publication['items']) {
 
 export function readEdition(row: RecordVersion | null): Result<Edition> {
   if (!row) return fail('not_found');
-  if (!storedPublication.allows(row.payload) || !validItems(row.payload.value.items))
-    return fail('corrupt');
-  return ok({ ...row.payload.value, revision: row.revision });
+  const document = readStoredPublication(row.payload);
+  if (!document.ok) return fail(document.reason === 'future' ? 'future' : 'corrupt');
+  if (!validItems(document.value.value.items)) return fail('corrupt');
+  return ok({ ...document.value.value, revision: row.revision });
 }
 
 export function draft(input: unknown): Result<Publication> {

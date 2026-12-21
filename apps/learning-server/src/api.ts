@@ -22,6 +22,7 @@ const statuses = {
   unsupported: 422,
   too_large: 413,
   corrupt: 500,
+  future: 409,
   storage: 503
 } as const satisfies Record<Failure, number>;
 

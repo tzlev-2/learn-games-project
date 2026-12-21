@@ -5,3 +5,4 @@ export * from './activities';
 export * from './tracking';
 export * from './wordys-report';
 export * from './documents';
+export * from './continuation';
