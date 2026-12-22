@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import { RefreshCw, ChartNoAxesColumn, ChevronDown, ChevronUp, Clock3 } from '$lib/icons';
-  import { lang as t, messages, dateText } from '$lib/language';
+  import { lang as t, letters, messages, dateText } from '$lib/language';
   import { createClient, learnerPath } from '$lib/api';
   import type { Workspace, Learner, Metrics } from '$lib/contracts';
-  import { access, report, totals, type Session } from '$lib/reports';
+  import { access, report, totals, type ReportRow } from '$lib/reports';
+  import type { LetterSession } from '$lib/letter-contracts';
+  import LetterReport from './LetterReport.svelte';
   import SessionDetails from './SessionDetails.svelte';
   let {
     workspace,
@@ -12,7 +14,11 @@
     expire
   }: { workspace: Workspace; student: Learner; expire: () => void } = $props();
   const api = createClient(() => expire());
-  let rows = $state<Session[]>([]);
+  let sessions = $state.raw<ReportRow[]>([]);
+  const rows = $derived(sessions.filter((row) => 'scores' in row));
+  const recognition = $derived(sessions.filter((row): row is LetterSession => !('scores' in row)));
+  let game = $state<'game' | 'words'>('game');
+  const showLetters = $derived(recognition.length && (!rows.length || game === 'game'));
   let total = $derived(totals(rows));
   let busy = $state(true);
   let error = $state('');
@@ -22,9 +28,9 @@
   async function reload() {
     busy = true;
     error = selected = '';
-    rows = [];
+    sessions = [];
     const result = await report(api, root, student);
-    if (result.ok) rows = result.value;
+    if (result.ok) sessions = result.value;
     else error = messages[result.reason];
     busy = false;
   }
@@ -54,10 +60,26 @@
     <button disabled={busy} onclick={reload}><RefreshCw />{t.refresh}</button>
   </div>
   {#if !rights.events}<small>{t.summaryOnly}</small>{/if}
+  {#if recognition.length && rows.length}
+    <div class="actions" role="group" aria-label={letters.games}>
+      {#each ['game', 'words'] as const as id}
+        <button
+          aria-pressed={game === id}
+          class:primary={game === id}
+          onclick={() => {
+            game = id;
+            selected = '';
+          }}>{letters[id]}</button
+        >
+      {/each}
+    </div>
+  {/if}
   {#if busy}
     <p role="status">{t.loading}</p>
   {:else if error}
     <p role="alert">{error}</p>
+  {:else if showLetters}
+    <LetterReport sessions={recognition} {student} {root} {expire} />
   {:else if rows.length}
     <div class="panel stack">
       <div class="row">
@@ -105,3 +127,9 @@
     </div>
   {/if}
 </div>
+
+<style>
+  button[aria-pressed='true'] {
+    box-shadow: inset 0 -3px var(--green);
+  }
+</style>
