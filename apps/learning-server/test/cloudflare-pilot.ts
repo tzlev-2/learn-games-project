@@ -91,6 +91,27 @@ try {
   assert.equal((await send(game, '/v1/me', owner)).status, 403);
   assert.equal((await send(teacher, '/v1/login', owner)).headers.get('location'), teacher + '/');
   assert.equal((await send(teacher, '/wordys')).headers.get('location'), game + '/select');
+  assert.equal(
+    (await send(teacher, '/find-letter')).headers.get('location'),
+    game + '/find-letter/'
+  );
+  assert.equal((await send(game, '/find-letter')).headers.get('location'), '/find-letter/');
+  for (const route of ['', 'settings', 'play', 'assessment']) {
+    assert.equal(await (await send(game, '/find-letter/' + route)).text(), '/letters/index.html');
+  }
+  for (const file of [
+    '_app/immutable/entry/start.js',
+    'service-worker.js',
+    'manifest.webmanifest',
+    'icon-192.png',
+    'icon-512.png'
+  ]) {
+    assert.equal(await (await send(game, '/find-letter/' + file)).text(), '/letters/' + file);
+    assert.equal((await send(teacher, '/find-letter/' + file)).status, 404);
+  }
+  for (const route of ['v1/me', 'api/auth/sign-in/social', 'select', 'missing.js', 'game']) {
+    assert.equal((await send(game, '/find-letter/' + route)).status, 404);
+  }
   const user = (await (await send(teacher, '/v1/me', owner)).json()) as {
     value: { subject: string };
   };

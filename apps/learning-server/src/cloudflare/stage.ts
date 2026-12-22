@@ -54,11 +54,18 @@ await rm(assets, { recursive: true, force: true });
 await mkdir(assets, { recursive: true });
 for (const [site, app] of [
   ['teacher', 'teacher-dashboard'],
-  ['game', 'wordys-game']
+  ['game', 'wordys-game'],
+  ['letters', 'find-letter-game']
 ]) {
   const dir = join(root, '..', app, 'build');
   const html = await readFile(join(dir, 'index.html'), 'utf8');
-  if (!html.includes('/_app/immutable/entry/')) throw new Error('Expected root build of ' + site);
-  await cp(dir, join(assets, site), { recursive: true });
+  const base = site === 'letters' ? '/find-letter' : '';
+  if (!html.includes('"' + base + '/_app/immutable/entry/'))
+    throw new Error('Unexpected base for ' + site);
+  if (site !== 'teacher') await readFile(join(dir, 'service-worker.js'));
+  await cp(dir, join(assets, site), {
+    recursive: true,
+    filter: (path) => !path.endsWith('.map')
+  });
 }
 await writeFile(join(output, 'wrangler.json'), JSON.stringify(config, null, 2), { mode: 0o600 });

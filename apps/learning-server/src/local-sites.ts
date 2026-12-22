@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { gameLink, letterAsset, letterBase } from './game-routes';
 import { join } from 'node:path';
 import type { BrowserHandler } from './browser';
 
@@ -14,13 +16,18 @@ function staticSite(directory: string, fallback: BrowserHandler): BrowserHandler
   };
 }
 
-export function teacherSite() {
+export function teacherSite(gameOrigin?: string) {
   const root = join(import.meta.dir, '../../teacher-dashboard/build');
-  return staticSite(root, () => new Response(null, { status: 404 }));
+  return staticSite(root, (req) => {
+    const target = gameLink(new URL(req.url).pathname);
+    return target && gameOrigin
+      ? Response.redirect(gameOrigin + target, 303)
+      : new Response(null, { status: 404 });
+  });
 }
 
 /** טעינת הבנייה המקומית של המשחק כמו בתצוגה המקדימה של SvelteKit, ללא משתני השרת. */
-export async function wordysSite(): Promise<BrowserHandler> {
+async function wordysSite(): Promise<BrowserHandler> {
   const root = join(import.meta.dir, '../../wordys-game/.svelte-kit/output');
   const { Server } = await import(join(root, 'server/index.js'));
   const { manifest } = await import(join(root, 'server/manifest.js'));
@@ -31,4 +38,21 @@ export async function wordysSite(): Promise<BrowserHandler> {
       getClientAddress: () => '127.0.0.1'
     })
   );
+}
+
+export async function gameSite(): Promise<BrowserHandler> {
+  const wordys = await wordysSite();
+  const root = join(import.meta.dir, '../../find-letter-game/build');
+  const missing = () => new Response(null, { status: 404 });
+  // הרצה של Wordys לבדו אפשרית גם בלי בניית האותיות.
+  const letters = existsSync(join(root, 'index.html')) ? staticSite(root, missing) : missing;
+  return (req) => {
+    const url = new URL(req.url);
+    if (url.pathname === letterBase) return Response.redirect(url.origin + letterBase + '/', 303);
+    if (!url.pathname.startsWith(letterBase + '/')) return wordys(req);
+    const file = letterAsset(url.pathname);
+    if (!file) return missing();
+    url.pathname = '/' + file;
+    return letters(new Request(url, { method: req.method }));
+  };
 }

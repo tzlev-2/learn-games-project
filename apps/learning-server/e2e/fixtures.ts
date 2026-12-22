@@ -46,7 +46,9 @@ export async function profile(root: string, role: 'teacher' | 'tablet', offline 
     offline,
     viewport: role === 'teacher' ? { width: 1366, height: 768 } : { width: 1024, height: 768 },
     hasTouch: role === 'tablet',
-    args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']
+    args: [
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1, EXCLUDE static.tzlev.ovh'
+    ]
   });
   const errors: string[] = [];
   const page = context.pages()[0] ?? (await context.newPage());

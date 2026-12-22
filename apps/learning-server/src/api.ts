@@ -4,6 +4,7 @@ import {
   batch,
   id,
   principal,
+  type Batch,
   type Failure,
   type Key,
   type Principal,
@@ -47,7 +48,10 @@ async function body(c: Context) {
 }
 
 export function createApi(
-  deps: Dependencies & { authenticate: Authenticate; pairedWordys?: boolean }
+  deps: Dependencies & {
+    authenticate: Authenticate;
+    acceptsBatch?: (session: string, input: Batch) => boolean;
+  }
 ) {
   const app = new Hono<Api>();
   const service = services(deps);
@@ -115,13 +119,7 @@ export function createApi(
     student + '/sessions/:id/events',
     route(async (c, a, k) => {
       const input = await body(c);
-      if (
-        deps.pairedWordys &&
-        (!batch.allows(input) ||
-          !input.content ||
-          input.gameId !== 'wordys-game' ||
-          input.skillId !== 'spelling')
-      )
+      if (deps.acceptsBatch && (!batch.allows(input) || !deps.acceptsBatch(k.id, input)))
         return { ok: false, reason: 'invalid' };
       return service.receive(a, k, input);
     })

@@ -1,5 +1,5 @@
 import { browserEndpoint, type BrowserHandler } from './browser';
-import { teacherSite, wordysSite } from './local-sites';
+import { teacherSite, gameSite } from './local-sites';
 import type { Cleanup } from './local-stores';
 
 interface LocalOptions {
@@ -29,8 +29,7 @@ export async function serveLocal({ teacherPort, gamePort, connect }: LocalOption
     if (errors.length) throw Error('Could not close local resources');
   };
   try {
-    const teacherAssets = teacherSite();
-    const gameAssets = await wordysSite();
+    const gameAssets = await gameSite();
     const waiting = () => new Response(null, { status: 503 });
     let teacher: BrowserHandler = waiting;
     let game: BrowserHandler = waiting;
@@ -53,7 +52,10 @@ export async function serveLocal({ teacherPort, gamePort, connect }: LocalOption
     const cleanups: Cleanup[] = [];
     try {
       const services = await connect(teacherOrigin, cleanups);
-      teacher = browserEndpoint('teacher', teacherOrigin, { ...services, frontend: teacherAssets });
+      teacher = browserEndpoint('teacher', teacherOrigin, {
+        ...services,
+        frontend: teacherSite(gameOrigin)
+      });
       game = browserEndpoint('game', gameOrigin, { ...services, frontend: gameAssets });
     } finally {
       close.unshift(...cleanups);

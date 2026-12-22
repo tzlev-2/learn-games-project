@@ -4,6 +4,7 @@ import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import { d1 } from 'platform-storage/d1';
 import { d1Identity } from 'platform-storage/identity/d1';
 import { r2MediaStore } from '../media';
+import { gameLink, letterAsset, letterBase } from '../game-routes';
 import { browserEndpoint } from '../browser';
 import { createProduct } from '../product';
 import { accessIdentity } from './access';
@@ -33,16 +34,21 @@ async function asset(request: Request, env: Env, site: 'teacher' | 'game') {
   const path = url.pathname;
   if (site === 'game' && (path === '/admin/settings' || path === '/admin/settings/'))
     return redirect('/settings' + url.search);
+  if (site === 'game' && path === letterBase) return redirect(letterBase + '/');
+  const file = site === 'game' ? letterAsset(path) : undefined;
   const entry =
-    path === '/' || (site === 'game' && /^\/(?:select|game|settings|admin)(?:\/|$)/.test(path));
+    file === 'index.html' ||
+    path === '/' ||
+    (site === 'game' && /^\/(?:select|game|settings|admin)(?:\/|$)/.test(path));
   if (
+    !file &&
     !entry &&
     !/^\/_app\/[a-zA-Z0-9_.\/-]+$/.test(path) &&
     !(site === 'teacher' && path === '/mark.svg') &&
     !(site === 'game' && (path === '/service-worker.js' || path === '/robots.txt'))
   )
     return missing();
-  url.pathname = '/' + site + (entry ? '/index.html' : path);
+  url.pathname = file ? '/letters/' + file : '/' + site + (entry ? '/index.html' : path);
   const result = await env.ASSETS.fetch(new Request(url, { method: request.method }));
   const headers = new Headers(result.headers);
   headers.set('referrer-policy', 'no-referrer');
@@ -50,7 +56,7 @@ async function asset(request: Request, env: Env, site: 'teacher' | 'game') {
   headers.set('x-robots-tag', 'noindex, nofollow');
   headers.set(
     'cache-control',
-    path.startsWith('/_app/immutable/') && result.ok
+    (file ? file.startsWith('_app/immutable/') : path.startsWith('/_app/immutable/')) && result.ok
       ? 'public, max-age=31536000, immutable'
       : 'no-cache'
   );
@@ -112,7 +118,8 @@ function endpoints(env: Env) {
       return redirect(
         teacher + ((await identify(request)) ? '/' : '/?error=authentication_failed')
       );
-    if (request.method === 'GET' && pathname === '/wordys') return redirect(game + '/select');
+    const target = gameLink(pathname);
+    if (request.method === 'GET' && target) return redirect(game + target);
     return staff(request);
   };
 }

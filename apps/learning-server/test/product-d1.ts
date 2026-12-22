@@ -93,7 +93,56 @@ try {
   assert.deepEqual(report.content, content);
   assert.equal(report.count, 1);
   assert.equal(report.evaluatorVersion, 1);
+  const attempts = first + '/sessions/letters';
+  const event = {
+    id: 'one',
+    sequence: 1,
+    type: 'question.attempt',
+    at: 22,
+    data: {
+      question: 'q1',
+      target: 'b__none',
+      selected: 'ba',
+      correct: false,
+      attempt: 1,
+      elapsedMs: 21,
+      boardVersion: 1,
+      board: JSON.stringify(['b__none', 'ba', 'ga']),
+      voice: true,
+      grid: '2x3'
+    }
+  };
+  const letters = {
+    schemaVersion: 1,
+    gameId: 'find-letter-game',
+    skillId: 'letter-recognition',
+    events: [event]
+  };
+  for (const invalid of [
+    { ...letters, content },
+    { ...letters, gameId: 'wordys-game' },
+    { ...letters, skillId: 'reading-baseline' },
+    { ...letters, gameId: 'lotto-game', skillId: 'pair-matching' },
+    { ...letters, events: [{ ...event, data: { ...event.data, board: undefined } }] },
+    { ...letters, events: [{ ...event, data: { ...event.data, correct: true } }] }
+  ])
+    await call(attempts + '/events', headers, 'POST', invalid, 400);
+  await call(second + '/sessions/letters/events', headers, 'POST', letters, 403);
+  assert.equal((await call(attempts + '/events', headers, 'POST', letters)).accepted, 1);
+  assert.equal((await call(attempts + '/events', headers, 'POST', letters)).duplicates, 1);
+  const correction = {
+    ...event,
+    at: 100,
+    sequence: 2,
+    id: 'two',
+    data: { ...event.data, elapsedMs: 99, attempt: 2, selected: 'b__none', correct: true }
+  };
+  const fixed = { ...letters, events: [correction] };
+  assert.equal((await call(attempts + '/events', headers, 'POST', fixed)).accepted, 1);
+  assert.equal((await call(attempts + '/summary', owner)).count, 2);
+  assert.equal((await call(attempts + '/summary', owner)).content, undefined);
   await call(first + '/devices/' + id, owner, 'DELETE');
+  await call(attempts + '/events', headers, 'POST', letters, 401);
   assert.equal((await file(first)).status, 401);
   await call(session + '/events', headers, 'POST', batch, 401);
   console.log('Isolated D1 stores, R2, pairing, replay, report and revocation OK');

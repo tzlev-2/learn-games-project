@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { beginPairing } from './practice';
+import { startCode, lessonSettings, playLetters, waitForShell } from './letter-game';
+import { checkLayout } from './fixtures';
+import { teacherText } from '../../find-letter-game/src/lib/services/language';
 import { language } from '../../wordys-game/src/lib/services/language';
 import { lang } from '../../teacher-dashboard/src/lib/language';
 
@@ -21,26 +23,39 @@ try {
   await teacher.goto(origin);
   const gameLink = teacher.getByRole('link', { name: lang.openWordys });
   assert.equal(await gameLink.getAttribute('href'), '/wordys');
+  assert.equal(
+    await teacher.getByRole('link', { name: lang.openLetters }).getAttribute('href'),
+    '/find-letter'
+  );
+  await checkLayout(teacher, 'pilot-welcome');
   await teacher.getByRole('button', { name: lang.login }).click();
   await teacher.waitForURL('https://accounts.google.com/**', { waitUntil: 'commit' });
   console.log('Teacher home and Google sign-in page reached');
 
+  await lessonSettings(tablet);
   await tablet.goto(origin + '/wordys', { waitUntil: 'domcontentloaded' });
   const game = new URL(tablet.url());
   assert.equal(game.protocol, 'https:');
   assert.match(game.hostname, /^learn-games-test\.[a-z0-9-]+\.workers\.dev$/);
   await tablet.locator('[data-pairing-gate]').waitFor();
-  // בקשת ניסוי אחת. אין אישור צימוד ואין הדפסת קוד.
-  console.log('Game ready');
-  await beginPairing(tablet, game.origin);
-  console.log('Pairing ready');
   await tablet.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await tablet.goto(origin + '/find-letter');
+  await tablet.waitForURL(game.origin + '/find-letter/');
+  await waitForShell(tablet);
+  // בקשה זמנית אחת. אין אישור צימוד ואין הדפסת קוד.
+  await startCode(tablet);
+  await tablet.getByRole('button', { name: teacherText.cancel, exact: true }).click();
+  await tablet.getByRole('button', { name: teacherText.close }).click();
   await tablet.context().setOffline(true);
+  await tablet.reload({ waitUntil: 'domcontentloaded' });
+  await waitForShell(tablet);
+  await playLetters(tablet);
+  console.log('Letter game, temporary pairing request and offline play OK');
   await tablet.goto(game.origin + '/', { waitUntil: 'domcontentloaded' });
   await tablet.getByRole('button', { name: language.startButton }).click();
   await tablet.locator('[data-pairing-gate]').waitFor();
   assert.deepEqual(errors, []);
-  console.log('Wordys, temporary pairing request and offline reopening OK');
+  console.log('Wordys offline reopening after letter game OK');
 } finally {
   await browser.close();
 }

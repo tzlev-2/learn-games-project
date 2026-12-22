@@ -7,6 +7,7 @@
     "start": "bun src/main.ts",
     "start:product": "bun src/start-product.ts",
     "test:product": "bun e2e/product.ts",
+    "test:letters": "bun e2e/letters.ts",
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "bun test test",
     "test:d1": "node --experimental-strip-types test/d1.ts"

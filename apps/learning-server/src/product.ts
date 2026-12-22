@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { Stores } from 'learning-platform';
 import { createApi } from './api';
+import { acceptsDeviceBatch } from './device-activity';
 import { services } from './service';
 import { createIdentityApi } from './identity';
 import { createMediaApi } from './media';
@@ -34,7 +35,7 @@ export function createProduct(options: ProductOptions) {
     authenticate,
     media: assets.mediaPolicy,
     includeReport: true,
-    pairedWordys: true
+    acceptsBatch: acceptsDeviceBatch
   });
   const app = new Hono();
   app.onError((_error, c) => c.json({ ok: false, reason: 'storage' }, 503));
