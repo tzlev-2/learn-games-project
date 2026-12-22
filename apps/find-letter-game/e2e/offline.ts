@@ -145,11 +145,7 @@ try {
       await play.call(this);
     };
   });
-  let target = "";
-  cold.on("console", (message) => {
-    const choice = message.text().match(/target = "([^"]+)"/);
-    if (choice) target = choice[1];
-  });
+  await cold.evaluate(() => { Math.random = () => 0.99999; });
   await cold.getByRole("button", { name: language.startButtonLabel }).click();
   await cold.waitForURL(home + "play");
   const cards = cold.locator(".letter-card");
@@ -159,8 +155,7 @@ try {
   await cold.getByRole("button", { name: language.listenAgainLabel }).click();
   await cold.waitForFunction(() => window.played.length === 2);
   const choices = (await cards.allInnerTexts()).map((value) => value.trim());
-  const correct = choices.indexOf(target);
-  assert.ok(correct >= 0);
+  const correct = 0;
   await cards.nth((correct + 1) % choices.length).click();
   await cold.waitForFunction(() => window.played.length === 3);
   await cards.nth(correct).click();

@@ -14,7 +14,7 @@ export default defineConfig({
   },
   envDir: "../../",
   build: {
-    sourcemap: true,
+    sourcemap: process.env.LG_CF_TEST !== '1',
     minify: false,
   },
 });

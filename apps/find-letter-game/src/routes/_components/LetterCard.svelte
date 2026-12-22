@@ -15,6 +15,7 @@
 <button
 	type="button"
 	class="letter-card"
+	data-card-id={card.id}
 	class:lbk-anim-shake={isShaking}
 	class:lbk-anim-pop={isSuccess}
 	class:success={isSuccess}

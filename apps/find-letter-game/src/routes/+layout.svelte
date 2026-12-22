@@ -4,6 +4,7 @@
   import { language } from "$lib/services/language";
   import { settingsSaveStatus } from "$lib/stores/settings.svelte";
   import { initializeBooster } from "$lib/services/booster-init";
+  import { connectTeacher, device, inPilot } from "$lib/services/teacher.svelte";
   import { learning } from "$lib/stores/learning";
   import { BoosterContainer } from "learn-booster-kit";
 
@@ -12,6 +13,7 @@
 
   onMount(() => {
     let mounted = true;
+    const disconnect = connectTeacher();
     void initializeBooster()
       .then(() => {
         if (!mounted) return;
@@ -21,6 +23,7 @@
       .catch((error) => console.error(language.initializationError, error));
     return () => {
       mounted = false;
+      disconnect?.();
     };
   });
 </script>
@@ -34,7 +37,11 @@
   dir="rtl"
 >
   {#if settingsSaveStatus.error}<p role="alert">{language.saveError}</p>{/if}
-  {@render children()}
+  {#if inPilot && !device.loaded}
+    <p role="status" class="p-6">{language.loadingLabel}</p>
+  {:else}
+    {@render children()}
+  {/if}
 </div>
 
 <!-- Container לחיזוקים — מציג סרטונים/אנימציות מעל המסך כשצריך -->

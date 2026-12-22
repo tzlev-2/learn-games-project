@@ -9,6 +9,8 @@
     PlayIcon,
   } from "learn-booster-kit";
   import { language } from "$lib/services/language";
+  import TeacherPanel from "./_components/TeacherPanel.svelte";
+  import { inPilot } from "$lib/services/teacher.svelte";
   import { gameState } from "$lib/stores/game-state.svelte";
 
   /**
@@ -41,10 +43,15 @@
     </AdminGate>
   </div>
 
+  {#if inPilot}
+    <aside><TeacherPanel /></aside>
+  {/if}
+
   <!-- background="none" — ה-gradient של ה-layout נשאר גלוי מאחורי המסך -->
   <StartScreen
     title={language.gameTitle}
     subtitle={language.startScreenSubtitle}
+    layout="fill"
     background="none"
     primaryAction={{
       label: language.startButtonLabel,
@@ -74,6 +81,13 @@
     flex: 1;
     position: relative;
     min-height: 0;
+  }
+
+  aside {
+    position: absolute;
+    top: 1rem;
+    inset-inline-start: 1rem;
+    z-index: 20;
   }
 
   .settings-corner {

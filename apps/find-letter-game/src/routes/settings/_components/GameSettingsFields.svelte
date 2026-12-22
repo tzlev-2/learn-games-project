@@ -3,6 +3,10 @@
   import { baseline } from '$lib/stores/assessment';
   import BaselineReport from './BaselineReport.svelte';
   import { assessmentText as t } from '$lib/services/language';
+  import { teacherText } from "$lib/services/language";
+  import { inPilot } from "$lib/services/teacher.svelte";
+  import OfflinePanel from "$lib/components/OfflinePanel.svelte";
+  import TeacherPanel from "../../_components/TeacherPanel.svelte";
   import { LearningPanel } from 'learning-kit';
 	import { learning } from '$lib/stores/learning';
   import { onMount } from "svelte";
@@ -154,6 +158,14 @@
 {/snippet}
 
 <div class="fields">
+  {#if inPilot}
+    <Card>
+      <h2 class="card-title">{teacherText.reporting}</h2>
+      <p class="mb-3">{teacherText.separate}</p>
+      <TeacherPanel />
+    </Card>
+    <Card><OfflinePanel /></Card>
+  {/if}
   <Card>
     <h2 class="card-title">{t.title}</h2>
     <p>{t.local}</p>

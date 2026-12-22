@@ -160,15 +160,6 @@ class GameState {
 		this.shakingId = null;
 		this.status = 'PLAYING';
 
-		// הדפסה לדיבוג
-		console.log(
-			`[find-letter] round ${this.round}: target = "${this.target.display}" ` +
-				`(id=${this.target.id}, speak="${this.target.speak}", ` +
-				`board=${this.boardsCompletedInSet + 1}/${settings.boardsPerSet}, ` +
-				`q=${this.questionsAnsweredInBoard + 1}/${settings.effectiveQuestionsPerBoard}, ` +
-				`set=${this.correctInCurrentSet}/${settings.totalQuestionsPerSet})`
-		);
-
 		// הקראה אוטומטית — בלוח חדש משהים מעט יותר כדי שהגרפיקה תספיק להתעדכן
 		if (voice) {
 			const delay = isFirstOnBoard ? 250 : 150;

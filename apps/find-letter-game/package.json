@@ -21,7 +21,8 @@
     "learning-core": "workspace:*",
     "learning-engine": "workspace:*",
     "learn-booster-kit": "*",
-    "learning-kit": "workspace:*"
+    "learning-kit": "workspace:*",
+    "platform-client": "workspace:*"
   },
   "devDependencies": {
     "@sveltejs/adapter-auto": "^7.0.0",
