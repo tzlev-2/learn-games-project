@@ -1,3 +1,4 @@
+import { testLetterReports } from './letters';
 import assert from 'node:assert/strict';
 import { chromium, type Route } from 'playwright';
 import { assign, draft, personalize, publish, type Edition } from 'learning-platform';
@@ -348,6 +349,7 @@ try {
   await button(t.login).waitFor();
   assert(!authenticated);
   assert.deepEqual(errors, []);
+  await testLetterReports(browser);
   console.log('Dashboard browser flow passed');
 } finally {
   await browser.close();
