@@ -113,6 +113,12 @@
     if (e.persisted) location.reload();
   }}
 />
+{#snippet games()}
+  <nav aria-label={t.games}>
+    <a href="/find-letter" target="_blank" rel="noopener noreferrer">{t.openLetters}</a>
+    <a href="/wordys" target="_blank" rel="noopener noreferrer">{t.openWordys}</a>
+  </nav>
+{/snippet}
 {#snippet brand()}
   <div class="brand"><img src="/mark.svg" width="40" height="40" alt="" />{t.brand}</div>
 {/snippet}
@@ -130,9 +136,7 @@
         {#if error}<button onclick={() => identify()}>{t.retry}</button>{/if}
         <small>{t.private}</small>
         {#if pilot}
-          <a class="pilot-game" href="/wordys" target="_blank" rel="noopener noreferrer"
-            >{t.openWordys}</a
-          >
+          {@render games()}
           <small>{t.pilot}</small>
         {/if}
       </section>
@@ -145,9 +149,7 @@
       {@render brand()}
       {#if pilot}
         <small>{t.pilot}</small>
-        <a class="pilot-game" href="/wordys" target="_blank" rel="noopener noreferrer"
-          >{t.openWordys}</a
-        >
+        {@render games()}
       {/if}
       <div class="account">
         <bdi>{user.email}</bdi><button disabled={busy} class="plain" onclick={logout}
@@ -200,7 +202,13 @@
 {/if}
 
 <style>
-  .pilot-game {
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 1.25rem;
+  }
+  nav a {
     color: var(--green);
     text-decoration: underline;
     text-underline-offset: 0.25em;
