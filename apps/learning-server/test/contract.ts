@@ -284,6 +284,7 @@ export async function contract(fetch: Fetch) {
     { id: 'questions', revision: 5 },
     { id: 'replay', revision: 1 }
   ]);
+  await letterBoards(client);
 }
 
 async function batchDelivery({ send, request }: Client) {
@@ -424,6 +425,52 @@ async function questionAttempts({ send, request }: Client) {
   assert.deepEqual(summary, { ...quiz, count: 8, metrics: { count: 5, first, median: 0.6 } });
   assert.deepEqual(await send(path + '/events', 'teacher'), detail);
   assert.deepEqual(await send(path + '/summary', 'summary'), summary);
+}
+
+// אותו מבחן בארבעת המתאמים. האינדקס צריך להחזיר את הניסיון האחרון גם אחרי לוח אחר.
+async function letterBoards({ send }: Client) {
+  const path = target + '/sessions/letters';
+  const post = (events: Observation[], status = 200) =>
+    send(path + '/events', 'device', 'POST', { ...quiz, events }, status);
+  const row = (n: number, question: string, attempt: number, selected: string) => {
+    const event = answer(n, question, attempt, 'ba', selected);
+    return {
+      ...event,
+      data: {
+        ...event.data,
+        boardVersion: 1,
+        board: '["ga","ba","b__hirik"]',
+        grid: '2x3',
+        voice: true
+      }
+    };
+  };
+  const miss = row(1, 'a', 1, 'ga');
+  const other = row(2, 'b', 1, 'ba');
+  const correction = row(3, 'a', 2, 'ba');
+  assert.equal((await post([miss])).accepted, 1);
+  assert.equal((await post([other])).accepted, 1);
+  for (const change of [
+    { board: '["ba","ga","b__hirik"]' },
+    { board: '["ga","ba","ga"]' },
+    { target: 'ga', correct: false },
+    { correct: false },
+    { attempt: 3 },
+    { boardVersion: 2 }
+  ]) {
+    await post([{ ...correction, data: { ...correction.data, ...change } }], 400);
+  }
+  assert.deepEqual(await post([correction, miss]), { accepted: 1, duplicates: 1, nextSequence: 4 });
+  const history = [miss, other, correction];
+  assert.deepEqual(await post(history), { accepted: 0, duplicates: 3, nextSequence: 4 });
+  await post([row(4, 'a', 3, 'ba')], 400);
+  await send(path + '/events', 'summary', 'GET', undefined, 403);
+  assert.deepEqual((await send(path + '/events', 'reader')).events, history);
+  assert.deepEqual(await send(path + '/summary', 'summary'), {
+    ...quiz,
+    count: 3,
+    metrics: { count: 2, first: 50, median: 0.15 }
+  });
 }
 
 async function isolatedStreams(send: Client['send']) {

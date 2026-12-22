@@ -13,7 +13,7 @@ import { PHONETIC_SIMILARITY_PAIRS } from '../../learn-booster-kit/src/content/p
 
 export const letterEvaluatorVersion = 1;
 const grid = type("'2x3'|'3x3'|'3x4'|'4x4'");
-const cards = type('string[]').atLeastLength(1).atMostLength(16);
+const cards = type('string[]').atLeastLength(2).atMostLength(16);
 const audioVowels = new Map([
   ['kamatz', 'patah'],
   ['tzere', 'segol'],
