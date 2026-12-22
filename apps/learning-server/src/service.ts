@@ -9,6 +9,8 @@ import {
   library,
   correctedWords,
   wordysEvaluatorVersion,
+  letterSummary,
+  letterEvaluatorVersion,
   readStoredBatch,
   ok,
   personalize,
@@ -174,6 +176,16 @@ export function services({
     const latest = readStoredBatch(rows.value.at(-1)?.payload);
     if (!latest.ok) return fail('corrupt');
     const { info, events } = state.value;
+    if (info.gameId === 'find-letter-game' && info.skillId === 'letter-recognition') {
+      const letters = letterSummary(events);
+      if (!letters.ok) return letters;
+      return ok({
+        ...view,
+        updatedAt: latest.value.receivedAt,
+        evaluatorVersion: letterEvaluatorVersion,
+        letters: letters.value
+      });
+    }
     const spelling = info.gameId === 'wordys-game' && info.skillId === 'spelling';
     return ok({
       ...view,
