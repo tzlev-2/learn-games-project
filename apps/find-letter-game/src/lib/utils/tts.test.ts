@@ -43,6 +43,20 @@ describe('static TTS base URL', () => {
 		vi.unstubAllGlobals();
 	});
 
+	it('plays the prepared file from this build without fetching', async () => {
+		vi.stubEnv('VITE_STATIC_BASE_URL', 'https://audio.example.test');
+		const match = vi.fn(async () => ({ ok: true, blob: async () => audioBlob }));
+		vi.stubGlobal('caches', { match });
+		await speak('Fa');
+		expect(match).toHaveBeenCalledWith(
+			'https://audio.example.test/shared/tts/find-letter/Fa.mp3',
+			{ cacheName: 'find-letter-game:v1:/find-letter:audio:test' }
+		);
+		expect(fetchAudio).not.toHaveBeenCalled();
+		expect(createObjectURL).toHaveBeenCalledExactlyOnceWith(audioBlob);
+		expect(playAudio).toHaveBeenCalledOnce();
+	});
+
 	it.each([
 		{ name: 'missing env', env: undefined, baseUrl: 'https://static.tzlev.ovh' },
 		{ name: 'empty env', env: '', baseUrl: 'https://static.tzlev.ovh' },

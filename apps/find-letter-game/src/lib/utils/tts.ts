@@ -3,8 +3,8 @@
  *
  * זרימה:
  *   1. `speak(text)` → חיפוש ב-`TTS_FILES` (תוכן "אותיות וניקוד" בקיט) → שם קובץ.
- *   2. אם נמצא: fetch מ-`${VITE_STATIC_BASE_URL}/shared/tts/find-letter/<file>`,
- *      cache ב-IndexedDB, ניגון.
+ *   2. קודם ההקלטה שהוכנה למשחק בלי רשת. בהיעדרה ממשיכים למטמון
+ *      הרגיל ב-IndexedDB ולשליפה מה-CDN, כבעבר.
  *   3. אם לא נמצא או fetch נכשל: console.error + fallback ל-Web Speech.
  *
  * הקבצים אוחסנו ידנית ב-R2 אחרי אישור איכותי של כל אות.
@@ -13,11 +13,12 @@
  */
 
 import { get, set, createStore } from 'idb-keyval';
-import { getTtsFilename, TTS_STATIC_PATH } from 'learn-booster-kit/content/hebrew-letters';
+import { getTtsFilename } from 'learn-booster-kit/content/hebrew-letters';
+import { preparedAudio } from '../offline/media';
+import { speechUrl, staticBaseUrl } from '../offline/plan';
 
 const LANG = 'he-IL';
 const CACHE_PREFIX = 'audio:';
-const STATIC_PATH = TTS_STATIC_PATH;
 
 // ===== Cache (IndexedDB) =====
 
@@ -27,24 +28,20 @@ function getStore() {
 	return _store;
 }
 
-function getStaticBaseUrl(): string {
-	return import.meta.env?.VITE_STATIC_BASE_URL || 'https://static.tzlev.ovh';
-}
-
-// ===== שליפת אודיו מ-CDN =====
+// ===== שליפת אודיו מהמטמון או מה-CDN =====
 
 async function fetchStaticAudio(filename: string): Promise<Blob> {
+	const url = speechUrl(filename);
+	const prepared = await preparedAudio(url);
+	if (prepared) return prepared;
+
 	const store = getStore();
 	const cacheKey = CACHE_PREFIX + filename;
 
-	// L1 hit מתוך IndexedDB
+	// מטמון ההקראות הרגיל נשמר גם למי שלא הכין את המשחק מראש
 	const cached = await get<Blob>(cacheKey, store);
 	if (cached) return cached;
 
-	const baseUrl = getStaticBaseUrl();
-	if (!baseUrl) throw new Error('VITE_STATIC_BASE_URL is not configured');
-
-	const url = `${baseUrl}${STATIC_PATH}/${filename}`;
 	const res = await fetch(url);
 	if (!res.ok) {
 		throw new Error(`Static TTS fetch failed ${res.status}: ${url}`);
@@ -141,5 +138,5 @@ export async function speak(text: string): Promise<void> {
  */
 export function ttsSupported(): boolean {
 	if (typeof window === 'undefined') return false;
-	return Boolean(getStaticBaseUrl()) || 'speechSynthesis' in window;
+	return Boolean(staticBaseUrl()) || 'speechSynthesis' in window;
 }
