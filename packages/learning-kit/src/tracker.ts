@@ -57,6 +57,8 @@ export function createLearningTracker(options: TrackerOptions) {
 	}>({ failed: false });
 	let pending = Promise.resolve();
 	let generation = 0;
+	// ניקוי היסטוריה מקומית אינו מבטל את בחירת המעקב ביעד עצמאי.
+	let profileGeneration = 0;
 
 	function currentHistory() {
 		const current = get(state);
@@ -68,6 +70,7 @@ export function createLearningTracker(options: TrackerOptions) {
 		const profile = learner();
 		if (profile?.id !== get(state).profile?.id) {
 			generation++;
+			profileGeneration++;
 			state.set({ profile: profile && { id: profile.id, name: profile.name }, failed: false });
 		}
 		if (!profile) return Promise.resolve();
@@ -119,10 +122,15 @@ export function createLearningTracker(options: TrackerOptions) {
 		};
 	}
 
-	function startSession(cursor?: { resumeId?: string; afterId: string | null }) {
+	/** יעד אופציונלי לניסיונות חדשים במפגש בלבד, ללא תלות בהפעלת המעקב המקומי. */
+	function startSession(
+		cursor?: { resumeId?: string; afterId: string | null },
+		attemptSink?: EventSink,
+	) {
 		const profile = learner()?.id;
 		const ready = run();
 		const version = generation;
+		const profileVersion = profileGeneration;
 		const session = cursor?.resumeId ?? uid();
 		let expected = cursor?.afterId;
 		const source = eventSession(session, async (events) => {
@@ -147,8 +155,10 @@ export function createLearningTracker(options: TrackerOptions) {
 		});
 		return {
 			...source,
+			/** פרטי התצוגה מצורפים ליעד הנוסף בלבד, מחוץ למסמך ההיסטוריה המקומית. */
 			startQuestion(
 				input: Pick<Question, 'target' | 'board' | 'voice' | 'context' | 'expectedNotes'>,
+				details?: Signal['data'],
 			) {
 				const at = now();
 				const entry: Question = {
@@ -161,38 +171,59 @@ export function createLearningTracker(options: TrackerOptions) {
 					choices: [],
 					...(input.expectedNotes && { expectedNotes: input.expectedNotes.map((n) => ({ ...n })) }),
 				};
+				const evidence = { ...details };
+				let attempts = 0;
+
+				// הספירה המקומית כוללת רק בחירות כשהמעקב המקומי פעיל.
+				async function saveLocal(choice: Attempt, event: LearningEvent) {
+					await ready;
+					if (
+						!profile ||
+						learner()?.id !== profile ||
+						version !== generation ||
+						!currentHistory()?.enabled
+					)
+						return;
+					entry.choices.push(choice);
+					const next = { ...entry, choices: [...entry.choices] };
+					const local = { ...event, data: { ...event.data, attempt: next.choices.length } };
+					await run((h) => (h.enabled ? appendEvent(record(h, next), local) : h));
+				}
+
 				return {
 					async recordAttempt(attempt: Attempt) {
+						if (profileVersion !== profileGeneration || learner()?.id !== profile) return;
+						const selectedAt = now();
 						const choice = {
 							...attempt,
-							elapsedMs: attempt.elapsedMs ?? Math.max(0, now() - at),
+							elapsedMs: attempt.elapsedMs ?? Math.max(0, selectedAt - at),
 							...(attempt.notes && { notes: attempt.notes.map((n) => ({ ...n })) }),
 						};
-						await ready;
-						if (
-							!profile ||
-							learner()?.id !== profile ||
-							version !== generation ||
-							!currentHistory()?.enabled
-						)
-							return;
-						entry.choices.push(choice);
-						const next = { ...entry, choices: [...entry.choices] };
 						const event = {
 							id: uid(),
 							session,
-							at: now(),
+							at: selectedAt,
 							type: 'question.attempt',
 							data: {
 								question: entry.id,
 								target: entry.target.id,
 								selected: choice.id,
 								correct: choice.correct ?? choice.id === entry.target.id,
-								attempt: entry.choices.length,
+								attempt: ++attempts,
 								elapsedMs: choice.elapsedMs,
 							},
 						};
-						await run((h) => (h.enabled ? appendEvent(record(h, next), event) : h));
+						const local = saveLocal(choice, event);
+						// מסירה בסדר הלחיצות, לפני המתנה לטעינה או כתיבה של היסטוריה מקומית.
+						if (!attemptSink) return local;
+						const report = { ...event, data: { ...evidence, ...event.data } };
+						if (!eventSchema.allows(report) || !answers.accepts(report)) return local;
+						try {
+							await attemptSink([report]);
+						} catch {
+							// היעד אחראי לחיווי כשל מסירה. המשחק והשמירה המקומית ממשיכים.
+						}
+						return local;
 					},
 				};
 			},

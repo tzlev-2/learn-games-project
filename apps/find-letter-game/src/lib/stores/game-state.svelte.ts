@@ -30,7 +30,7 @@
  */
 
 import { planReview, prioritize } from 'learning-core';
-import { learning } from './learning';
+import { learning, startGameSession } from './learning';
 import { boosterService } from 'learn-booster-kit';
 import { pickBoard } from '../utils/pick-board';
 import { toBoardCard, type BoardCard } from '../content/board-card';
@@ -60,8 +60,11 @@ function shuffle<T>(arr: T[]): T[] {
 
 class GameState {
 	private previousReview = false;
-	private session?: ReturnType<typeof learning.startSession>;
-	private question?: ReturnType<ReturnType<typeof learning.startSession>['startQuestion']>;
+	private session?: ReturnType<typeof startGameSession>;
+	private question?: ReturnType<ReturnType<typeof startGameSession>['startQuestion']>;
+	private speechTimer?: ReturnType<typeof setTimeout>;
+	private transitionTimer?: ReturnType<typeof setTimeout>;
+	private shakeTimer?: ReturnType<typeof setTimeout>;
 	status = $state<GameStatus>('IDLE');
 	board = $state<BoardCard[]>([]);
 	target = $state<BoardCard | null>(null);
@@ -143,9 +146,16 @@ class GameState {
 		}
 
 		this.target = next;
-		this.question = this.session?.startQuestion({
-			target: next, board: this.board, voice: settings.voiceEnabled && settings.autoSpeakOnNewRound
-		});
+		const voice = settings.voiceEnabled && settings.autoSpeakOnNewRound;
+		this.question = this.session?.startQuestion(
+			{ target: next, board: this.board, voice },
+			{
+				boardVersion: 1,
+				board: JSON.stringify(this.board.map((card) => card.id)),
+				grid: settings.gridSize,
+				voice
+			}
+		);
 		this.round += 1;
 		this.shakingId = null;
 		this.status = 'PLAYING';
@@ -160,9 +170,9 @@ class GameState {
 		);
 
 		// הקראה אוטומטית — בלוח חדש משהים מעט יותר כדי שהגרפיקה תספיק להתעדכן
-		if (settings.autoSpeakOnNewRound && settings.voiceEnabled) {
+		if (voice) {
 			const delay = isFirstOnBoard ? 250 : 150;
-			setTimeout(() => this.repeatTarget(), delay);
+			this.speechTimer = setTimeout(() => this.repeatTarget(), delay);
 		}
 	}
 
@@ -179,7 +189,7 @@ class GameState {
 	 */
 	handleClick(card: BoardCard): void {
 		if (this.status !== 'PLAYING' || !this.target) return;
-		if (this.isOnCooldown) return;
+		if (this.isOnCooldown || !this.board.includes(card)) return;
 
 		void this.question?.recordAttempt({ id: card.id, display: card.display });
 		if (card.id === this.target.id) {
@@ -199,13 +209,14 @@ class GameState {
 	 *     (ProgressWidget).
 	 */
 	private handleCorrect(): void {
+		clearTimeout(this.speechTimer);
 		this.score += 1;
 		this.correctInCurrentSet += 1;
 		this.questionsAnsweredInBoard += 1;
 		this.status = 'SUCCESS';
 		playSuccess();
 
-		setTimeout(() => {
+		this.transitionTimer = setTimeout(() => {
 			this.advanceToNextTarget(false);
 		}, SUCCESS_MS);
 	}
@@ -220,12 +231,13 @@ class GameState {
 		playError();
 
 		// סיום אנימציית הרעידה
-		setTimeout(() => {
+		clearTimeout(this.shakeTimer);
+		this.shakeTimer = setTimeout(() => {
 			this.shakingId = null;
 		}, SHAKE_MS);
 
 		// סיום העונש: חזרה ל-PLAYING על אותו target
-		setTimeout(() => {
+		this.transitionTimer = setTimeout(() => {
 			if (this.status === 'COOLDOWN') {
 				this.status = 'PLAYING';
 			}
@@ -256,6 +268,7 @@ class GameState {
 	 */
 	private async triggerReward(): Promise<void> {
 		if (this.isRewardPending) return;
+		const session = this.session;
 		this.isRewardPending = true;
 		this.status = 'REWARD';
 		playWin();
@@ -265,11 +278,13 @@ class GameState {
 		} catch (e) {
 			console.error('[booster] triggerReward failed:', e);
 		} finally {
-			// איפוס מוני הסבב
-			this.correctInCurrentSet = 0;
-			this.boardsCompletedInSet = 0;
-			this.isRewardPending = false;
-			this.startBoard();
+			// חיזוק ממשחק קודם לא יחליף את הלוח של משחק חדש.
+			if (this.session === session) {
+				this.correctInCurrentSet = 0;
+				this.boardsCompletedInSet = 0;
+				this.isRewardPending = false;
+				this.startBoard();
+			}
 		}
 	}
 
@@ -277,8 +292,12 @@ class GameState {
 	 * איפוס מלא של המשחק (כפתור "משחק חדש")
 	 */
 	resetGame(): void {
+		clearTimeout(this.speechTimer);
+		clearTimeout(this.transitionTimer);
+		clearTimeout(this.shakeTimer);
 		this.previousReview = false;
-		this.session = learning.startSession();
+		this.session = startGameSession();
+		this.question = undefined;
 		this.score = 0;
 		this.round = 0;
 		this.correctInCurrentSet = 0;

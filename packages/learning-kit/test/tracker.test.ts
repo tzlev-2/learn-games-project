@@ -1,5 +1,6 @@
 import { expect, it } from 'bun:test';
 import { get } from 'svelte/store';
+import type { LearningEvent } from 'learning-core';
 import { createLearningTracker } from '../src/tracker';
 import { memoryStorage } from '../src/storage';
 
@@ -165,4 +166,143 @@ it('validates original events before an independent destination and never reads 
 		{ session: '1', id: '3', type: 'valid', data: { n: 1 }, at: 123 },
 		{ session: '1', id: '4', type: 'valid', data: { n: 2 }, at: 4 },
 	]);
+});
+
+it('captures rapid choices synchronously before local load or confirmation, sharing ids but not data', async () => {
+	const { options } = fixture();
+	let time = 100;
+	const read = Promise.withResolvers<void>();
+	const confirmation = Promise.withResolvers<boolean>();
+	const tracker = createLearningTracker({
+		...options,
+		now: () => time,
+		storage: {
+			...options.storage,
+			async read(key) {
+				await read.promise;
+				return options.storage.read(key);
+			},
+		},
+	});
+	await tracker.setTracking(true);
+	const received: LearningEvent[] = [];
+	const session = tracker.startSession(undefined, async (events) => {
+		received.push(...events);
+		return confirmation.promise;
+	});
+	const other = { id: 'b', display: 'B' };
+	const details = { boardVersion: 1, board: '["a","b"]', grid: '2x3', voice: false };
+	const board = [target, other];
+	const q = session.startQuestion({ target, board, voice: false }, details);
+	board.reverse();
+	details.board = '[]';
+	time = 101;
+	const first = q.recordAttempt(other);
+	time = 107;
+	const second = q.recordAttempt(target);
+	time = 5000;
+	expect(received.map((e) => [e.at, e.data.elapsedMs, e.data.attempt, e.data.correct])).toEqual([
+		[101, 1, 1, false],
+		[107, 7, 2, true],
+	]);
+	expect(received.map((e) => e.data.board)).toEqual(['["a","b"]', '["a","b"]']);
+	expect(received[1].data.question).toBe(received[0].data.question);
+	expect(received[1].id).not.toBe(received[0].id);
+	const saved = Promise.withResolvers<void>();
+	const stop = tracker.subscribe(({ history }) => {
+		if (history?.events?.length === 2) saved.resolve();
+	});
+	read.resolve();
+	await saved.promise;
+	stop();
+	const history = tracker.currentHistory()!;
+	expect(history.questions).toHaveLength(1);
+	expect(history.questions[0]).toMatchObject({
+		id: received[0].data.question,
+		at: 100,
+		board: [target, other],
+		choices: [
+			{ ...other, elapsedMs: 1 },
+			{ ...target, elapsedMs: 7 },
+		],
+	});
+	expect(history.events?.map((e) => [e.id, e.session, e.at])).toEqual(
+		received.map((e) => [e.id, e.session, e.at]),
+	);
+	expect(history.events?.[0].data).not.toHaveProperty('board');
+	confirmation.resolve(true);
+	await Promise.all([first, second]);
+});
+
+it('keeps independent attempts across local opt-in, pause and clear, then stops on a profile switch', async () => {
+	const { tracker, switchTo } = fixture();
+	const received: LearningEvent[] = [];
+	const session = tracker.startSession(undefined, async (events) => {
+		received.push(...events);
+		return true;
+	});
+	const q = session.startQuestion({ target });
+	const wrong = { id: 'b', display: 'B' };
+	await q.recordAttempt(wrong);
+	expect(tracker.currentHistory()?.questions).toEqual([]);
+	await tracker.setTracking(true);
+	await q.recordAttempt(wrong);
+	await tracker.setTracking(false);
+	await q.recordAttempt(wrong);
+	expect(tracker.currentHistory()?.questions[0].choices).toHaveLength(1);
+	expect(tracker.currentHistory()?.events?.[0].data.attempt).toBe(1);
+	await tracker.clear();
+	await q.recordAttempt(target);
+	expect(received.map((e) => e.data.attempt)).toEqual([1, 2, 3, 4]);
+	switchTo('two');
+	await q.recordAttempt(target);
+	await tracker.load();
+	switchTo('one');
+	await tracker.load();
+	await session.startQuestion({ target }).recordAttempt(target);
+	expect(received).toHaveLength(4);
+	expect(tracker.currentHistory()?.questions).toEqual([]);
+});
+
+it('reports without a local learner beyond the local window and refuses to follow a new learner', async () => {
+	const { options } = fixture();
+	let learner: ReturnType<typeof options.learner> | undefined;
+	const tracker = createLearningTracker({ ...options, learner: () => learner });
+	const received: LearningEvent[] = [];
+	const session = tracker.startSession(undefined, async (events) => {
+		received.push(...events);
+		return true;
+	});
+	for (let i = 0; i < 1001; i++) await session.startQuestion({ target }).recordAttempt(target);
+	learner = options.learner();
+	await session.startQuestion({ target }).recordAttempt(target);
+	expect(new Set(received.map((event) => event.id)).size).toBe(1001);
+	expect(new Set(received.map((event) => event.data.question)).size).toBe(1001);
+	expect(new Set(received.map((event) => event.session)).size).toBe(1);
+	expect(tracker.currentHistory()).toBeUndefined();
+});
+
+it('isolates storage errors in either direction and never forwards events already in local history', async () => {
+	const { tracker, options } = fixture();
+	await tracker.setTracking(true);
+	await tracker.startSession().startQuestion({ target }).recordAttempt(target);
+	const received: LearningEvent[] = [];
+	const failing = tracker.startSession(undefined, async (events) => {
+		received.push(...events);
+		throw new Error('device storage');
+	});
+	await failing.startQuestion({ target }).recordAttempt(target);
+	expect(tracker.currentHistory()?.questions).toHaveLength(2);
+	const broken = createLearningTracker({
+		...options,
+		storage: { ...options.storage, read: async () => Promise.reject() },
+	});
+	const remote = broken.startSession(undefined, async (events) => {
+		received.push(...events);
+		return true;
+	});
+	await remote.startQuestion({ target }).recordAttempt(target);
+	expect(get(broken).failure).toBe('storage');
+	expect(received).toHaveLength(2);
+	expect(received[0].id).toBe(tracker.currentHistory()?.events?.[1].id);
 });
