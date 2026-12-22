@@ -9,13 +9,16 @@ export async function connectPostgresIdentity(url: string) {
   try {
     for (const migration of identityMigrations)
       for (const sql of migration.statements) await db.unsafe(sql);
-    const store = identitySql(async (sql, args) => {
+    const store = identitySql(async (sql, args, learnerLock) => {
       let n = 0;
-      return db.unsafe(
-        sql.replaceAll('?', () => '$' + ++n),
-        args
-      );
-    });
+      const statement = sql.replaceAll('?', () => '$' + ++n);
+      if (!learnerLock) return db.unsafe(statement, args);
+      // הנעילה קודמת לפקודה עצמה כדי שתמונת הקריאה תכלול מחיקה שהושלמה בזמן ההמתנה.
+      return db.begin('isolation level read committed', async (tx) => {
+        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${learnerLock}, 72451))`;
+        return tx.unsafe(statement, args);
+      });
+    }, 'postgres');
     return { store, close: () => db.end() };
   } catch (error) {
     await db.end();

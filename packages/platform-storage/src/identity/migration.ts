@@ -16,5 +16,22 @@ export const identityMigrations = [
       'CREATE UNIQUE INDEX IF NOT EXISTS lg_identity_claim_v1 ON lg_identity_v1 (claim_hash)',
       'CREATE INDEX IF NOT EXISTS lg_identity_pending_v1 ON lg_identity_v1 (pending_until)'
     ]
+  },
+  {
+    version: 2,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS lg_identity_privacy_v1 (
+        scope_hash TEXT PRIMARY KEY NOT NULL, schema_version INTEGER NOT NULL,
+        workspace_id TEXT, learner_id TEXT UNIQUE, state TEXT NOT NULL, days BIGINT,
+        CHECK (days IS NULL OR (days > 0 AND days <= 9007199254740991)),
+        CHECK (
+          (state = 'done' AND workspace_id IS NULL AND learner_id IS NULL AND days IS NULL)
+          OR (state IN ('retention', 'pending') AND workspace_id IS NOT NULL AND learner_id IS NOT NULL
+            AND (state = 'retention' OR days IS NULL))
+        )
+      )`,
+      'CREATE INDEX IF NOT EXISTS lg_identity_retry_v1 ON lg_identity_privacy_v1 (workspace_id, state)',
+      'CREATE INDEX IF NOT EXISTS lg_identity_learner_v1 ON lg_identity_v1 (learner_id)'
+    ]
   }
 ] as const;

@@ -7,6 +7,7 @@ export { id } from '../schemas/v1';
 export { fail, ok } from '../contracts';
 export type { Result, Scope } from '../contracts';
 export { time, email, label, workspaceKind, role } from './schemas/v1';
+export { retentionDays } from './schemas/privacy-v1';
 
 export interface Stored<K extends Entity> {
   revision: number;
@@ -29,6 +30,13 @@ export interface IdentityStore {
   pairing(by: 'code' | 'claim' | 'device', hash: string): One<'pairing'>;
   expirePending(now: number): Read<boolean>;
   write(document: Document, expectedRevision: number): Read<boolean>;
+  /** חסימה לפני מחיקת המאגרים האחרים. הסיום מותר רק אחרי הצלחתם. */
+  beginErasure(scope: Scope): Read<'started' | 'pending' | 'done'>;
+  finishErasure(scope: Scope): Read<boolean>;
+  /** על המארח לאמת בעלות בסביבה לפני חשיפת מזהים או שינוי מדיניות. */
+  pendingErasures(workspaceId: string): Read<string[]>;
+  retention(scope: Scope): Read<number | null>;
+  setRetention(scope: Scope, days: number | null): Read<boolean>;
 }
 
 type Permission = Principal['permissions'][number];

@@ -3,9 +3,12 @@ import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { identityMigrations } from '../../../../packages/platform-storage/src/identity/migration.ts';
 import { client, identityContract } from './contract.ts';
+import { erasureContract } from './erasure.ts';
+import type { IdentityStore } from 'learning-platform/identity';
 
 const result = await build({
-  entryPoints: ['test/identity/worker.ts'],
+  entryPoints: { worker: 'test/identity/worker.ts', adapter: 'platform-storage/identity/d1' },
+  outdir: 'out',
   bundle: true,
   format: 'esm',
   target: 'es2022',
@@ -15,7 +18,7 @@ const result = await build({
 const mf = new Miniflare({
   modules: true,
   compatibilityDate: '2026-03-01',
-  script: result.outputFiles[0].text,
+  script: result.outputFiles.find((file) => file.path.endsWith('/worker.js'))!.text,
   d1Databases: ['IDENTITY_DB']
 });
 try {
@@ -35,6 +38,19 @@ try {
     });
   };
   await identityContract(fetch, 1_800_000_000_000);
+  // גישה ישירה לאותו מסד מבודד לצד הבקשות ל־Worker, בלי נתיב בדיקה בשרת.
+  const adapter = result.outputFiles.find((file) => file.path.endsWith('/adapter.js'))!;
+  const { d1Identity }: { d1Identity(binding: typeof db): IdentityStore } = await import(
+    'data:text/javascript;base64,' + Buffer.from(adapter.contents).toString('base64')
+  );
+  const { scope } = await erasureContract(d1Identity(db), fetch, 1_800_000_000_000);
+  assert.equal(
+    await db
+      .prepare('SELECT id FROM lg_identity_v1 WHERE id=? OR learner_id=?')
+      .bind(scope.learnerId, scope.learnerId)
+      .first(),
+    null
+  );
   const { setup, call, owner } = client(fetch);
   const { students, a } = await setup();
   for (const [payload, status] of [

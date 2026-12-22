@@ -2,6 +2,16 @@ import { readDocument } from 'learning-core/document';
 import { fail, ok, type Result } from '../../contracts';
 import { v1 } from '../schemas/v1';
 import { pairingV2 } from '../schemas/pairing-v2';
+import { privacyV1 } from '../schemas/privacy-v1';
+
+export type Privacy = typeof privacyV1.infer;
+
+/** מסמך נפרד שאינו נגיש דרך get או write הכלליים של הזהויות. */
+export function readPrivacy(input: unknown): Result<Privacy> {
+  const result = readDocument(input, { version: 1, schema: privacyV1 });
+  if (!result.ok) return fail(result.reason === 'future' ? 'unsupported' : 'corrupt');
+  return ok(result.value);
+}
 
 export const identitySchemas = { 1: v1, 2: { pairing: pairingV2 } } as const;
 const current = { ...v1, ...identitySchemas[2] };
