@@ -9,9 +9,16 @@ import {
   type Scope,
   type Stores
 } from 'learning-platform';
-import { tables, type Domain } from './migration';
+import { erased, tables, type Domain } from './migration';
 import { trackingIndex } from './tracking-index';
-import { publicationDigests, trackingDigests, workspaceDigest } from './erasure';
+import {
+  learnerDigest,
+  mediaDigest,
+  sessionDigest,
+  publicationDigests,
+  trackingDigests,
+  workspaceDigest
+} from './erasure';
 import { contentErasure, trackingBlocked, trackingErasure } from './sql-erasure';
 import { safe, records, byKey, args, type Query, type Command, type Write } from './queries';
 export type { Command } from './queries';
@@ -46,10 +53,13 @@ export function sqlStores(
     (which: Domain) =>
     (scope: Scope, after = '') =>
       safe<Head[]>(async () => {
+        const digest = await learnerDigest(scope);
         const rows = await query(
           `SELECT stream_id,MAX(revision) AS revision FROM ${tables[which]}
-      WHERE workspace_id=? AND learner_id=? AND stream_id>? GROUP BY stream_id ORDER BY stream_id LIMIT 100`,
-          [scope.workspaceId, scope.learnerId, after]
+      WHERE workspace_id=? AND learner_id=? AND stream_id>?
+      AND NOT EXISTS (SELECT 1 FROM ${erased[which]} WHERE digest=?)
+      GROUP BY stream_id ORDER BY stream_id LIMIT 100`,
+          [scope.workspaceId, scope.learnerId, after, digest]
         );
         const heads: Head[] = [];
         for (const row of rows) {
@@ -61,15 +71,34 @@ export function sqlStores(
             return fail('corrupt');
           heads.push({ id: row.stream_id, revision: Number(row.revision) });
         }
+        // מסד ששוחזר עם סימני החסימה אך עדיין מכיל מפגש שנוקה דורש תיקון
+        // לפני פתיחה לגישה. אין להחזיר רשימה חלקית או לחשוף מזהים מהגיבוי.
+        if (which === 'tracking' && heads.length) {
+          const digests = await Promise.all(heads.map(({ id }) => sessionDigest({ ...scope, id })));
+          const values =
+            dialect === 'postgres'
+              ? 'json_array_elements_text(CAST(? AS text)::json) AS refs(value)'
+              : 'json_each(?)';
+          const stale = await query(
+            `SELECT 1 FROM ${erased.tracking} WHERE digest IN (SELECT value FROM ${values}) LIMIT 1`,
+            [JSON.stringify(digests)]
+          );
+          if (stale.length) return fail('conflict');
+        }
         return ok(heads);
       });
   function read(which: Domain, key: Key, revision?: number) {
     return safe(async () => {
+      const tracking = which === 'tracking';
+      const guard = tracking
+        ? trackingBlocked
+        : `EXISTS (SELECT 1 FROM ${erased.content} WHERE digest=?)`;
+      const digests = tracking ? await trackingDigests(key) : [await learnerDigest(key)];
       const rows = await query(
-        `SELECT revision,payload FROM ${tables[which]} WHERE ${byKey}
+        `SELECT revision,payload FROM ${tables[which]} WHERE ${byKey} AND NOT ${guard}
         ${revision === undefined ? '' : 'AND revision=?'}
         ${which === 'content' ? 'ORDER BY revision DESC LIMIT 1' : 'ORDER BY revision'}`,
-        [...args(key), ...(revision === undefined ? [] : [revision])]
+        [...args(key), ...digests, ...(revision === undefined ? [] : [revision])]
       );
       return records(which, rows);
     });
@@ -80,6 +109,12 @@ export function sqlStores(
     content: {
       list: list('content'),
       eraseLearner: content.eraseLearner,
+      mediaErased: (workspaceId, ref) =>
+        safe(async () => {
+          const digest = await mediaDigest({ workspaceId, learnerId: '' }, ref);
+          const rows = await query(`SELECT 1 FROM ${erased.content} WHERE digest=?`, [digest]);
+          return ok(rows.length > 0);
+        }),
       publish: ({ ...key }, expected, payload) =>
         safe(async () => {
           const document = readStoredPublication(structuredClone(payload));

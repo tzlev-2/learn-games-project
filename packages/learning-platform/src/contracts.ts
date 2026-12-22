@@ -34,6 +34,8 @@ export interface ContentStore {
   publish(key: Key, expectedRevision: number, payload: StoredPublication): AsyncResult<boolean>;
   /** מסירים קבצים פרטיים ייחודיים לפני מחיקת ההקצאות. הסרה חוזרת של קובץ חסר חייבת להצליח. */
   eraseLearner(scope: Scope, remove: (ref: Resource) => AsyncResult<boolean>): AsyncResult<boolean>;
+  /** הגנה גם מקריאה ישירה של קובץ שהוחזר מגיבוי לאחר המחיקה. */
+  mediaErased(workspaceId: string, ref: Resource): AsyncResult<boolean>;
   list: Listing;
 }
 // האינדקס מחזיר רק אירועים שהתבקשו לפי מזהה, מיקום או ניסיון אחרון בשאלה.

@@ -247,3 +247,51 @@ test('a failed guard insert cannot turn erasure into a reversible deletion', asy
     db.close();
   }
 });
+
+test('restored rows remain unreadable behind current markers and allow physical removal again', async () => {
+  const db = new Database(':memory:');
+  try {
+    const { tracking, content } = sqlite(db);
+    const insert = (table: string, payload: unknown) =>
+      db.run(`INSERT INTO ${table} VALUES (?,?,?,1,?)`, [
+        key.workspaceId,
+        key.learnerId,
+        key.id,
+        JSON.stringify(payload)
+      ]);
+    expect(await tracking.append(key, 0, batch(), checkpoint(key, 1))).toEqual(ok(true));
+    expect(await tracking.eraseSession(key, 1)).toEqual(ok(true));
+    insert(tables.tracking, batch());
+    expect(await tracking.list(key)).toEqual(fail('conflict'));
+    expect(await tracking.history(key)).toEqual(ok([]));
+    expect(await tracking.resume!(key, [])).toEqual(fail('forbidden'));
+    expect(
+      await tracking.rebuild!(key, [{ revision: 1, payload: batch() }], checkpoint(key, 1))
+    ).toEqual(ok(false));
+    expect(await tracking.eraseLearner(key)).toEqual(ok(true));
+    insert(tables.tracking, batch());
+    expect(await tracking.list(key)).toEqual(ok([]));
+    expect(await tracking.history(key)).toEqual(ok([]));
+    expect(await tracking.eraseLearner(key)).toEqual(ok(true));
+
+    expect(await content.publish(key, 0, publication(image))).toEqual(ok(true));
+    expect(await content.eraseLearner(key, async () => ok(true))).toEqual(ok(true));
+    insert(tables.content, publication(image));
+    expect(await content.get(key)).toEqual(ok(null));
+    expect(await content.list(key)).toEqual(ok([]));
+    expect(await content.mediaErased(key.workspaceId, image)).toEqual(ok(true));
+    expect(await content.mediaErased('foreign', image)).toEqual(ok(false));
+    const removed: Resource[] = [];
+    expect(
+      await content.eraseLearner(key, async (ref) => {
+        removed.push(ref);
+        return ok(true);
+      })
+    ).toEqual(ok(true));
+    expect(removed).toEqual([image]);
+    for (const table of [tables.tracking, tables.content, erasing, positions, checkpoints])
+      expect(db.query(`SELECT 1 FROM ${table}`).all()).toEqual([]);
+  } finally {
+    db.close();
+  }
+});

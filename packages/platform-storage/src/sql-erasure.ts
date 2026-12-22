@@ -112,16 +112,19 @@ export function contentErasure(query: Query, write: Write, dialect: 'postgres' |
       const workspace = await workspaceDigest(scope);
       const learner = await learnerDigest(scope);
       const pair = [workspace, learner];
-      const finished = { sql: `SELECT 1 WHERE ${blocked(erased.content)}`, params: [learner] };
+      const target = [scope.workspaceId, scope.learnerId];
+      const empty = `NOT EXISTS (SELECT 1 FROM ${tables.content} WHERE ${byLearner})`;
+      const complete = `${blocked(erased.content)} AND ${empty}`;
+      const finished = { sql: `SELECT 1 WHERE ${complete}`, params: [learner, ...target] };
       // הדגל נשמר גם אם התהליך נעצר בזמן מחיקת קובץ. רק אותה מחיקה יכולה להמשיך.
-      // אחרי השלמה אי אפשר לרכוש אותו שנית, גם אם ניסיון קודם עוד רץ.
+      // חידוש אחרי סיום נדרש רק אם הוחזרו שורות ישנות לצד סימן המחיקה.
       const [claimed, done] = await write(workspace, [
         {
           sql: `INSERT INTO ${erasing} (workspace_digest,learner_digest)
-            SELECT ?,? WHERE NOT ${blocked(erased.content)}
+            SELECT ?,? WHERE NOT (${complete})
             ON CONFLICT (workspace_digest) DO UPDATE SET learner_digest=excluded.learner_digest
             WHERE ${erasing}.learner_digest=excluded.learner_digest RETURNING learner_digest`,
-          params: [...pair, learner]
+          params: [...pair, learner, ...target]
         },
         finished
       ]);
@@ -156,8 +159,6 @@ export function contentErasure(query: Query, write: Write, dialect: 'postgres' |
         const removed = await removeFiles(part, remove);
         if (!removed.ok) return removed;
       }
-      const target = [scope.workspaceId, scope.learnerId];
-      const empty = `NOT EXISTS (SELECT 1 FROM ${tables.content} WHERE ${byLearner})`;
       await write(workspace, [
         {
           sql: `INSERT INTO ${erased.content} (digest) SELECT ? WHERE ${held}
