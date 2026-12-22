@@ -36,8 +36,9 @@ export function referencedAs(content: Publication, ref: PrivateResource): MediaK
   return image ? 'image' : 'audio';
 }
 
-/** כתיבה בלבד של גרסה חדשה. התשובה לעולם אינה כוללת מיקום פיזי. */
+/** רק מתאם התוכן שמתאם את הסרת ההפניות רשאי לבקש מחיקה. */
 export interface MediaStore {
   create(document: MediaDocument): Promise<Result<PrivateResource>>;
   read(workspaceId: string, resource: Resource): Promise<Result<MediaDocument>>;
+  remove(workspaceId: string, resource: Resource): Promise<Result<boolean>>;
 }

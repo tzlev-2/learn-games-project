@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { link, mkdir, open, unlink } from 'node:fs/promises';
+import { link, mkdir, open, rmdir, unlink } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fail, ok } from 'learning-platform';
 import { maxObjectBytes, mediaStore } from './store';
@@ -12,6 +12,22 @@ function hasCode(error: unknown, code: string) {
 export function localMediaStore(directory: string) {
   const root = resolve(directory);
   return mediaStore({
+    async remove(name) {
+      if (!directory.trim()) return fail('storage');
+      const path = join(root, name);
+      try {
+        await unlink(path);
+      } catch (error) {
+        if (!hasCode(error, 'ENOENT')) return fail('storage');
+      }
+      // מסירים רק תיקיית מפתח ריקה, בלי לגעת בגרסאות אחרות.
+      try {
+        await rmdir(dirname(path));
+      } catch (error) {
+        if (!hasCode(error, 'ENOENT') && !hasCode(error, 'ENOTEMPTY')) return fail('storage');
+      }
+      return ok(true);
+    },
     async create(name, bytes) {
       if (!directory.trim()) return fail('storage');
       const path = join(root, name);

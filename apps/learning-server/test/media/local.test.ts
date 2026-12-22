@@ -57,6 +57,22 @@ test('private media contract on disk, reopening and policy for image vs. audio',
     expect(await mediaPolicy(teacher, scope, image, 'audio')).toBe(false);
     expect(await mediaPolicy({ ...teacher, learners: ['b'] }, scope, image, 'image')).toBe(false);
     expect(await mediaPolicy(teacher, { ...scope, workspaceId: 'x' }, image)).toBe(false);
+
+    expect(await reopened.remove('x', image)).toEqual({ ok: true, value: true });
+    expect(await reopened.remove('w', { ...image, key: '..' })).toEqual({
+      ok: false,
+      reason: 'invalid'
+    });
+    expect((await reopened.read('w', image)).ok).toBe(true);
+    for (let i = 0; i < 2; i++)
+      expect(await reopened.remove('w', image)).toEqual({ ok: true, value: true });
+    expect(await localMediaStore(directory).read('w', image)).toEqual({
+      ok: false,
+      reason: 'not_found'
+    });
+    expect((await readdir(directory, { recursive: true })).some((p) => p.includes(image.key))).toBe(
+      false
+    );
   }));
 
 test('one writer wins a race and a failed provider sends no successful receipt', () =>

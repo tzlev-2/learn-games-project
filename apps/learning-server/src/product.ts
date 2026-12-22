@@ -4,14 +4,13 @@ import { createApi } from './api';
 import { acceptsDeviceBatch } from './device-activity';
 import { services } from './service';
 import { createIdentityApi } from './identity';
-import { createMediaApi } from './media';
+import { createMediaApi, type MediaStore } from './media';
 
 type IdentityOptions = Parameters<typeof createIdentityApi>[0];
-type MediaOptions = Parameters<typeof createMediaApi>[0];
 
 export interface ProductOptions extends Stores {
   identity: IdentityOptions['store'];
-  media: MediaOptions['store'];
+  media: MediaStore;
   identify: IdentityOptions['identify'];
   deviceLifetimeMs: number | null;
   now?: () => number;

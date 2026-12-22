@@ -32,7 +32,7 @@ export { r2MediaStore } from '../../../../packages/platform-storage/src/media/r2
 export type { MediaStore };
 
 interface MediaOptions {
-  store: MediaStore;
+  store: Pick<MediaStore, 'create' | 'read'>;
   authenticate: Authenticate;
   now: () => number;
   readContent(actor: Principal, key: Key, revision: number): Promise<Result<Edition>>;

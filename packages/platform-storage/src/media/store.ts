@@ -15,6 +15,7 @@ type Bytes = Uint8Array<ArrayBuffer>;
 interface Objects {
   create(name: string, bytes: Bytes): Promise<Result<boolean>>;
   read(name: string): Promise<Result<Bytes>>;
+  remove(name: string): Promise<Result<boolean>>;
 }
 
 // הקידומת מסמנת את מבנה המעטפת הפיזית. מזהה הסביבה הוא ASCII מאומת.
@@ -69,6 +70,14 @@ function unpack(
 /** מעטפת אחת לשני הספקים. קריאה אינה משנה את המקור גם במקרה של שגיאה. */
 export function mediaStore(objects: Objects): MediaStore {
   return {
+    async remove(workspaceId, resource) {
+      if (!id.allows(workspaceId) || !privateResource.allows(resource)) return fail('invalid');
+      try {
+        return await objects.remove(objectName(workspaceId, resource));
+      } catch {
+        return fail('storage');
+      }
+    },
     async create(document) {
       try {
         const bytes = pack(document);
