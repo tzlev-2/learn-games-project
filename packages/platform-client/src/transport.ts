@@ -50,7 +50,9 @@ export function createHttpApi(
         },
         body: JSON.stringify(body)
       });
-      if (result.status === 401 || result.status === 403) return fail('forbidden');
+      // רק שלילת ההרשאה למכשיר מצדיקה פינוי של כל הצימוד. ייתכן שמפגש יחיד נחסם.
+      if (result.status === 401 || (url === '/v1/device' && result.status === 403))
+        return fail('forbidden');
       return ok(result);
     } catch {
       return fail('storage');
@@ -65,6 +67,8 @@ export function createHttpApi(
     if (!reply.ok) return reply;
     const raw: unknown = await reply.value.json().catch(() => null);
     if (reply.value.ok && response.allows(raw) && schema.allows(raw.value)) return ok(raw.value);
+    if (reply.value.status === 403 && error.allows(raw) && raw.reason === 'forbidden')
+      return fail('unsupported');
     if (reply.value.status === 409 && error.allows(raw)) {
       if (raw.reason === 'gap' || raw.reason === 'conflict')
         return fail(raw.reason, raw.nextSequence);

@@ -3,12 +3,13 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": { ".": "./src/index.ts", "./device": "./src/device.svelte.ts" },
   "scripts": { "check": "tsc --noEmit", "test": "bun test" },
   "dependencies": {
     "arktype": "^2.2.0",
     "learning-core": "workspace:*",
-    "learning-platform": "workspace:*"
+    "learning-platform": "workspace:*",
+    "svelte": "^5.43.8"
   },
   "devDependencies": { "typescript": "^5.9.3" }
 }

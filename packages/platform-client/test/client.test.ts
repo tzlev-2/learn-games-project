@@ -2,6 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import { ok, fail } from 'learning-platform';
 import {
   createHttpApi,
+  connectionFor,
+  accepts,
+  letters,
   download,
   records,
   type Collection,
@@ -52,7 +55,8 @@ describe('versioned documents', () => {
       const result = reader.read(row);
       expect(result.ok).toBe(true);
       expect(reader.read(row)).toEqual(result);
-      for (const schemaVersion of [null, undefined, '1', -1, 0, 1.5, row.schemaVersion + 1, 900]) {
+      const current = Math.max(...Object.keys(reader.versions).map(Number));
+      for (const schemaVersion of [null, undefined, '1', -1, 0, 1.5, current + 1, 900]) {
         const input = { ...row, schemaVersion };
         expect(reader.read(input).ok).toBe(false);
         expect(input.schemaVersion).toBe(schemaVersion);
@@ -64,7 +68,7 @@ describe('versioned documents', () => {
   it('retains the original deadline and requires explicit null for a permanent grant', () => {
     const row = fixtures.connection;
     const old = { ...row, schemaVersion: 1 };
-    expect(records.connection.read(old)).toEqual({ ok: true, value: row });
+    expect(records.connection.read(old)).toEqual(ok(connectionFor(grant, true)));
     expect(old.schemaVersion).toBe(1);
     const permanent = { ...row, grant: { ...grant, expiresAt: null } };
     expect(records.connection.read(permanent).ok).toBe(true);
@@ -73,6 +77,56 @@ describe('versioned documents', () => {
     for (const expiresAt of [0, undefined, '']) {
       expect(records.connection.read({ ...row, grant: { ...grant, expiresAt } }).ok).toBe(false);
     }
+  });
+  it('migrates only the Wordys choice for every supported grant and validates both revisions', () => {
+    for (const schemaVersion of [1, 2]) {
+      for (const tracking of [true, false]) {
+        for (const expiresAt of schemaVersion === 1 ? [500] : [500, null]) {
+          const previous = { schemaVersion, tracking, grant: { ...grant, expiresAt } };
+          const before = structuredClone(previous);
+          const next = connectionFor(previous.grant, tracking);
+          expect(records.connection.read(previous)).toEqual(ok(next));
+          expect(records.connection.read(next)).toEqual(ok(next));
+          expect(next.tracking[letters.gameId]).toEqual({ enabled: false, revision: 0 });
+          expect(next.tracking['wordys-game']).toEqual({ enabled: tracking, revision: 0 });
+          expect(previous).toEqual(before);
+        }
+      }
+    }
+    const current = connectionFor(grant);
+    for (const patch of [
+      { tracking: true },
+      { tracking: { ...current.tracking, extra: true } },
+      { tracking: { ...current.tracking, [letters.gameId]: { enabled: true, revision: -1 } } },
+      { tracking: { ...current.tracking, 'wordys-game': { enabled: true } } },
+      { grant: { ...grant, expiresAt: undefined } }
+    ])
+      expect(records.connection.read({ ...current, ...patch })).toEqual(fail('invalid'));
+  });
+  it('preserves pinned v1 queues and accepts only letter recognition without a pin', () => {
+    const cursor = { ...stream, ...letters, written: 1, confirmed: 0 };
+    const envelope = { ...stream, value: { schemaVersion: 1, ...letters, events: [event] } };
+    for (const name of ['cursor', 'envelope'] as const) {
+      const reader = records[name];
+      const old = fixtures[name];
+      const next = { ...old, schemaVersion: 2 };
+      expect(reader.read(old)).toEqual(ok(next));
+      expect(reader.read(next)).toEqual(ok(next));
+      const unpinned = name === 'cursor' ? cursor : envelope;
+      expect(reader.read(unpinned)).toEqual(fail('invalid'));
+      const current = { ...unpinned, schemaVersion: 2 };
+      expect(reader.read(current)).toEqual(ok(current));
+      for (const invalid of [{ gameId: 'wordys-game' }, { skillId: 'wrong' }]) {
+        const patch = name === 'cursor' ? invalid : { value: { ...envelope.value, ...invalid } };
+        expect(reader.read({ ...current, ...patch })).toEqual(fail('invalid'));
+      }
+    }
+    // גרסה 1 התירה כל מזהה פעילות עם תוכן. שימור אינו הרשאה לשליחה.
+    const archived = { ...fixtures.cursor, ...letters };
+    expect(records.cursor.read(archived)).toEqual(ok({ ...archived, schemaVersion: 2 }));
+    expect(accepts('find-letter-game', archived)).toBe(false);
+    expect(accepts('wordys-game', archived)).toBe(false);
+    expect(accepts('wordys-game', { ...activity, skillId: 'other' })).toBe(false);
   });
   it('validates media metadata, nested format, progress and sequence', () => {
     for (const patch of [

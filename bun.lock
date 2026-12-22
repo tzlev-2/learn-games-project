@@ -616,6 +616,7 @@
         "arktype": "^2.2.0",
         "learning-core": "workspace:*",
         "learning-platform": "workspace:*",
+        "svelte": "^5.43.8",
       },
       "devDependencies": {
         "typescript": "^5.9.3",

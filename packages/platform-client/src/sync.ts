@@ -4,6 +4,7 @@ import {
   sameTarget,
   target,
   type Collection,
+  type Game,
   type Grant,
   type Library
 } from './model';
@@ -19,7 +20,7 @@ export interface Transfer {
   now?: () => number;
 }
 
-async function verify({ grant, signal, identity, now = Date.now }: Transfer) {
+export async function verify({ grant, signal, identity, now = Date.now }: Transfer) {
   if (signal.aborted || !grantActive(grant, now())) return fail('forbidden');
   const result = await identity.verify(grant, signal);
   if (!result.ok) return result;
@@ -86,21 +87,31 @@ export async function download(
 
 /** משאירים את האצווה המקורית בכל כשל, כולל אישור שאבד או שאינו תואם. */
 export async function deliver(
-  transfer: Transfer,
+  transfer: Transfer & { game: Game; revision: number },
   destination: TrackingApi
-): Promise<Result<number>> {
-  const { grant, signal, store } = transfer;
+): Promise<Result<number> | { ok: false; reason: 'changed' | 'local' }> {
+  const { grant, signal, store, game, revision } = transfer;
   const permitted = await verify(transfer);
   if (!permitted.ok) return permitted;
   let sent = 0;
+  let blocked: string | undefined;
   while (!signal.aborted) {
-    const next = await store.first(grant);
-    if (!next.ok) return next;
-    if (!next.value) return ok(sent);
+    const next = await store.first(grant, game, revision, blocked);
+    // כיבוי מעקב בלשונית אחרת אינו ביטול צימוד בשרת.
+    if (!next.ok && next.reason === 'storage') return { ok: false, reason: 'local' };
+    if (!next.ok) return next.reason === 'forbidden' ? { ok: false, reason: 'changed' } : next;
+    if (!next.value) return blocked ? fail('unsupported') : ok(sent);
+    if (signal.aborted) return { ok: false, reason: 'changed' };
     const answer = await destination.send(grant, signal, next.value);
+    if (!answer.ok && answer.reason === 'unsupported') {
+      // אין אישור למחיקת הדיווח. ממשיכים למפגש הבא בלי לדלג על אירוע בתוך מפגש.
+      blocked = next.value.session;
+      continue;
+    }
     if (!answer.ok) return answer;
     if (signal.aborted) return fail('forbidden');
-    const saved = await store.confirm(grant, next.value, answer.value);
+    const saved = await store.confirm(grant, next.value, answer.value, game);
+    if (!saved.ok && saved.reason === 'storage') return { ok: false, reason: 'local' };
     if (!saved.ok) return saved;
     if (saved.value) sent += next.value.value.events.length;
   }

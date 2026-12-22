@@ -2,6 +2,7 @@ import type { LearningEvent } from 'learning-core';
 import { fail, ok, fromTracker, type Result } from 'learning-platform';
 import { records } from './migrations';
 import {
+  accepts,
   grantActive,
   sameActivity,
   sameGrant,
@@ -11,6 +12,7 @@ import {
   type Connection,
   type Cursor,
   type Envelope,
+  type Game,
   type Grant,
   type Library,
   type Target
@@ -21,6 +23,15 @@ const stores = ['connection', 'library', 'cursor', 'envelope'] as const;
 type Store = (typeof stores)[number];
 const key = (t: Target) => [t.workspaceId, t.learnerId, t.deviceId];
 const active = 'active';
+const range = (prefix: IDBValidKey[]) => IDBKeyRange.bound(prefix, [...prefix, []], false, true);
+// מזהי מפגש הם מחרוזות. מפתח מספרי לפני המפגש מבודד את האותיות מהתור הקיים.
+const queueKey = (grant: Grant, game: Game) =>
+  game === 'wordys-game' ? key(grant) : [...key(grant), 0];
+function queueRange(grant: Grant, game: Game, after?: string) {
+  const prefix = queueKey(grant, game);
+  const lower = after ? [...prefix, after, []] : [...prefix, ''];
+  return IDBKeyRange.bound(lower, [...prefix, []], false, true);
+}
 
 function request<T>(operation: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -104,17 +115,44 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
   }
 
   function choose(previous: Grant | null, next: Connection | null) {
-    return transact('readwrite', [], async (tx, current) => {
-      if (previous ? !current || !sameGrant(previous, current.grant) : current)
-        return fail('conflict');
-      const store = tx.objectStore('connection');
-      if (next) {
-        const data = records.connection.read(next);
-        if (!data.ok) return data;
-        if (!grantActive(data.value.grant, now())) return fail('forbidden');
-        store.put(data.value, active);
-      } else store.delete(active);
-      return ok(next);
+    return transact(
+      'readwrite',
+      next ? [] : ['library', 'cursor', 'envelope'],
+      async (tx, current) => {
+        if (previous ? !current || !sameGrant(previous, current.grant) : current)
+          return fail('conflict');
+        if (next && current && sameGrant(current.grant, next.grant)) return fail('conflict');
+        const store = tx.objectStore('connection');
+        if (next) {
+          const data = records.connection.read(next);
+          if (!data.ok) return data;
+          if (!grantActive(data.value.grant, now())) return fail('forbidden');
+          store.put(data.value, active);
+        } else if (current) {
+          // כל המשחקים בצימוד אחד. אף לשונית לא יכולה להוסיף בין הביטול לפינוי.
+          const scope = key(current.grant);
+          tx.objectStore('library').delete(scope);
+          tx.objectStore('cursor').delete(range(scope));
+          tx.objectStore('envelope').delete(range(scope));
+          store.delete(active);
+        }
+        return ok(next);
+      }
+    );
+  }
+
+  function setTracking(grant: Grant, game: Game, revision: number, enabled: boolean) {
+    return authorized(grant, 'readwrite', [], async (tx, current) => {
+      const choice = current.tracking[game];
+      if (choice.revision !== revision) return fail('conflict');
+      if (choice.enabled === enabled) return ok(current);
+      // קוראים את הבחירה האחרת מאותה עסקה, גם כששני המשחקים משנים בחירה במקביל.
+      const next = records.connection.read({
+        ...current,
+        tracking: { ...current.tracking, [game]: { enabled, revision: revision + 1 } }
+      });
+      if (next.ok) tx.objectStore('connection').put(next.value, active);
+      return next;
     });
   }
 
@@ -145,9 +183,17 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
   }
 
   // המונה והאירועים נכתבים באותה עסקה, בלי מעבר על ההיסטוריה ובלי תלות בחלון התצוגה.
-  function append(grant: Grant, activity: Activity, events: readonly LearningEvent[]) {
+  function append(
+    grant: Grant,
+    activity: Activity,
+    events: readonly LearningEvent[],
+    revision: number
+  ) {
     return authorized(grant, 'readwrite', ['cursor', 'envelope'], async (tx, connection) => {
-      if (!connection.tracking || !events.length) return fail('forbidden');
+      const game = activity.gameId;
+      if (!accepts(game, activity) || !events.length) return fail('invalid');
+      const choice = connection.tracking[game];
+      if (!choice.enabled || choice.revision !== revision) return fail('forbidden');
       const session = events[0].session;
       const cursorKey = [...key(grant), session];
       const cursors = tx.objectStore('cursor');
@@ -160,7 +206,7 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
       )
         return fail('conflict');
       const first = (old?.written ?? 0) + 1;
-      const stream = { schemaVersion: 1, ...target(grant), session } as const;
+      const stream = { schemaVersion: 2, ...target(grant), session } as const;
       const next = records.cursor.read({
         ...stream,
         ...activity,
@@ -179,17 +225,16 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
         if (!batch.ok) return batch;
         const row = records.envelope.read({ ...stream, value: batch.value });
         if (!row.ok) return row;
-        tx.objectStore('envelope').add(row.value, [...cursorKey, first + i]);
+        tx.objectStore('envelope').add(row.value, [...queueKey(grant, game), session, first + i]);
       }
       cursors.put(next.value, cursorKey);
       return ok(next.value.written);
     });
   }
 
-  const range = (g: Grant) => IDBKeyRange.bound(key(g), [...key(g), []]);
-  function count(grant: Grant) {
+  function count(grant: Grant, game: Game) {
     return authorized(grant, 'readonly', ['envelope'], async (tx) =>
-      ok(await request(tx.objectStore('envelope').count(range(grant))))
+      ok(await request(tx.objectStore('envelope').count(queueRange(grant, game))))
     );
   }
 
@@ -212,19 +257,26 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
     return ok(c);
   }
 
-  function first(grant: Grant) {
+  function first(grant: Grant, game: Game, revision: number, after?: string) {
     return authorized<Envelope | null>(
       grant,
       'readonly',
       ['envelope', 'cursor'],
       async (tx, current) => {
-        if (!current.tracking) return fail('forbidden');
-        const item = await request(tx.objectStore('envelope').openCursor(range(grant)));
+        const choice = current.tracking[game];
+        if (!choice.enabled || choice.revision !== revision) return fail('forbidden');
+        const item = await request(
+          tx.objectStore('envelope').openCursor(queueRange(grant, game, after))
+        );
         if (!item) return ok(null);
         const row = records.envelope.read(item.value);
         if (!row.ok) return row;
         const { session, value } = row.value;
-        if (indexedDB.cmp(item.key, [...key(grant), session, value.events[0].sequence]) !== 0)
+        if (!accepts(game, value)) return fail('unsupported');
+        if (
+          indexedDB.cmp(item.key, [...queueKey(grant, game), session, value.events[0].sequence]) !==
+          0
+        )
           return fail('corrupt');
         const cursor = await check(tx, grant, row.value);
         return cursor.ok ? row : cursor;
@@ -232,8 +284,9 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
     );
   }
 
-  function confirm(grant: Grant, row: Envelope, raw: unknown) {
+  function confirm(grant: Grant, row: Envelope, raw: unknown, game: Game) {
     return authorized(grant, 'readwrite', ['envelope', 'cursor'], async (tx) => {
+      if (!accepts(game, row.value) || !sameTarget(grant, row)) return fail('forbidden');
       const { events } = row.value;
       const last = events[events.length - 1].sequence;
       if (
@@ -243,7 +296,7 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
       )
         return fail('invalid');
       const cursorKey = [...key(grant), row.session];
-      const rowKey = [...cursorKey, events[0].sequence];
+      const rowKey = [...queueKey(grant, game), row.session, events[0].sequence];
       const outbox = tx.objectStore('envelope');
       const saved = await read(outbox, rowKey, records.envelope);
       if (!saved.ok) return saved;
@@ -261,6 +314,7 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
   return {
     active: () => transact('readonly', [], async (_, value) => ok(value)),
     choose,
+    setTracking,
     cache,
     append,
     count,
