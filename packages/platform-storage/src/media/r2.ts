@@ -5,6 +5,10 @@ import { maxObjectBytes, mediaStore } from './store';
 /** הקישור חייב להיות לדלי מדיה פרטי. הלקוח אינו מקבל קישור ישיר או הרשאת דלי. */
 export function r2MediaStore(bucket: R2Bucket) {
   return mediaStore({
+    async remove(name) {
+      await bucket.delete(name);
+      return ok(true);
+    },
     async create(name, bytes) {
       const result = await bucket.put(name, bytes, { onlyIf: { etagDoesNotMatch: '*' } });
       return ok(result !== null);
