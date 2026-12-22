@@ -8,10 +8,16 @@ import {
   type IdentityStore,
   type Stored
 } from 'learning-platform/identity';
+import {
+  identityScope,
+  lifecycle,
+  visibleRows,
+  writeGuard,
+  type Execute,
+  type Param
+} from './privacy';
 
 type Row = Record<string, unknown>;
-type Param = string | number | null;
-type Execute = (sql: string, args: Param[]) => Promise<Row[]>;
 
 const table = 'lg_identity_v1';
 const fields = [
@@ -68,9 +74,32 @@ function decode<K extends Entity>(entity: K, row: Row): Result<Stored<K>> {
 }
 
 /** משותף רק לספקי זהות שתומכים בכתיבה מותנית ובקריאות עדכניות. */
-export function identitySql(run: Execute): IdentityStore {
+export function identitySql(
+  run: Execute,
+  dialect: 'sqlite' | 'postgres' = 'sqlite'
+): IdentityStore {
+  const auditSubject =
+    dialect === 'postgres' ? "(payload::jsonb->>'subject')" : "json_extract(payload,'$.subject')";
   async function rows<K extends Entity>(entity: K, where: string, args: Param[]) {
-    return run(`SELECT * FROM ${table} WHERE entity=? AND ${where}`, [entity, ...args]);
+    // סירובים ישנים עשויים להפנות לסביבה זרה או לזהות מכשיר המשויך לתלמיד אחר.
+    const auditWorkspace =
+      entity === 'audit'
+        ? `, (SELECT l.workspace_id FROM ${table} l WHERE l.entity='learner' AND l.id=${table}.learner_id) AS owner_workspace`
+        : '';
+    const auditFilter =
+      entity === 'audit'
+        ? `AND ${auditSubject} NOT IN (
+          SELECT d.id FROM ${table} d JOIN lg_identity_privacy_v1 p ON p.learner_id=d.learner_id
+          WHERE d.entity='pairing' AND p.state='pending')`
+        : '';
+    const records = await run(
+      `SELECT *${auditWorkspace} FROM ${table} WHERE entity=? AND NOT EXISTS (
+         SELECT 1 FROM lg_identity_privacy_v1 p WHERE p.state='pending'
+         AND p.learner_id=${entity === 'learner' ? table + '.id' : table + '.learner_id'}
+       ) ${auditFilter} AND ${where}`,
+      [entity, ...args]
+    );
+    return visibleRows(run, entity, records);
   }
   async function one<K extends Entity>(
     entity: K,
@@ -103,8 +132,10 @@ export function identitySql(run: Execute): IdentityStore {
     }
   }
   const scope = 'workspace_id=? AND learner_id=?';
+  const get: IdentityStore['get'] = (entity, id) => one(entity, 'id=?', id);
   return {
-    get: (entity, id) => one(entity, 'id=?', id),
+    ...lifecycle(run, get, auditSubject),
+    get,
     owned: (subject) => many('workspace', 'subject=?', subject),
     async learners(workspace, ids) {
       if (ids === undefined) return many('learner', 'workspace_id=?', workspace);
@@ -143,11 +174,14 @@ export function identitySql(run: Execute): IdentityStore {
       const { entity, id } = document;
       const values = [...indexes(document), JSON.stringify(document)];
       try {
+        const guard = await writeGuard(document);
         if (expected === 0) {
           const saved = await run(
             `INSERT INTO ${table} (entity,id,revision,${fields.join(',')},payload)
-             VALUES (?,?,1,${values.map(() => '?').join(',')}) ON CONFLICT DO NOTHING RETURNING id`,
-            [entity, id, ...values]
+             SELECT ?,?,1,${values.map(() => '?').join(',')} WHERE ${guard.sql}
+             ON CONFLICT DO NOTHING RETURNING id`,
+            [entity, id, ...values, ...guard.args],
+            guard.lock
           );
           return ok(saved.length === 1);
         }
@@ -158,10 +192,14 @@ export function identitySql(run: Execute): IdentityStore {
         const current = decode(entity, previous);
         if (!current.ok) return current;
         if (current.value.revision !== expected) return ok(false);
+        const prior = identityScope(current.value.value);
+        if (prior && (prior.workspaceId !== values[0] || prior.learnerId !== values[1]))
+          return fail('invalid');
         const saved = await run(
           `UPDATE ${table} SET revision=revision+1,${fields.map((f) => f + '=?').join(',')},payload=?
-           WHERE entity=? AND id=? AND revision=? AND payload=? RETURNING id`,
-          [...values, entity, id, expected, String(previous.payload)]
+           WHERE entity=? AND id=? AND revision=? AND payload=? AND ${guard.sql} RETURNING id`,
+          [...values, entity, id, expected, String(previous.payload), ...guard.args],
+          guard.lock
         );
         return ok(saved.length === 1);
       } catch {

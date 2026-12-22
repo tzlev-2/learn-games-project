@@ -43,7 +43,9 @@ export function workspaceService({ store, now }: IdentityOptions) {
       if (visible.has(grant.workspaceId) || !permissionsFor(subject, grant, [grant], at).length)
         continue;
       const workspace = unwrap(await store.get('workspace', grant.workspaceId))?.value;
-      if (workspace && workspace.created.subject === grant.created.subject)
+      if (!workspace || workspace.created.subject !== grant.created.subject) continue;
+      const learner = unwrap(await store.get('learner', grant.learnerId))?.value;
+      if (learner?.workspaceId === workspace.id)
         visible.set(workspace.id, summary(workspace, subject));
     }
     return { subject, email, workspaces: [...visible.values()] };

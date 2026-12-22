@@ -8,7 +8,7 @@ import {
   type Document
 } from 'learning-platform/identity';
 import type { Authenticate } from '../access';
-import { committed, hash, instant, teacher, unwrap, type IdentityOptions } from './support';
+import { hash, instant, teacher, unwrap, type IdentityOptions } from './support';
 
 function path(request: Request) {
   try {
@@ -45,7 +45,7 @@ export async function audit(
   allowed: boolean,
   target: string | null
 ) {
-  committed(
+  return unwrap(
     await store.write(
       {
         schemaVersion: 1,
@@ -119,11 +119,16 @@ export function authenticator(options: IdentityOptions): Authenticate {
     const scope = path(request);
     if (!scope) return null;
     let actor: Principal;
+    let auditScope: Scope = scope;
+    let auditTarget = scope.session ?? null;
     if (request.headers.has('authorization')) {
       const current = await device(request, options);
       if (!current) return null;
+      // גם סירוב בנתיב זר נשמר רק אצל התלמיד שאליו המכשיר משויך.
+      auditScope = current;
       const matches =
         current.workspaceId === scope.workspaceId && current.learnerId === scope.learnerId;
+      if (!matches) auditTarget = null;
       actor = {
         subject: current.deviceId,
         workspaceId: current.workspaceId,
@@ -136,15 +141,20 @@ export function authenticator(options: IdentityOptions): Authenticate {
       actor = await teacherActor(options, current.subject, scope);
     }
     if (scope.session) {
-      await audit(
+      const recorded = await audit(
         options.store,
-        scope,
+        auditScope,
         actor.subject,
         instant(options.now),
         actor.permissions.includes('learning.typing.read') ? 'typing' : 'events',
         actor.permissions.includes('learning.events.read'),
-        scope.session
+        auditTarget
       );
+      // מחיקה שהחלה אחרי אימות ההרשאה חוסמת גם את כתיבת הבקרה וגם את הקריאה.
+      if (!recorded) {
+        if (request.headers.has('authorization')) return null;
+        return { ...actor, learners: [], permissions: [] };
+      }
     }
     return actor;
   };
