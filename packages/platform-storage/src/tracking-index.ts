@@ -115,18 +115,17 @@ export function trackingIndex(query: Query, write: Write) {
   function resume(key: Key, probes: readonly Observation[]) {
     return safe<Snapshot | null>(async () => {
       const [head] = await query(
-        `SELECT h.rev,c.revision,c.payload,c.dirty,h.last_position FROM
+        `SELECT h.rev,c.revision,c.payload,c.dirty,h.last_position,
+                CASE WHEN ${trackingBlocked} THEN 1 ELSE 0 END AS blocked FROM
            (SELECT (SELECT MAX(revision) FROM ${tables.tracking} WHERE ${byKey}) AS rev,
                    (SELECT MAX(sequence) FROM ${positions} WHERE ${byKey}) AS last_position) h
          LEFT JOIN (SELECT revision,payload,dirty FROM ${checkpoints} WHERE ${byKey} ORDER BY revision DESC LIMIT 1) c ON 1=1`,
-        [...args(key), ...args(key), ...args(key)]
+        [...(await trackingDigests(key)), ...args(key), ...args(key), ...args(key)]
       );
+      // בודקים גם כשהיסטוריה ישנה הוחזרה לצד סימן המחיקה.
+      if (head.blocked === 1) return fail('forbidden');
       if (head.revision === null) {
         if (head.rev !== null) return ok(null);
-        // אצווה מאוחרת שמתחילה באמצע מפגש שנמחק חייבת להידחות כבר כאן,
-        // לפני שהשירות מפרש את היעדר היומן כפער ומבקש לשלוח אותו מחדש.
-        if ((await query(`SELECT 1 WHERE ${trackingBlocked}`, await trackingDigests(key))).length)
-          return fail('forbidden');
         return head.last_position === null
           ? ok({ checkpoint: null, matches: [] })
           : fail('corrupt');
@@ -179,6 +178,8 @@ export function trackingIndex(query: Query, write: Write) {
       const state = readCheckpoint(key, checkpoint);
       if (!state.ok) return state;
       if (state.value.revision !== rows.length) return fail('corrupt');
+      if ((await query(`SELECT 1 WHERE ${trackingBlocked}`, await trackingDigests(key))).length)
+        return ok(false);
       // אם המקור נערך מבחוץ, נקודה קיימת מאותה גרסה חייבת להתאים גם לחישוב החוזר.
       const [current] = await query(
         `SELECT payload FROM ${checkpoints} WHERE ${byKey} AND revision=?`,

@@ -111,6 +111,10 @@ export function memory(): Stores {
   return {
     content: {
       list: c.list,
+      mediaErased: (workspaceId, ref) =>
+        safe(async () =>
+          ok(contentBlocked.has(await mediaDigest({ workspaceId, learnerId: '' }, ref)))
+        ),
       eraseLearner: ({ ...scope }, remove) =>
         safe(async () => {
           if (!validLearner(scope)) return fail('invalid');
