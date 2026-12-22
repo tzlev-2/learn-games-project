@@ -65,7 +65,6 @@
       {#each ['game', 'words'] as const as id}
         <button
           aria-pressed={game === id}
-          class:primary={game === id}
           onclick={() => {
             game = id;
             selected = '';

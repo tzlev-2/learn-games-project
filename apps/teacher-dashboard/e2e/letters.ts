@@ -56,7 +56,7 @@ const current: LetterSession['info'] = {
       {
         ...target,
         target: 'ga',
-        size: 1,
+        size: 2,
         contrast: 'neither',
         questions: 1,
         firstCorrect: 1,
@@ -140,7 +140,7 @@ const data = [
   ...[2, 3, 4, 5].map((q) => choice(q, 'ba', 'ba', board)),
   ...[6, 7].map((q) => choice(q, 'g__none', 'g__none', ['b__none', 'g__none', 'd__none'])),
   choice(8, 'd__kamatz', 'da', ['da', 'd__kamatz']),
-  choice(9, 'ga', 'ga', ['ga']),
+  choice(9, 'ga', 'ga', ['ga', 'b__hirik']),
   choice(10, 'old-label', 'old-label')
 ];
 const events = data.map((data, i) => ({
@@ -240,7 +240,7 @@ export async function testLetterReports(browser: Browser) {
   await shown(t.map);
   await shown(t.times(2));
   await shown(t.difference(20));
-  await shown(t.ratio(9, 12));
+  await shown(t.ratio(10, 13));
   assert.equal(visits.filter((path) => path.endsWith('/events')).length, 0);
   const cell = page.getByRole('button', { name: /בית דגושה פתח/ });
   assert.match(await cell.innerText(), /7\/10/);

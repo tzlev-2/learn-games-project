@@ -12,7 +12,7 @@
       <div class="actions">
         <bdi class="target">{pair?.display}</bdi>
         <strong>{pair?.letter.name} · {pair?.vowel.displayName}</strong>
-        {#if group.size > 1}<span>{t.contrasts[group.contrast]}</span>{/if}
+        <span>{t.contrasts[group.contrast]}</span>
       </div>
       <small
         ><bdi dir="ltr">{group.grid}</bdi> · {t.size(group.size)} · {t.voice(group.voice)}</small
@@ -26,7 +26,7 @@
         </div>
       {:else}
         <p>
-          {t.excluded} · {group.ambiguous ? t.ambiguous : t.single} · {t.recorded(group.questions)}
+          {t.excluded} · {t.ambiguous} · {t.recorded(group.questions)}
         </p>
       {/if}
     </li>

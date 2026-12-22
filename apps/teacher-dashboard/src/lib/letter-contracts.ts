@@ -5,7 +5,13 @@ import {
   makePair,
   isValidLetterVowel
 } from 'learn-booster-kit/content/hebrew-letters';
-import { defaultActivities, learningEvents, type Observation } from 'learning-platform';
+import {
+  acceptsEvents,
+  defaultActivities,
+  learningEvents,
+  pin,
+  type Observation
+} from 'learning-platform';
 import { events, summary } from './contracts';
 
 // שמות, צורות מנוקדות ומזהים היסטוריים מגיעים מאותו ספק שמשמש במשחק.
@@ -28,7 +34,7 @@ const group = type({
   contrast: "'sameLetter'|'sameVowel'|'both'|'neither'",
   ambiguous: 'boolean',
   grid,
-  size: positive,
+  size: count.atLeast(2),
   voice: 'boolean',
   questions: positive,
   firstCorrect: count,
@@ -37,7 +43,6 @@ const group = type({
 }).narrow(
   (g) =>
     g.size <= capacity[g.grid] &&
-    (g.size > 1 || (g.contrast === 'neither' && !g.ambiguous && !g.errors)) &&
     (g.contrast !== 'both' || g.size >= 3) &&
     g.firstCorrect + g.corrected <= g.questions &&
     g.errors >= g.questions - g.firstCorrect &&
@@ -53,7 +58,8 @@ const confusion = type({
 const identity = {
   schemaVersion: '1',
   gameId: "'find-letter-game'",
-  skillId: "'letter-recognition'"
+  skillId: "'letter-recognition'",
+  'content?': pin
 } as const;
 export const letterEvents = type({
   '+': 'reject',
@@ -81,8 +87,10 @@ export const letterSummary = type({
     groups: group.array(),
     confusions: confusion.array()
   }
-}).narrow(({ letters, metrics, count }) => {
+}).narrow(({ letters, metrics, count, content }) => {
   const { groups, legacy, medianMs, confusions } = letters;
+  // שאלות עבר עשויות להיות משויכות לאוסף. לוח מועשר לעולם אינו נשלח עם הפניה כזאת.
+  if (content && groups.length) return false;
   if ((groups.length === 0) !== (medianMs === null)) return false;
   const misses = new Map<string, number>();
   let questions = legacy;
@@ -92,17 +100,22 @@ export const letterSummary = type({
     questions += g.questions;
     first += g.firstCorrect;
     attempts += g.firstCorrect + g.errors + g.corrected;
-    if (!g.ambiguous && g.size > 1)
+    if (!g.ambiguous)
       misses.set(g.target, (misses.get(g.target) ?? 0) + g.questions - g.firstCorrect);
   }
   if (questions !== metrics.count || (legacy ? attempts > count : attempts !== count)) return false;
-  if (!legacy && metrics.first !== Math.round((100 * first) / questions)) return false;
+  // בשאלות עבר אין פירוט לפי לוח, אבל עדיין ידוע טווח הדיוק האפשרי.
+  if (
+    metrics.first < Math.round((100 * first) / questions) ||
+    metrics.first > Math.round((100 * (first + legacy)) / questions)
+  )
+    return false;
   for (const item of confusions) {
     const remaining = (misses.get(item.target) ?? 0) - item.count;
     if (remaining < 0) return false;
     misses.set(item.target, remaining);
   }
-  return true;
+  return [...misses.values()].every((n) => n === 0);
 });
 export type Group = typeof group.infer;
 export interface LetterSession {
@@ -127,25 +140,7 @@ const enriched = type({
   voice: 'boolean',
   grid
 });
-const options = cardId.array().atLeastLength(1).atMostLength(16);
-
-function readBoard(data: typeof enriched.infer) {
-  try {
-    const ids: unknown = JSON.parse(data.board);
-    if (
-      options.allows(ids) &&
-      ids.length <= capacity[data.grid] &&
-      new Set(ids).size === ids.length &&
-      ids.includes(data.target) &&
-      ids.includes(data.selected) &&
-      data.correct === (data.target === data.selected)
-    )
-      return ids;
-  } catch {
-    // תגובה פגומה לא תוצג, גם אם חלק מהכרטיסים תקינים.
-  }
-  return null;
-}
+const options = cardId.array().atLeastLength(2).atMostLength(16);
 
 export interface Choice {
   sequence: number;
@@ -165,28 +160,25 @@ export function choices(session: LetterSession, events: Observation[]): Choice[]
   )
     return null;
   const rows = learningEvents(session.id, events);
+  if (!acceptsEvents(activity, rows, session.info.content) || activity.consistent?.(rows) === false)
+    return null;
 
-  const prior = new Map<string, Choice>();
+  const numbers = new Map<string, number>();
   const result: Choice[] = [];
   for (const [i, row] of rows.entries()) {
     const { data } = row;
     const sequence = i + 1;
-    if (row.type !== 'question.attempt' || events[i].sequence !== sequence) return null;
+    if (events[i].sequence !== sequence) return null;
     let board: Choice['board'];
     if (enriched.allows(data)) {
-      const ids = readBoard(data);
-      if (!ids) return null;
+      // האימות המשותף כבר בדק את ה־JSON ואת כללי הלוח. כאן נדרשת גם צורת תצוגה לכל מזהה.
+      const ids: unknown = JSON.parse(data.board);
+      if (!options.allows(ids)) return null;
       board = { ids, grid: data.grid, voice: data.voice };
-    } else if (!legacy.allows(data) || !activity.accepts(row)) return null;
-    const previous = prior.get(data.question);
-    if (
-      previous &&
-      ((board && previous.data.correct) || JSON.stringify(previous.board) !== JSON.stringify(board))
-    )
-      return null;
-    const choice = { sequence, question: previous?.question ?? prior.size + 1, data, board };
-    prior.set(data.question, choice);
-    result.push(choice);
+    } else if (!legacy.allows(data)) return null;
+    const question = numbers.get(data.question) ?? numbers.size + 1;
+    numbers.set(data.question, question);
+    result.push({ sequence, question, data, board });
   }
-  return activity.consistent?.(rows) === false ? null : result;
+  return result;
 }

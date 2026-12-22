@@ -78,6 +78,7 @@ describe('חוזה סיכום אותיות', () => {
         { legacy: -1 },
         { medianMs: null },
         { events: [] },
+        { confusions: [] },
         { confusions: [{ ...confusion, choice: 'bad' }] },
         { confusions: [{ ...confusion, count: 2 }] },
         { confusions: [{ ...confusion, choice: group.target }] }
@@ -91,6 +92,7 @@ describe('חוזה סיכום אותיות', () => {
       { target: 'b__patah' },
       { contrast: 'all' },
       { size: 7 },
+      { size: 1, contrast: 'neither', firstCorrect: 5, errors: 0, corrected: 0 },
       { grid: '3x2' },
       { voice: 1 },
       { questions: 1.5 },
@@ -132,7 +134,6 @@ describe('התאמת הראיות לתנאי הבחירה', () => {
       corrected: 4,
       percent: 76,
       ambiguous: 5,
-      single: 5,
       small: false
     });
     expect(letterScore(groups, 'unique')).toMatchObject({
@@ -164,7 +165,7 @@ describe('התאמת הראיות לתנאי הבחירה', () => {
     );
     expect(vowels.map((v) => v.code)).toEqual(['patah', 'kamatz', 'hirik', 'none']);
     expect(rows[0].cells.map((c) => c.score?.percent)).toEqual([0, null, undefined, undefined]);
-    expect(rows[1].cells[0].score?.single).toBe(5);
+    expect(rows[1].cells[0].score?.questions).toBe(0);
     expect(matrix(groups, 'letter').rows[0].cells[0].score?.questions).toBe(0);
   });
   it('מצרף בלבול כיווני בין מפגשים בלי לשנות את המקור', () => {
@@ -314,6 +315,50 @@ describe('הפרדת משחקים והרשאות', () => {
     expect(
       choices({ ...session, info: { ...info, count: 1 } }, [{ ...attempts[0], data }])?.[0].board
     ).toBeUndefined();
+  });
+  it('מציג שאלות עבר עם שיוך היסטורי לאוסף, רק כשהשיוך בפירוט תואם לסיכום', async () => {
+    const content = { id: 'legacy', revision: 1 };
+    const old = {
+      ...info,
+      content,
+      count: 1,
+      metrics: { first: 0, count: 1, median: 1 },
+      letters: { ...letters, medianMs: null, legacy: 1, groups: [], confusions: [] }
+    };
+    const row = {
+      ...attempts[0],
+      data: {
+        question: 'q1',
+        target: 'past',
+        selected: 'label',
+        correct: false,
+        elapsedMs: 1000,
+        attempt: 1
+      }
+    };
+    expect(letterSummary.allows(old)).toBe(true);
+    const api = createClient(vi.fn());
+    for (const revision of [1, 2]) {
+      vi.stubGlobal('fetch', async () =>
+        ok({
+          ...details,
+          content: { ...content, revision },
+          events: [row]
+        })
+      );
+      const read = await letterTimeline(api, 'root', teacher, { id: 'old', info: old });
+      expect(read.ok).toBe(revision === 1);
+      if (read.ok) expect(read.value[0].board).toBeUndefined();
+    }
+  });
+  it('מחיל את סף שני הכרטיסים והקידוד האחיד של חוזה המכשיר גם בפירוט', () => {
+    for (const board of ['["ba"]', '["ba", "ga"]']) {
+      const row = {
+        ...attempts[0],
+        data: { ...attempts[0].data, board, selected: 'ba', correct: true }
+      };
+      expect(choices({ ...session, info: { ...info, count: 1 } }, [row])).toBeNull();
+    }
   });
   it('דוחה פער, כפילות, שינוי תנאים, כרטיס זר ונכונות לא עקבית', () => {
     const second = attempts[1];

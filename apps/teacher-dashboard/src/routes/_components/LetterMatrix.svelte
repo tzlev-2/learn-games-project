@@ -24,11 +24,7 @@
   <h3>{t.map}</h3>
   <div class="filters" role="group" aria-label={t.focus}>
     {#each ['all', 'vowel', 'letter', 'unique'] as const as key}
-      <button
-        aria-pressed={focus === key}
-        class:primary={focus === key}
-        onclick={() => (focus = key)}>{t.filters[key]}</button
-      >
+      <button aria-pressed={focus === key} onclick={() => (focus = key)}>{t.filters[key]}</button>
     {/each}
   </div>
   <div>
@@ -69,7 +65,7 @@
             {#each row.cells as cell}
               {@const s = cell.score}
               <td>
-                {#if s && (s.questions || s.ambiguous || s.single)}
+                {#if s && (s.questions || s.ambiguous)}
                   <button
                     class="cell"
                     style:--fill={s.small ? '0%' : (s.percent ?? 0) + '%'}
