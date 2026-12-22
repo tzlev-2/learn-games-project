@@ -1,13 +1,15 @@
 import { readDocument } from 'learning-core/document';
 import { advanceAssessment, readAssessmentCursor, type AssessmentCursor } from 'learning-engine';
 import { reading } from 'learning-engine/reading';
-import { validAttempts, type Activity, type ActivityProvider } from '../activities';
+import { acceptsEvents, validAttempts, type Activity, type ActivityProvider } from '../activities';
 import { ok, fail, type Key, type Result, type Snapshot } from '../contracts';
 import type { Batch, Observation, Publication } from '../schemas/v1';
 import { learningEvents, sameStream, selectFresh, type Stream, type Receipt } from '../tracking';
 import { checkpointV1, pointerV1 } from './v1';
+import { letterCheckpointV2 } from './letter-v2';
 
-export type Checkpoint = Omit<typeof checkpointV1.infer, 'assessment'> & {
+const checkpointSchema = checkpointV1.or(letterCheckpointV2);
+export type Checkpoint = Omit<typeof checkpointSchema.infer, 'assessment'> & {
   assessment?: AssessmentCursor;
 };
 export type Pointer = typeof pointerV1.infer;
@@ -19,7 +21,16 @@ export function readPointer(raw: unknown): Result<Pointer> {
 }
 
 export function readCheckpoint(key: Key, raw: unknown): Result<Checkpoint> {
-  const result = readDocument(raw, { version: 1, schema: checkpointV1 });
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    'activityVersion' in raw &&
+    typeof raw.activityVersion === 'number' &&
+    Number.isSafeInteger(raw.activityVersion) &&
+    raw.activityVersion > 2
+  )
+    return fail('future');
+  const result = readDocument(raw, { version: 1, schema: checkpointSchema });
   if (!result.ok) return fail(result.reason === 'future' ? 'future' : 'corrupt');
   const { assessment, ...state } = result.value;
   if (
@@ -82,7 +93,8 @@ function advance(
     revision,
     position: fresh.at(-1)!.sequence,
     kind,
-    activityVersion: 1
+    // נקודת עבר תקפה נשארת במקור. הגרסה מתקדמת רק עם הכתיבה הבאה או בבנייה מחדש.
+    activityVersion: activity.activityVersion ?? 1
   };
   if (kind === 'assessment') {
     const cursor = advanceAssessment(prior?.assessment, fresh, reading);
@@ -113,6 +125,8 @@ export function planContinuation(
   const activity = provider(info.gameId, info.skillId);
   if (!activity?.continuation) return fail('unsupported');
   if (checkpoint && checkpoint.kind !== activity.continuation) return fail('corrupt');
+  if (checkpoint && checkpoint.activityVersion > (activity.activityVersion ?? 1))
+    return fail('future');
   const position = checkpoint?.position ?? 0;
   const plan = selectFresh(position, matches, events);
   if (!plan.ok) return plan;
@@ -122,18 +136,15 @@ export function planContinuation(
     duplicates: events.length - fresh.length,
     nextSequence: position + fresh.length + 1
   };
-  if (!fresh.length) return ok({ receipt });
   const signals = learningEvents(key.id, fresh);
-  if (
-    !signals.every(
-      (e) => activity.accepts(e) && (!content || activity.matches?.(content, e) !== false)
-    )
-  )
-    return fail('invalid');
+  if (!acceptsEvents(activity, signals, info.content, content)) return fail('invalid');
   if (activity.continuation === 'question') {
     const ordered = [...matches].sort((a, b) => a.sequence - b.sequence);
-    if (!validAttempts(signals, learningEvents(key.id, ordered))) return fail('invalid');
+    const prior = learningEvents(key.id, ordered);
+    if (!acceptsEvents(activity, prior, info.content)) return fail('corrupt');
+    if (!validAttempts(signals, prior)) return fail('invalid');
   }
+  if (!fresh.length) return ok({ receipt });
   const state = advance(key, info, activity, (checkpoint?.revision ?? 0) + 1, fresh, checkpoint);
   if (!state.ok) return state;
   return ok({ receipt, write: { batch: { ...info, events: fresh }, checkpoint: state.value } });

@@ -15,7 +15,18 @@ export function readStoredBatch(raw: unknown): DocumentResult<StoredBatch> {
   });
   if (!envelope.ok) return envelope;
   const batch = readDocument(envelope.value.value, { version: 1, schema: v1.batch });
-  return batch.ok ? { ...envelope, value: { ...envelope.value, value: batch.value } } : batch;
+  if (!batch.ok) return batch;
+  const { gameId, skillId, events } = batch.value;
+  if (gameId === 'find-letter-game' && skillId === 'letter-recognition') {
+    for (const { type, data } of events) {
+      // הכללים המלאים נבדקים בפעילות. כאן מבדילים בין גרסה לא מוכרת למסמך פגום.
+      const version = data.boardVersion;
+      if (type !== 'question.attempt' || version === undefined || version === 1) continue;
+      const future = typeof version === 'number' && Number.isSafeInteger(version) && version > 1;
+      return { ok: false, reason: future ? 'future' : 'invalid' };
+    }
+  }
+  return { ...envelope, value: { ...envelope.value, value: batch.value } };
 }
 
 /** קורא פרסום שמור בלי לשנות את גרסת התוכן או את ההפניה למקור. */
