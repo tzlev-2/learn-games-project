@@ -1,9 +1,16 @@
 import { attempt } from './schemas/v4';
-import type { Evaluator } from 'learning-core';
+import { letterAttemptV1 } from './schemas/letter-board-v1';
+import type { Evaluator, LearningEvent } from 'learning-core';
 import { labels } from './language';
 
+/** אימות ניסיון מכשיר במשחק האותיות. שאלות עבר בלי לוח נשארות בחוזה המקורי. */
+export function validLetterAttempt(event: LearningEvent): boolean {
+	return letterAttemptV1.allows(event);
+}
+
 export const answers: Evaluator = {
-	accepts: (event) => attempt.allows(event),
+	accepts: (event) =>
+		event?.data?.boardVersion === undefined ? attempt.allows(event) : letterAttemptV1.allows(event),
 	describe: (e) => (e.data.correct ? labels.success : labels.miss),
 	metrics: [
 		{ id: 'first', label: labels.first, unit: '%', goal: { direction: 'min', value: 80, ceiling: 100 } },

@@ -2,7 +2,7 @@ import type { LearningEvent } from 'learning-core';
 import { readStoredBatch } from './documents';
 import { batch, type Publication, type Batch, type Observation } from './schemas/v1';
 import { ok, fail, type Result, type RecordVersion } from './contracts';
-import type { ActivityProvider, Activity } from './activities';
+import { acceptsEvents, type ActivityProvider, type Activity } from './activities';
 
 export type Stream = { info: Omit<Batch, 'events'>; events: Observation[]; activity: Activity };
 export function learningEvents(session: string, rows: readonly Observation[]): LearningEvent[] {
@@ -53,7 +53,8 @@ export function restore(
   }
   if (stream) {
     const events = learningEvents(session, stream.events);
-    if (!events.every(stream.activity.accepts) || stream.activity.consistent?.(events) === false)
+    const { activity, info } = stream;
+    if (!acceptsEvents(activity, events, info.content) || activity.consistent?.(events) === false)
       return fail('corrupt');
   }
   return ok(stream);
@@ -101,9 +102,7 @@ export function planBatch(
   if (!plan.ok) return plan;
   const fresh = plan.value;
   if (
-    !learningEvents(session, fresh).every(
-      (e) => activity.accepts(e) && (!content || activity.matches?.(content, e) !== false)
-    ) ||
+    !acceptsEvents(activity, learningEvents(session, fresh), info.content, content) ||
     activity.consistent?.(learningEvents(session, [...known, ...fresh])) === false
   )
     return fail('invalid');

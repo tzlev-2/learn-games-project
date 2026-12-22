@@ -1,19 +1,42 @@
-import type { Publication } from './schemas/v1';
+import type { Pin, Publication } from './schemas/v1';
 import type { LearningEvent, Evaluator } from 'learning-core';
-import { answers, spelling, reading, puzzle, recall, gingim } from 'learning-evaluators';
+import {
+  answers,
+  spelling,
+  reading,
+  puzzle,
+  recall,
+  gingim,
+  validLetterAttempt
+} from 'learning-evaluators';
 import { replay, report } from 'learning-engine';
 import { reading as curriculum } from 'learning-engine/reading';
+
+export { validLetterAttempt };
 
 export type Activity = {
   // ללא הצהרת המשך נשחזר את כל האירועים לפני בדיקת הרצף של ההרחבה.
   continuation?: 'independent' | 'question' | 'assessment';
+  activityVersion?: 1 | 2;
   accepts: (event: LearningEvent) => boolean;
+  acceptsPinned?: (event: LearningEvent) => boolean;
   consistent?: (events: readonly LearningEvent[]) => boolean;
   summarize: (events: readonly LearningEvent[]) => unknown;
   sensitive?: (event: LearningEvent) => boolean;
   matches?: (content: Publication, event: LearningEvent) => boolean;
 };
 export type ActivityProvider = (gameId: string, skillId: string) => Activity | undefined;
+
+/** אותו חוזה לאירוע חדש ולשחזור, גם כאשר גרסת התוכן עצמה לא נטענת. */
+export function acceptsEvents(
+  activity: Activity,
+  events: readonly LearningEvent[],
+  pin?: Pin,
+  content?: Publication
+) {
+  const accepts = pin && activity.acceptsPinned ? activity.acceptsPinned : activity.accepts;
+  return events.every((e) => accepts(e) && (!content || activity.matches?.(content, e) !== false));
+}
 
 // המעריכים הוותיקים מקבלים גם שדות נוספים. בכניסה לשרת הרשימה סגורה.
 function metrics(evaluator: Evaluator, keys: string[]): Activity {
@@ -33,11 +56,20 @@ export function validAttempts(
   for (const { data } of events) {
     const question = String(data.question);
     const previous = seen.get(question);
-    if (
-      (previous && previous.target !== data.target) ||
-      data.attempt !== Number(previous?.attempt ?? 0) + 1
-    )
-      return false;
+    if (data.attempt !== Number(previous?.attempt ?? 0) + 1) return false;
+    if (previous) {
+      if (previous.target !== data.target || previous.boardVersion !== data.boardVersion)
+        return false;
+      // רק בחוזה הלוח הצלחה מסיימת את השאלה. אין להשלים פרטים חסרים מניסיון אחר.
+      if (
+        data.boardVersion === 1 &&
+        (previous.correct ||
+          previous.board !== data.board ||
+          previous.grid !== data.grid ||
+          previous.voice !== data.voice)
+      )
+        return false;
+    }
     seen.set(question, data);
   }
   return true;
@@ -64,7 +96,16 @@ const activities = new Map<string, Activity>([
     }
   ],
   ['passcode-practice/recall', metrics(recall, ['guided'])],
-  ['find-letter-game/letter-recognition', question],
+  [
+    'find-letter-game/letter-recognition',
+    {
+      ...question,
+      activityVersion: 2,
+      acceptsPinned: question.accepts,
+      accepts: (event) =>
+        event?.data?.boardVersion === undefined ? question.accepts(event) : validLetterAttempt(event)
+    }
+  ],
   ['lotto-game/pair-matching', question],
   ['sort-cards-game/classification', question],
   ['train-addition-game/addition', question],
