@@ -141,14 +141,22 @@ export function createDeviceStore(name = 'learn-games-device', now = Date.now) {
     );
   }
 
-  function setTracking(grant: Grant, game: Game, revision: number, enabled: boolean) {
+  function setTracking(
+    grant: Grant,
+    game: Game,
+    revision: number,
+    enabled: boolean,
+    profile: string | null = null
+  ) {
     return authorized(grant, 'readwrite', [], async (tx, current) => {
       const choice = current.tracking[game];
       if (choice.revision !== revision) return fail('conflict');
-      if (choice.enabled === enabled) return ok(current);
+      const letterProfile = game === 'find-letter-game' ? (enabled ? profile : null) : current.letterProfile;
+      if (choice.enabled === enabled && letterProfile === current.letterProfile) return ok(current);
       // קוראים את הבחירה האחרת מאותה עסקה, גם כששני המשחקים משנים בחירה במקביל.
       const next = records.connection.read({
         ...current,
+        letterProfile,
         tracking: { ...current.tracking, [game]: { enabled, revision: revision + 1 } }
       });
       if (next.ok) tx.objectStore('connection').put(next.value, active);

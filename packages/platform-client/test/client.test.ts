@@ -103,6 +103,16 @@ describe('versioned documents', () => {
     ])
       expect(records.connection.read({ ...current, ...patch })).toEqual(fail('invalid'));
   });
+  it('does not silently attach older consent to the profile that opened the game', () => {
+    const current = connectionFor(grant, true);
+    const old = { schemaVersion: 3, grant, tracking: current.tracking };
+    old.tracking[letters.gameId] = { enabled: true, revision: 5 };
+    expect(records.connection.read(old)).toEqual(ok(current));
+    for (const letterProfile of [undefined, '', false, 'x'.repeat(257)])
+      expect(records.connection.read({ ...current, letterProfile })).toEqual(fail('invalid'));
+    const next = { ...current, letterProfile: 'local' };
+    expect(records.connection.read(next)).toEqual(ok(next));
+  });
   it('preserves pinned v1 queues and accepts only letter recognition without a pin', () => {
     const cursor = { ...stream, ...letters, written: 1, confirmed: 0 };
     const envelope = { ...stream, value: { schemaVersion: 1, ...letters, events: [event] } };

@@ -228,3 +228,46 @@ it('retains a denied session without blocking another, then cancels on device de
 		indexedDB.deleteDatabase(name);
 	}
 });
+
+it('binds letter consent to one local profile and preserves it when Wordys changes', async () => {
+	const name = 'device-' + crypto.randomUUID();
+	const store = createDeviceStore(name);
+	const identity: DeviceApi = {
+		start: async () => ({ ok: false, reason: 'invalid' }),
+		claim: async () => ({ ok: false, reason: 'invalid' }),
+		verify: async () => ({ ok: true, value: info })
+	};
+	let profile = 'first';
+	const device = createGameDevice({
+		game: letters.gameId,
+		profile: () => profile,
+		identity,
+		store,
+		tracking: unavailable
+	});
+	await store.choose(null, connectionFor(grant));
+	const close = device.connect();
+	try {
+		await vi.waitFor(() => expect(device.status.loaded).toBe(true));
+		await device.status.setTracking(true);
+		const save = device.capture(letters);
+		expect(save).toBeDefined();
+		await store.setTracking(grant, 'wordys-game', 0, true);
+		await device.status.refresh();
+		expect(device.status.tracking).toBe(true);
+		profile = 'second';
+		expect(device.status.tracking).toBe(false);
+		expect(device.status.otherProfile).toBe(true);
+		expect(device.capture(letters)).toBeUndefined();
+		expect(await save?.([event])).toBe(false);
+		await device.status.setTracking(true);
+		expect(device.status.tracking).toBe(true);
+		expect(await save?.([event])).toBe(false);
+		expect(await device.capture(letters)?.([event])).toBe(true);
+		profile = 'first';
+		expect(device.status.tracking).toBe(false);
+	} finally {
+		close();
+		indexedDB.deleteDatabase(name);
+	}
+});

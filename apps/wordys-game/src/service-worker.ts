@@ -31,6 +31,8 @@ worker.addEventListener('fetch', (event) => {
 	const request = event.request;
 	const url = new URL(request.url);
 	if (url.origin !== worker.location.origin || request.method !== 'GET') return;
+	// במסלול הניסוי היישום השני מתקין עובד משלו גם כשזה הביקור הראשון בו.
+	if (url.pathname === '/find-letter' || url.pathname.startsWith('/find-letter/')) return;
 	if (assets.has(url.pathname) && !url.search) {
 		event.respondWith(
 			caches.open(name).then(async (cache) => (await cache.match(request)) ?? fetch(request))

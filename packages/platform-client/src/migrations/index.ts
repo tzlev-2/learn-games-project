@@ -1,10 +1,11 @@
 import { readDocument, type DocumentResult } from 'learning-core/document';
+import * as v4 from '../schemas/connection-v4';
 import * as v3 from '../schemas/connection-v3';
 import * as v2 from '../schemas/connection-v2';
 import * as queue from '../schemas/queue-v2';
 import * as v1 from '../schemas/v1';
 import { fail, ok, type Result } from 'learning-platform';
-import { connectionFor } from '../model';
+import { connectionV3 } from '../model';
 
 function decoded<T>(result: DocumentResult<T>): Result<T> {
   if (result.ok) return ok(result.value);
@@ -33,16 +34,17 @@ function queueRecord<A, B>(
 // היסטוריה נפרדת לכל מסמך. אין מקור מוכר ללא מספר גרסה.
 export const records = {
   connection: {
-    versions: { 1: v1.connection, 2: v2.connection, 3: v3.connection },
+    versions: { 1: v1.connection, 2: v2.connection, 3: v3.connection, 4: v4.connection },
     read(raw: unknown) {
       return decoded(
         readDocument(raw, {
-          version: 3,
-          schema: v3.connection,
-          previous: { 1: v1.connection, 2: v2.connection },
+          version: 4,
+          schema: v4.connection,
+          previous: { 1: v1.connection, 2: v2.connection, 3: v3.connection },
           steps: {
             1: (old: typeof v1.connection.infer) => ({ ...old, schemaVersion: 2 }),
-            2: (old: typeof v2.connection.infer) => connectionFor(old.grant, old.tracking)
+            2: (old: typeof v2.connection.infer) => connectionV3(old.grant, old.tracking),
+            3: (old: typeof v3.connection.infer) => ({ ...old, schemaVersion: 4, letterProfile: null })
           }
         })
       );

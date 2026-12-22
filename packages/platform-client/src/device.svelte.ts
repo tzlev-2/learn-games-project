@@ -24,6 +24,7 @@ interface Providers {
 }
 interface Options extends Providers {
   game: Game;
+  profile?: () => string;
   clear?: () => void;
   update?: (transfer: Transfer) => Promise<Result<unknown>>;
 }
@@ -38,6 +39,7 @@ export function createGameDevice({
   tracking,
   store,
   clear,
+  profile,
   update = verify
 }: Options) {
   let current = $state.raw<Connection | null>(null);
@@ -199,15 +201,21 @@ export function createGameDevice({
     } else if (refresh) await refreshCurrent();
   }
 
+  function otherProfile() {
+    return !!profile && !!current?.tracking[game].enabled && profile() !== current.letterProfile;
+  }
+
   async function setTracking(enabled: boolean) {
-    if (!current || busy || current.tracking[game].enabled === enabled) return;
+    if (!current || busy || (enabled && profile && !profile())) return;
+    if (current.tracking[game].enabled === enabled && !otherProfile()) return;
     busy = true;
     const { signal } = controller;
     const saved = await store.setTracking(
       current.grant,
       game,
       current.tracking[game].revision,
-      enabled
+      enabled,
+      profile?.() ?? null
     );
     if (signal.aborted) return;
     busy = false;
@@ -263,12 +271,13 @@ export function createGameDevice({
 
   function capture(activity: Activity): Sink | undefined {
     const allowed = access();
-    if (!allowed || busy || !current?.tracking[game].enabled || !accepts(game, activity)) return;
+    if (!allowed || busy || !current?.tracking[game].enabled || !accepts(game, activity) || otherProfile())
+      return;
     const { grant } = current;
     const { revision } = current.tracking[game];
     const { signal } = controller;
     return async (events) => {
-      if (!allowed()) return false;
+      if (!allowed() || otherProfile()) return false;
       writing++;
       const saved = await store.append(grant, activity, events, revision);
       if (signal.aborted) return false;
@@ -340,7 +349,10 @@ export function createGameDevice({
       return current?.grant.nickname;
     },
     get tracking() {
-      return current?.tracking[game].enabled ?? false;
+      return !!current?.tracking[game].enabled && !otherProfile();
+    },
+    get otherProfile() {
+      return otherProfile();
     },
     get code() {
       return challenge?.code;
@@ -379,10 +391,11 @@ export function createGameDevice({
 }
 
 /** תרגול האותיות אינו מוריד ספריית מילים ואינו מצמיד גרסת תוכן. */
-export function createLetterDevice() {
+export function createLetterDevice(profile?: () => string) {
   const api = createHttpApi();
   const client = createGameDevice({
     game: letters.gameId,
+    profile,
     store: createDeviceStore(),
     identity: api,
     tracking: api

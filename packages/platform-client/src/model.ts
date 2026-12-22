@@ -1,4 +1,5 @@
 import type { Scope, Batch, Pin } from 'learning-platform';
+import type * as v4 from './schemas/connection-v4';
 import type * as v3 from './schemas/connection-v3';
 import type * as v2 from './schemas/connection-v2';
 import type * as queue from './schemas/queue-v2';
@@ -7,7 +8,7 @@ import type * as v1 from './schemas/v1';
 export type Device = typeof v2.device.infer;
 export type Grant = typeof v2.claim.infer;
 export type Challenge = typeof v1.challenge.infer;
-export type Connection = typeof v3.connection.infer;
+export type Connection = typeof v4.connection.infer;
 export type Game = keyof Connection['tracking'];
 export type Library = typeof v1.library.infer;
 export type Collection = typeof v1.collection.infer;
@@ -22,6 +23,10 @@ type StoredActivity = Omit<Batch, 'events' | 'schemaVersion'>;
 export type EventBatch = Batch & Activity;
 
 export function connectionFor(grant: Grant, wordys = false): Connection {
+  return { ...connectionV3(grant, wordys), schemaVersion: 4, letterProfile: null };
+}
+
+export function connectionV3(grant: Grant, wordys: boolean): typeof v3.connection.infer {
   return {
     schemaVersion: 3,
     grant,

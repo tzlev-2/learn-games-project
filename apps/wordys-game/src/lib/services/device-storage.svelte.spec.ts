@@ -354,7 +354,7 @@ describe('device IndexedDB', () => {
 			await store.cache(grant, { schemaVersion: 1, ...target(grant), collections: [] })
 		).toEqual(future);
 		await transaction((tx) => {
-			tx.objectStore('connection').put({ schemaVersion: 4 }, 'active');
+			tx.objectStore('connection').put({ schemaVersion: 5 }, 'active');
 		});
 		expect(await store.choose(grant, null)).toEqual(future);
 		expect(await store.active()).toEqual(future);
