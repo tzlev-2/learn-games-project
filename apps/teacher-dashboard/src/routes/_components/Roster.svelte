@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { Users, Plus, RefreshCw } from '$lib/icons';
   import { lang as t } from '$lib/language';
   import type { Learner } from '$lib/contracts';
@@ -8,6 +9,7 @@
     select,
     reload,
     owner,
+    pending,
     add
   }: {
     rows: Learner[];
@@ -15,8 +17,24 @@
     select: (student: Learner) => void;
     reload: () => void;
     owner: boolean;
+    pending: Snippet;
     add: () => void;
   } = $props();
+  const duplicates = $derived.by(() => {
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const { nickname } of rows) {
+      const name = nickname.normalize();
+      if (seen.has(name)) repeated.add(name);
+      seen.add(name);
+    }
+    return repeated;
+  });
+  function displayName(row: Learner) {
+    return owner && duplicates.has(row.nickname.normalize())
+      ? row.nickname + ' · ' + row.id
+      : row.nickname;
+  }
 </script>
 
 <aside class="panel">
@@ -35,7 +53,9 @@
           if (student?.id !== row.id) select(row);
         }}
       >
-        <span class="avatar">{Array.from(row.nickname)[0]}</span><bdi>{row.nickname}</bdi>
+        <span class="avatar" aria-hidden="true">{Array.from(row.nickname)[0]}</span><bdi
+          >{displayName(row)}</bdi
+        >
       </button>
     {/each}
   </div>
@@ -49,7 +69,8 @@
       e.currentTarget.value = student?.id ?? '';
     }}
   >
-    {#each rows as row}<option value={row.id}>{row.nickname}</option>{/each}
+    {#each rows as row}<option value={row.id}>{displayName(row)}</option>{/each}
   </select>
   {#if owner}<button class="add" onclick={add}><Plus />{t.newStudent}</button>{/if}
+  {@render pending()}
 </aside>
