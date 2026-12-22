@@ -148,3 +148,14 @@ test('היסטוריה ללא לוח לא הופכת לתצפית על הרכב 
   });
   expect(summary([legacy(1), choice(['ba', 'ga'])])).toMatchObject({ legacy: 1, medianMs: 100 });
 });
+
+test('שגיאת פענוח לוח אינה מייצרת סיכום חלקי', () => {
+  const first = choice(['ba', 'ga']);
+  const other = choice(['ga', 'ba'], 'ga', 'other');
+  for (const board of ['[', '["ga"]', '["ba","da"]', '["ga","unknown"]']) {
+    expect(letterSummary([first, { ...other, data: { ...other.data, board } }])).toEqual({
+      ok: false,
+      reason: 'corrupt'
+    });
+  }
+});

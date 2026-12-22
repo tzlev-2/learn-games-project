@@ -6,6 +6,7 @@ import { type Principal, type Stores, type Observation } from 'learning-platform
 import { decide, replay, response, type Action } from '../../../packages/learning-engine/src/index';
 import { reading } from '../../../packages/learning-engine/src/reading';
 import { services } from '../src/service';
+import { attempt } from './letter-fixture';
 
 const actor: Principal = {
   subject: 'teacher',
@@ -115,6 +116,27 @@ test('indexed attempts agree with replay across old and recent questions and the
     }
     await log.receive([question(1201, 2, 0)], false);
     await log.receive([question(1, 1, 0), question(1201, 13, 0), question(1202, 14, 0)]);
+    await log.verify();
+  } finally {
+    db.close();
+  }
+});
+
+test('enriched boards resume at the last attempt without fetching the journal', async () => {
+  const db = new Database(':memory:');
+  try {
+    const log = compare(sqlite(db), 'find-letter-game', 'letter-recognition');
+    const first = attempt(1, 'a', 1, 'ga');
+    await log.receive([first]);
+    const second = attempt(2, 'a', 2, 'da');
+    await log.receive([second]);
+    await log.receive(Array.from({ length: 100 }, (_, i) => attempt(i + 3, 'q' + i, 1, 'ba')));
+    const fixed = attempt(103, 'a', 3, 'ba');
+    const changed = { ...fixed, data: { ...fixed.data, board: '["ba","ga","da"]' } };
+    await log.receive([first, changed], false);
+    await log.receive([first, fixed, fixed]);
+    await log.receive([first, second, fixed]);
+    await log.receive([attempt(104, 'a', 4, 'ba')], false);
     await log.verify();
   } finally {
     db.close();
