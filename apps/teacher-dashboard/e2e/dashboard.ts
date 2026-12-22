@@ -2,8 +2,9 @@ import { testLetterReports } from './letters';
 import assert from 'node:assert/strict';
 import { chromium, type Route } from 'playwright';
 import { assign, draft, personalize, publish, type Edition } from 'learning-platform';
-import { lang as t } from '../src/lib/language';
+import { lang as t, privacyText } from '../src/lib/language';
 import type { Device, Invitation, Learner, Workspace } from '../src/lib/contracts';
+import { checkPrivacy } from './privacy';
 
 // כל הרשת מבודדת בדפדפן הבדיקה, לרבות תהליך ההפניה והקבצים הסטטיים.
 const origin = 'http://127.0.0.1:39101';
@@ -342,6 +343,8 @@ try {
   await shown(t.correctedWords);
   assert.equal(await button(t.details).count(), 0);
   assert.equal(await button(t.team).count(), 0);
+  assert.equal(await button(t.data).count(), 0);
+  assert.equal(await button(privacyText.pending).count(), 0);
   assert(!visits.some((url) => url.includes(secondary) && /(events|content)/.test(url)));
   await page.getByRole('combobox', { name: t.workspace, exact: true }).selectOption('example');
   await button(t.edit).waitFor();
@@ -351,6 +354,7 @@ try {
   assert.deepEqual(errors, []);
   await testLetterReports(browser);
   console.log('Dashboard browser flow passed');
+  await checkPrivacy(browser);
 } finally {
   await browser.close();
 }
