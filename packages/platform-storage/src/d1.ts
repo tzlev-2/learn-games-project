@@ -13,8 +13,9 @@ export function d1(db: D1Database) {
       if (!result.success) throw new Error('D1');
       return result.results;
     },
-    async (commands, projection) => {
-      // כל פקודה מוסיפה שורה אחת. כישלון בתנאי הגרסה מחזיר אפס בכל שאר הפקודות.
+    async (_, commands, append) => {
+      const projection = append?.projection;
+      // בהוספת אצוות מעקב כל פקודה מוסיפה שורה אחת. כישלון בתנאי הגרסה מחזיר אפס בשאר הפקודות.
       // שגיאה באחת מהן מבטלת את העסקה כולה, כולל הכתיבה ליומן.
       const statements = commands.map(({ sql, params, guarded }) =>
         db.prepare(guarded ?? sql).bind(...params)
@@ -33,23 +34,18 @@ export function d1(db: D1Database) {
             .bind(...values, ...values)
         );
       }
-      const results = await db.batch(statements);
+      const results = await db.batch<Record<string, unknown>>(statements);
       const inserted = results[0].results.length === 1;
       if (
         results.length !== statements.length ||
         results.some(
           (result, i) =>
-            !result.success || result.results.length !== Number(i < commands.length && inserted)
+            !result.success ||
+            (append && result.results.length !== Number(i < commands.length && inserted))
         )
       )
-        throw Error('D1 tracking');
-      return inserted;
-    },
-    async (commands) => {
-      const results = await db.batch(
-        commands.map(({ sql, params }) => db.prepare(sql).bind(...params))
-      );
-      if (results.some((result) => !result.success)) throw Error('D1 reindex');
+        throw Error('D1 batch');
+      return results.map((result) => result.results);
     }
   );
 }

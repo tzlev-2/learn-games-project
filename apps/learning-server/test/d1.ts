@@ -61,6 +61,8 @@ try {
     .bind(original)
     .run();
   for (let pass = 0; pass < 2; pass++) {
+    for (const step of migrations('content'))
+      for (const sql of step.statements) await catalog.prepare(sql).run();
     for (const step of migrations('tracking'))
       for (const sql of step.statements) await ledger.prepare(sql).run();
   }

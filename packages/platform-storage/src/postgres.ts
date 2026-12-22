@@ -17,15 +17,22 @@ export async function connectPostgres(url: string, domains: Domain[] = ['content
     });
     const stores = sqlStores(
       async (sql, args) => db.unsafe(parameters(sql), args),
-      async (commands) =>
-        db.begin(async (tx) => {
+      async (lock, commands, append) =>
+        db.begin('isolation level read committed', async (tx) => {
+          // לכל פקודה תמונת מצב חדשה אחרי ההמתנה. פרסומים מסתנכרנים לפי סביבה,
+          // וכתיבה, השלמה וניקוי של מעקב לפי תלמיד, גם בין חיבורים שונים.
+          await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))`;
           const run = ({ sql, params }: Command) => tx.unsafe(parameters(sql), params);
-          if (!(await run(commands[0])).length) return false;
+          const results = [await run(commands[0])];
+          if (append && !results[0].length) return results;
           for (const command of commands.slice(1)) {
-            if ((await run(command)).length !== 1) throw Error('tracking');
+            const rows = await run(command);
+            if (append && rows.length !== 1) throw Error('tracking');
+            results.push(rows);
           }
-          return true;
-        })
+          return results;
+        }),
+      'postgres'
     );
     return { stores, close: () => db.end() };
   } catch (error) {

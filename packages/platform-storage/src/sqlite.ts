@@ -11,15 +11,18 @@ export function sqlite(db: Database, domains: Domain[] = ['content', 'tracking']
   function run({ sql, params }: Command) {
     return db.query(sql).all(...params) as Record<string, unknown>[];
   }
-  const commit = db.transaction((commands: Command[]) => {
-    if (!run(commands[0]).length) return false;
+  const commit = db.transaction((commands: Command[], append: boolean) => {
+    const results = [run(commands[0])];
+    if (append && !results[0].length) return results;
     for (const command of commands.slice(1)) {
-      if (run(command).length !== 1) throw Error('tracking');
+      const rows = run(command);
+      if (append && rows.length !== 1) throw Error('tracking');
+      results.push(rows);
     }
-    return true;
+    return results;
   });
   return sqlStores(
     async (sql, params) => run({ sql, params }),
-    async (commands) => commit.immediate(commands)
+    async (_, commands, append) => commit.immediate(commands, !!append)
   );
 }

@@ -67,12 +67,34 @@ function invalidation(postgres: boolean) {
   ];
 }
 
+export const erased = { content: 'lg_content_erased_v1', tracking: 'lg_tracking_erased_v1' };
+export const erasing = 'lg_content_erasing_v1';
+export const erasureGuard = 'lg_erasure_guard_v1';
+
+// אלה אינדקסים פיזיים בלבד. אין בהם עותק של מסמך, מזהה תלמיד או מפתח קובץ.
+function erasure(domain: Domain) {
+  const statements = [
+    // תמיד ריקה. הבדיקה האחרונה בעסקה מבטלת מחיקה חלקית גם ב־D1.
+    `CREATE TABLE IF NOT EXISTS ${erasureGuard} (incomplete INTEGER NOT NULL CHECK (incomplete=0))`,
+    `CREATE TABLE IF NOT EXISTS ${erased[domain]} (
+       digest TEXT PRIMARY KEY NOT NULL CHECK (length(digest)=64)
+     )`
+  ];
+  if (domain === 'content')
+    statements.push(`CREATE TABLE IF NOT EXISTS ${erasing} (
+      workspace_digest TEXT PRIMARY KEY NOT NULL CHECK (length(workspace_digest)=64),
+      learner_digest TEXT NOT NULL CHECK (length(learner_digest)=64)
+    )`);
+  return { version: domain === 'tracking' ? 3 : 2, statements };
+}
+
 /** כל שלב ניתן להרצה חוזרת, גם לאחר עצירה בין פקודות של שדרוג מקומי. */
 export function migrations(domain: Domain, dialect: 'sqlite' | 'postgres' = 'sqlite') {
   return [
     { version: 1, statements: [migrationV1(domain)] },
     ...(domain === 'tracking'
       ? [{ version: 2, statements: [...trackingV2, ...invalidation(dialect === 'postgres')] }]
-      : [])
+      : []),
+    erasure(domain)
   ];
 }

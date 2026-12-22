@@ -14,10 +14,14 @@ export type Query = (
   params: (number | string)[]
 ) => Promise<Record<string, unknown>[]>;
 export type Command = { sql: string; params: (string | number)[]; guarded?: string };
-export type Commit = (
+export type Append = { projection?: { key: Key; revision: number } };
+// בכתיבת אצווה נדרשת שורה אחת בכל פקודה, למעט דחייה בפקודה הראשונה.
+// שאר העסקאות עשויות למחוק או להוסיף מספר משתנה של שורות.
+export type Write = (
+  lock: string,
   commands: Command[],
-  projection?: { key: Key; revision: number }
-) => Promise<boolean>;
+  append?: Append
+) => Promise<Record<string, unknown>[][]>;
 export const byKey = 'workspace_id=? AND learner_id=? AND stream_id=?';
 export const args = (key: Key) => [key.workspaceId, key.learnerId, key.id];
 

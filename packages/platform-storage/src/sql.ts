@@ -11,23 +11,36 @@ import {
 } from 'learning-platform';
 import { tables, type Domain } from './migration';
 import { trackingIndex } from './tracking-index';
-
-import { safe, records, byKey, args, type Query, type Command, type Commit } from './queries';
+import { publicationDigests, trackingDigests, workspaceDigest } from './erasure';
+import { contentErasure, trackingBlocked, trackingErasure } from './sql-erasure';
+import { safe, records, byKey, args, type Query, type Command, type Write } from './queries';
 export type { Command } from './queries';
 
 export function sqlStores(
   query: Query,
-  commit: Commit,
-  backfill = async (commands: Command[]) => {
-    for (const command of commands) await query(command.sql, command.params);
-  }
+  write: Write,
+  dialect: 'sqlite' | 'postgres' = 'sqlite'
 ): Stores {
   // בדיקת הגרסה וההוספה מתבצעות באותה פקודה. המפתח הייחודי מכריע גם בין שני כותבים במקביל.
-  const append = (which: Domain, key: Key, expected: number, payload: unknown): Command => ({
+  const append = (
+    which: Domain,
+    key: Key,
+    expected: number,
+    payload: unknown,
+    guard: Command
+  ): Command => ({
     sql: `INSERT INTO ${tables[which]} (workspace_id,learner_id,stream_id,revision,payload)
       SELECT ?,?,?,?,? WHERE (SELECT COALESCE(MAX(revision),0) FROM ${tables[which]} WHERE ${byKey})=?
+      AND NOT (${guard.sql})
       ON CONFLICT (workspace_id,learner_id,stream_id,revision) DO NOTHING RETURNING revision`,
-    params: [...args(key), expected + 1, JSON.stringify(payload), ...args(key), expected]
+    params: [
+      ...args(key),
+      expected + 1,
+      JSON.stringify(payload),
+      ...args(key),
+      expected,
+      ...guard.params
+    ]
   });
   const list =
     (which: Domain) =>
@@ -61,16 +74,32 @@ export function sqlStores(
       return records(which, rows);
     });
   }
-  const index = trackingIndex(query, backfill);
+  const index = trackingIndex(query, write);
+  const content = contentErasure(query, write, dialect);
   return {
     content: {
       list: list('content'),
-      publish: (key, expected, payload) =>
+      eraseLearner: content.eraseLearner,
+      publish: ({ ...key }, expected, payload) =>
         safe(async () => {
-          const document = readStoredPublication(payload);
+          const document = readStoredPublication(structuredClone(payload));
           if (!document.ok) return fail(document.reason === 'future' ? 'future' : 'invalid');
-          const { sql, params } = append('content', key, expected, document.value);
-          return ok((await query(sql, params)).length === 1);
+          const workspace = await workspaceDigest(key);
+          const digests = JSON.stringify(await publicationDigests(key, document.value.value));
+          const [rows] = await write(workspace, [
+            append('content', key, expected, document.value, {
+              sql: `${content.busy} OR ${content.forbidden}`,
+              params: [workspace, digests]
+            })
+          ]);
+          if (rows.length) return ok(true);
+          const [state] = await query(
+            `SELECT CASE WHEN ${content.forbidden} THEN 'forbidden' WHEN ${content.busy} THEN 'conflict' END AS reason`,
+            [digests, workspace]
+          );
+          if (state.reason === 'forbidden' || state.reason === 'conflict')
+            return fail(state.reason);
+          return ok(false);
         }),
       async get(key, revision) {
         const result = await read('content', key, revision);
@@ -78,18 +107,30 @@ export function sqlStores(
       }
     },
     tracking: {
+      ...trackingErasure(write),
       list: list('tracking'),
       resume: index.resume,
       rebuild: index.rebuild,
-      append: (key, expected, payload, checkpoint) =>
+      append: ({ ...key }, expected, payload, checkpoint) =>
         safe(async () => {
+          const params = await trackingDigests(key);
           const document = readStoredBatch(payload);
           if (!document.ok) return fail(document.reason === 'future' ? 'future' : 'invalid');
-          const first = append('tracking', key, expected, document.value);
-          if (!checkpoint) return ok(await commit([first]));
-          const commands = index.plan(key, expected, document.value.value, checkpoint);
+          const commands = checkpoint
+            ? index.plan(key, expected, document.value.value, checkpoint)
+            : ok([]);
           if (!commands.ok) return commands;
-          return ok(await commit([first, ...commands.value], { key, revision: expected + 1 }));
+          const first = append('tracking', key, expected, document.value, {
+            sql: trackingBlocked,
+            params
+          });
+          const [rows] = await write(params[0], [first, ...commands.value], {
+            projection: checkpoint ? { key, revision: expected + 1 } : undefined
+          });
+          if (rows.length) return ok(true);
+          if ((await query(`SELECT 1 WHERE ${trackingBlocked}`, params)).length)
+            return fail('forbidden');
+          return ok(false);
         }),
       history: (key) => read('tracking', key)
     }
