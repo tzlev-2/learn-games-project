@@ -16,7 +16,9 @@ import {
   type Result,
   type Snapshot
 } from 'learning-platform';
-import { args, byKey, safe, type Query, type Command } from './queries';
+import { args, byKey, safe, type Query, type Command, type Write } from './queries';
+import { learnerDigest, trackingDigests } from './erasure';
+import { trackingBlocked } from './sql-erasure';
 import { checkpoints, positions, tables } from './migration';
 
 function chunks<T>(values: readonly T[], size: number) {
@@ -47,7 +49,7 @@ function insert(table: string, columns: string, params: Command['params']): Comm
   };
 }
 
-export function trackingIndex(query: Query, backfill: (commands: Command[]) => Promise<void>) {
+export function trackingIndex(query: Query, write: Write) {
   // כל חיפוש משתמש במפתח ייחודי או באינדקס מסודר של השאלה. המספרים מחולקים לפי מגבלת D1.
   async function lookup(
     key: Key,
@@ -121,6 +123,10 @@ export function trackingIndex(query: Query, backfill: (commands: Command[]) => P
       );
       if (head.revision === null) {
         if (head.rev !== null) return ok(null);
+        // אצווה מאוחרת שמתחילה באמצע מפגש שנמחק חייבת להידחות כבר כאן,
+        // לפני שהשירות מפרש את היעדר היומן כפער ומבקש לשלוח אותו מחדש.
+        if ((await query(`SELECT 1 WHERE ${trackingBlocked}`, await trackingDigests(key))).length)
+          return fail('forbidden');
         return head.last_position === null
           ? ok({ checkpoint: null, matches: [] })
           : fail('corrupt');
@@ -168,7 +174,7 @@ export function trackingIndex(query: Query, backfill: (commands: Command[]) => P
   }
 
   // השלמה ניתנת לחידוש. השורות מצביעות רק על יומן שכבר קיים. הנקודה מתפרסמת בסוף בלבד.
-  function rebuild(key: Key, rows: RecordVersion[], checkpoint: Checkpoint) {
+  function rebuild({ ...key }: Key, rows: RecordVersion[], checkpoint: Checkpoint) {
     return safe<boolean>(async () => {
       const state = readCheckpoint(key, checkpoint);
       if (!state.ok) return state;
@@ -222,29 +228,40 @@ export function trackingIndex(query: Query, backfill: (commands: Command[]) => P
         seen.add(p.sequence);
       }
       const missing = expected.filter((p) => !seen.has(p.sequence));
+      // מחיקה יכולה להסתיים אחרי קריאת ההיסטוריה ובין אצוות. כל כתיבה בודקת
+      // שוב שהמקור עדיין קיים באותה גרסה, בתוך העסקה של אותו תלמיד.
+      const lock = await learnerDigest(key);
+      const head = `(SELECT MAX(revision) FROM ${tables.tracking} WHERE ${byKey})`;
+      const latest = [...args(key), rows.length];
       for (const part of chunks(missing, 1200)) {
-        await backfill(
+        await write(
+          lock,
           chunks(part, 12).map((group) => ({
-            sql: `INSERT INTO ${positions} (workspace_id,learner_id,stream_id,${columns}) VALUES
-            ${group.map(() => '(' + binds(8) + ')').join(',')} ON CONFLICT DO NOTHING`,
-            params: group.flatMap((p) => params(key, p))
+            sql: `WITH missing(${columns}) AS (VALUES ${group.map(() => '(?,?,?,?,?)').join(',')})
+              INSERT INTO ${positions} (workspace_id,learner_id,stream_id,${columns})
+              SELECT ?,?,?,CAST(schema_version AS INTEGER),CAST(revision AS INTEGER),
+                CAST(sequence AS INTEGER),event_id,question_id FROM missing
+              WHERE ${head}=? ON CONFLICT DO NOTHING`,
+            params: [...group.flatMap((p) => params(key, p).slice(3)), ...args(key), ...latest]
           }))
         );
       }
       const [count] = await query(
-        `SELECT COUNT(*) AS n FROM ${positions} WHERE ${byKey} AND revision<=?`,
-        [...args(key), rows.length]
+        `SELECT ${head} AS revision, COUNT(*) AS n FROM ${positions} WHERE ${byKey} AND revision<=?`,
+        [...args(key), ...latest]
       );
+      if (count.revision !== rows.length) return ok(false);
       if (Number(count.n) !== expected.length) return fail('corrupt');
-      await query(
-        `INSERT INTO ${checkpoints} (workspace_id,learner_id,stream_id,revision,payload)
-         SELECT ?,?,?,?,? WHERE (SELECT MAX(revision) FROM ${tables.tracking} WHERE ${byKey})=?
-         ON CONFLICT DO NOTHING`,
-        [...args(key), rows.length, JSON.stringify(checkpoint), ...args(key), rows.length]
-      );
-      await query(`UPDATE ${checkpoints} SET dirty=0 WHERE ${byKey} AND revision=? AND dirty=1`, [
-        ...args(key),
-        rows.length
+      await write(lock, [
+        {
+          sql: `INSERT INTO ${checkpoints} (workspace_id,learner_id,stream_id,revision,payload)
+            SELECT ?,?,?,?,? WHERE ${head}=? ON CONFLICT DO NOTHING`,
+          params: [...latest, JSON.stringify(checkpoint), ...latest]
+        },
+        {
+          sql: `UPDATE ${checkpoints} SET dirty=0 WHERE ${byKey} AND revision=? AND dirty=1`,
+          params: latest
+        }
       ]);
       const snapshot = await resume(key, []);
       if (!snapshot.ok) return snapshot;

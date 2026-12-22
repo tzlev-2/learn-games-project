@@ -32,6 +32,8 @@ type Listing = (scope: Scope, after?: string) => AsyncResult<Head[]>;
 export interface ContentStore {
   get(key: Key, revision?: number): AsyncResult<RecordVersion | null>;
   publish(key: Key, expectedRevision: number, payload: StoredPublication): AsyncResult<boolean>;
+  /** מסירים קבצים פרטיים ייחודיים לפני מחיקת ההקצאות. הסרה חוזרת של קובץ חסר חייבת להצליח. */
+  eraseLearner(scope: Scope, remove: (ref: Resource) => AsyncResult<boolean>): AsyncResult<boolean>;
   list: Listing;
 }
 // האינדקס מחזיר רק אירועים שהתבקשו לפי מזהה, מיקום או ניסיון אחרון בשאלה.
@@ -40,6 +42,10 @@ export interface Snapshot {
   matches: Observation[];
 }
 export interface TrackingStore {
+  /** מוחק את כל המפגשים והמידע הנגזר וחוסם קליטה חוזרת באותו תחום. */
+  eraseLearner(scope: Scope): AsyncResult<boolean>;
+  /** מחזיר false אם המפגש חסר או התקדם מאז בחירתו לניקוי. */
+  eraseSession(key: Key, expectedRevision: number): AsyncResult<boolean>;
   // null מציין שיש לאמת את המקור לפני שימוש באינדקס. ספק ישן יכול להישאר במסלול השחזור.
   resume?(key: Key, probes: readonly Observation[]): AsyncResult<Snapshot | null>;
   rebuild?(key: Key, rows: RecordVersion[], checkpoint: Checkpoint): AsyncResult<boolean>;
