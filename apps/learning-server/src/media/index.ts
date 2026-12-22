@@ -36,6 +36,7 @@ interface MediaOptions {
   authenticate: Authenticate;
   now: () => number;
   readContent(actor: Principal, key: Key, revision: number): Promise<Result<Edition>>;
+  available?(workspaceId: string, resource: Resource): Promise<boolean>;
 }
 
 const statuses = {
@@ -102,7 +103,7 @@ function contentPin(request: Request) {
 }
 
 /** נתיבים פרטיים בלבד. בודקים מחדש הרשאות והקצאה בכל קריאה, כולל גרסאות עבר. */
-export function createMediaApi({ store, authenticate, now, readContent }: MediaOptions) {
+export function createMediaApi({ store, authenticate, now, readContent, available }: MediaOptions) {
   const app = new Hono();
   const workspace = '/v1/workspaces/:workspace';
   const file = '/media/:key/:version';
@@ -114,6 +115,7 @@ export function createMediaApi({ store, authenticate, now, readContent }: MediaO
     kind?: MediaKind
   ): Promise<boolean> {
     if (!mayAttach(actor, scope) || !privateResource.allows(ref)) return false;
+    if (available && !(await available(scope.workspaceId, ref))) return false;
     const record = await store.read(scope.workspaceId, ref);
     return record.ok && (kind === undefined || record.value.metadata.mime.startsWith(kind + '/'));
   }
@@ -176,6 +178,7 @@ export function createMediaApi({ store, authenticate, now, readContent }: MediaO
       kind = referencedAs(edition.value, ref);
       if (!kind) return error(c, 'forbidden');
     }
+    if (available && !(await available(scope.workspaceId, ref))) return error(c, 'not_found');
     const result = await store.read(scope.workspaceId, ref);
     if (!result.ok) return error(c, result.reason);
     const { bytes, metadata } = result.value;

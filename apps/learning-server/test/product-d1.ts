@@ -5,6 +5,7 @@ import { client } from './identity/contract.ts';
 import { png } from './media/fixtures.ts';
 import { identityMigrations } from '../../../packages/platform-storage/src/identity/migration.ts';
 import { migrations } from '../../../packages/platform-storage/src/migration.ts';
+import { privacyContract } from './privacy/contract.ts';
 
 const result = await build({
   entryPoints: ['test/product-worker.ts'],
@@ -96,7 +97,28 @@ try {
   await call(first + '/devices/' + id, owner, 'DELETE');
   assert.equal((await file(first)).status, 401);
   await call(session + '/events', headers, 'POST', batch, 401);
-  console.log('Isolated D1 stores, R2, pairing, replay, report and revocation OK');
+  const { scope, unique } = await privacyContract(send);
+  for (const [name, tables] of [
+    ['IDENTITY', ['lg_identity_v1']],
+    ['CONTENT', ['lg_content_v1']],
+    ['TRACKING', ['lg_tracking_v1', 'lg_tracking_positions_v1', 'lg_tracking_checkpoints_v1']]
+  ] as const) {
+    const database = await mf.getD1Database(name);
+    for (const table of tables) {
+      const where =
+        name === 'IDENTITY' ? 'learner_id=?1 OR id=?1 OR instr(payload,?1)>0' : 'learner_id=?1';
+      assert.equal(
+        await database
+          .prepare('SELECT 1 FROM ' + table + ' WHERE ' + where)
+          .bind(scope.learnerId)
+          .first(),
+        null
+      );
+    }
+  }
+  const bucket = await mf.getR2Bucket('MEDIA');
+  assert.ok(!(await bucket.list()).objects.some((entry) => entry.key.includes(unique.key)));
+  console.log('Isolated D1 stores, R2, pairing, replay, report, revocation and erasure OK');
 } finally {
   await mf.dispose();
 }
