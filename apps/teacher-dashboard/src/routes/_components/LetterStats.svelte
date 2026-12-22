@@ -31,11 +31,10 @@
   {:else}
     <p>{t.noBoards}</p>
   {/if}
-  {#if legacy || score.ambiguous || score.single}
+  {#if legacy || score.ambiguous}
     <small class="omitted">
       <strong>{t.omitted}</strong>
       {#if score.ambiguous}<span>{t.ambiguous} · {score.ambiguous}</span>{/if}
-      {#if score.single}<span>{t.single} · {score.single}</span>{/if}
       {#if legacy}<span>{t.legacy} · {legacy}</span>{/if}
     </small>
   {/if}

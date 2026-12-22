@@ -24,11 +24,9 @@ export function letterScore(groups: Group[], focus: Focus = 'all') {
     firstCorrect = 0,
     errors = 0,
     corrected = 0;
-  let ambiguous = 0,
-    single = 0;
+  let ambiguous = 0;
   for (const g of groups) {
     if (g.ambiguous) ambiguous += g.questions;
-    else if (g.size === 1) single += g.questions;
     if (!included(g, focus)) continue;
     questions += g.questions;
     firstCorrect += g.firstCorrect;
@@ -41,7 +39,6 @@ export function letterScore(groups: Group[], focus: Focus = 'all') {
     errors,
     corrected,
     ambiguous,
-    single,
     percent: questions ? Math.round((100 * firstCorrect) / questions) : null,
     small: questions > 0 && questions < smallSample
   };

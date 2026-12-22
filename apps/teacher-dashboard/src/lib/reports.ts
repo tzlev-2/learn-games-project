@@ -1,5 +1,5 @@
 import { typingRows, spelling } from 'learning-evaluators';
-import { learningEvents, type Pin } from 'learning-platform';
+import { learningEvents, sameStream, type Pin } from 'learning-platform';
 import { collect, type Client, type ResponseTask } from './api';
 import {
   letterSummary,
@@ -145,6 +145,7 @@ export async function letterTimeline(
     letterEvents
   );
   if (!result.ok) return result;
+  if (!sameStream(session.info, result.value)) return { ok: false, reason: 'invalidResponse' };
   const rows = choices(session, result.value.events);
   return rows ? { ok: true, value: rows } : { ok: false, reason: 'invalidResponse' };
 }
