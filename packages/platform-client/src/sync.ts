@@ -95,15 +95,17 @@ export async function deliver(
   if (!permitted.ok) return permitted;
   let sent = 0;
   let blocked: string | undefined;
+  let refusal: Result<never> | undefined;
   while (!signal.aborted) {
     const next = await store.first(grant, game, revision, blocked);
     // כיבוי מעקב בלשונית אחרת אינו ביטול צימוד בשרת.
     if (!next.ok && next.reason === 'storage') return { ok: false, reason: 'local' };
     if (!next.ok) return next.reason === 'forbidden' ? { ok: false, reason: 'changed' } : next;
-    if (!next.value) return blocked ? fail('unsupported') : ok(sent);
+    if (!next.value) return refusal ?? ok(sent);
     if (signal.aborted) return { ok: false, reason: 'changed' };
     const answer = await destination.send(grant, signal, next.value);
-    if (!answer.ok && answer.reason === 'unsupported') {
+    if (!answer.ok && ['unsupported', 'conflict', 'gap', 'invalid'].includes(answer.reason)) {
+      refusal ??= answer;
       // אין אישור למחיקת הדיווח. ממשיכים למפגש הבא בלי לדלג על אירוע בתוך מפגש.
       blocked = next.value.session;
       continue;

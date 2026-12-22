@@ -135,13 +135,13 @@ try {
     window.played = [];
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = async function () {
-      this.addEventListener(
-        "timeupdate",
-        () => {
-          if (this.currentTime > 0) window.played.push(this.src);
-        },
-        { once: true },
-      );
+      // איפוס currentTime במשוב עשוי לשלוח timeupdate באפס לפני תחילת הניגון.
+      const progressed = () => {
+        if (this.currentTime <= 0) return;
+        this.removeEventListener("timeupdate", progressed);
+        window.played.push(this.src);
+      };
+      this.addEventListener("timeupdate", progressed);
       await play.call(this);
     };
   });

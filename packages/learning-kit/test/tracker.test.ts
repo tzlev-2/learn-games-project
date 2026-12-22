@@ -190,8 +190,8 @@ it('captures rapid choices synchronously before local load or confirmation, shar
 		received.push(...events);
 		return confirmation.promise;
 	});
-	const other = { id: 'b', display: 'B' };
-	const details = { boardVersion: 1, board: '["a","b"]', grid: '2x3', voice: false };
+	const other = { id: 'ba', display: 'B' };
+	const details = { boardVersion: 1, board: '["a","ba"]', grid: '2x3', voice: false };
 	const board = [target, other];
 	const q = session.startQuestion({ target, board, voice: false }, details);
 	board.reverse();
@@ -205,7 +205,7 @@ it('captures rapid choices synchronously before local load or confirmation, shar
 		[101, 1, 1, false],
 		[107, 7, 2, true],
 	]);
-	expect(received.map((e) => e.data.board)).toEqual(['["a","b"]', '["a","b"]']);
+	expect(received.map((e) => e.data.board)).toEqual(['["a","ba"]', '["a","ba"]']);
 	expect(received[1].data.question).toBe(received[0].data.question);
 	expect(received[1].id).not.toBe(received[0].id);
 	const saved = Promise.withResolvers<void>();

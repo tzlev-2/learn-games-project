@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
 import { type } from 'arktype';
 import { observation, validLetterAttempt, learningEvents } from 'learning-platform';
+import { readLearnerExport } from 'learning-platform/privacy';
 import { serveLocal } from '../src/local-runtime';
 import { connectLocalProduct } from '../src/local-product';
 import { createTestAuth } from '../test/auth/provider';
@@ -12,7 +13,7 @@ import { checkLayout, lostReceipt, profile } from './fixtures';
 import { teacherApi } from './access';
 import { login, approve } from './teacher';
 import { lessonSettings, letterPanel, playLetters, startCode, waitForShell } from './letter-game';
-import { lang, letters } from '../../teacher-dashboard/src/lib/language';
+import { lang, letters, privacyText } from '../../teacher-dashboard/src/lib/language';
 import { language, teacherText as t } from '../../find-letter-game/src/lib/services/language';
 import { deviceText } from '../../wordys-game/src/lib/services/language';
 
@@ -145,6 +146,7 @@ async function permissions(
       await api(path + '/invitations', 'POST', { email, role, expiresAt: Date.now() + 3600000 })
     );
     await viewer('/v1/invitations/accept', 'POST', { token: offer.token });
+    await viewer(path + '/privacy/export', 'GET', undefined, 403);
     assert.deepEqual(await viewer(meeting.route + '/summary'), meeting.summary);
     if (role === 'summary') await viewer(detail, 'GET', undefined, 403);
     else assert.deepEqual(await viewer(detail), await api(detail));
@@ -281,6 +283,53 @@ try {
     assert.deepEqual(rows.assert(await api(path + '/sessions')).length, 1);
     assert.deepEqual([...desktop.errors, ...guest.errors, ...tablet.errors], []);
     console.log('Offline revocation, local cleanup and no late delivery OK');
+
+    // צימוד חדש באותו מקור מחייב אישור מעקב חדש, גם אחרי הפעלה באותו פרופיל.
+    await tablet.page.goto(gameOrigin + home);
+    await pair(tablet.page, owner);
+    const overview = type({
+      workspaceId: 'string',
+      learnerId: 'string',
+      retentionDays: 'null',
+      events: '6'
+    }).assert(await api(path + '/privacy'));
+    await api(path + '/privacy/retention', 'PUT', {
+      workspaceId: overview.workspaceId,
+      learnerId: overview.learnerId,
+      retentionDays: 14
+    });
+    const data = readLearnerExport(await api(path + '/privacy/export'));
+    assert.ok(data.ok && data.value.retentionDays === 14);
+    assert.equal(data.value.sessions.length, 1);
+    assert.deepEqual(
+      data.value.sessions[0].events,
+      type({ events: observation.array() }).assert(await api(meeting.route + '/events')).events
+    );
+    await tablet.context.setOffline(true);
+    await tablet.page.getByRole('button', { name: language.startButtonLabel }).click();
+    await tablet.page.locator('.letter-card').first().click();
+    await tablet.page.locator('[data-pending]').waitFor();
+    const button = (name: string) => owner.getByRole('button', { name, exact: true });
+    await button(lang.data).click();
+    await button(privacyText.erase).click();
+    await button(privacyText.confirmErase).click();
+    await owner.getByText('Other', { exact: true }).first().waitFor();
+    const remaining = rows.assert(await api(path.slice(0, path.lastIndexOf('/'))));
+    assert.deepEqual(
+      remaining.map((row) => row.id),
+      [second.split('/').at(-1)!]
+    );
+    await api(meeting.route + '/summary', 'GET', undefined, 403);
+    await tablet.context.setOffline(false);
+    await tablet.page.getByText(t.error.revoked, { exact: true }).waitFor();
+    await cleared(tablet.page);
+    await tablet.page.goto(gameOrigin + '/select');
+    await tablet.page.locator('[data-pairing-gate]').waitFor();
+    assert.equal(await tablet.page.locator('[data-assignment]').count(), 0);
+    assert.equal(fault.stats().accepted, 6);
+    assert.deepEqual(await api(second + '/sessions'), []);
+    assert.deepEqual([...desktop.errors, ...guest.errors, ...tablet.errors], []);
+    console.log('Re-pairing, retention, export, erasure and offline queue purge OK');
   } finally {
     await Promise.allSettled([desktop, tablet, guest].map((p) => p?.context.close()));
     await site.shutdown();

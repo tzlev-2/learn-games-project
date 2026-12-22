@@ -53,6 +53,9 @@ export async function letterFixture(db: Database) {
       async create() {
         return fail('forbidden');
       },
+      async remove() {
+        return fail('forbidden');
+      },
       async read() {
         return fail('forbidden');
       }

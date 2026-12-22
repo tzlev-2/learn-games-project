@@ -188,7 +188,11 @@ it('pairs the letter client without content, retries the same batch and disconne
 	}
 });
 
-it('retains a denied session without blocking another, then cancels on device denial', async () => {
+it.each([
+	['forbidden', 403, 'failed'],
+	['conflict', 409, 'conflict'],
+	['gap', 409, 'gap']
+] as const)('isolates a %s response, then cancels on device denial', async (reason, code, issue) => {
 	const name = 'device-' + crypto.randomUUID();
 	const store = createDeviceStore(name);
 	await store.choose(null, connectionFor(grant));
@@ -204,7 +208,7 @@ it('retains a denied session without blocking another, then cancels on device de
 		requests.push(session);
 		if (revoked) return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
 		if (session === 'practice')
-			return Response.json({ ok: false, reason: 'forbidden' }, { status: 403 });
+			return Response.json({ ok: false, reason }, { status: code });
 		return Response.json({ ok: true, value: { accepted: 1, duplicates: 0, nextSequence: 2 } });
 	});
 	const { status, connect } = createGameDevice({
@@ -215,7 +219,7 @@ it('retains a denied session without blocking another, then cancels on device de
 	});
 	const close = connect();
 	try {
-		await vi.waitFor(() => expect(status.delivery).toBe('failed'));
+		await vi.waitFor(() => expect(status.delivery).toBe(issue));
 		expect(status.connected).toBe(true);
 		expect(requests).toEqual(['practice', 'second']);
 		expect(status.pending).toBe(2);
