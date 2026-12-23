@@ -169,6 +169,13 @@ try {
   assert.equal(await field.count(), 0);
   await second.getByRole('link', { name: portalText.pair.wordys }).click();
   await second.getByText(deviceText.untilRevoked, { exact: true }).waitFor();
+  // מכשיר מחובר אינו מוחלף בשקט. קודם ניתוק מפורש, ואז אותו אישור.
+  await teacher.getByRole('button', { name: lang.makeLink, exact: true }).click();
+  await second.goto(await field.inputValue());
+  await second.getByRole('heading', { name: portalText.pair.already + ' Sample' }).waitFor();
+  await second.getByRole('button', { name: portalText.pair.replace, exact: true }).click();
+  await second.getByRole('button', { name: portalText.pair.confirm, exact: true }).click();
+  await second.getByRole('heading', { name: portalText.pair.connected + ' Sample' }).waitFor();
   const late = await open('late', port);
   pages.push(late);
   await late.goto(link);
