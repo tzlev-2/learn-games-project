@@ -145,11 +145,12 @@ export function privacyService({ identity, content, tracking, media, now }: Priv
         assignments.push(unwrap(assignmentData(entry.id, row)));
       }
     }
-    const { nickname } = await learner(scope);
+    const { nickname, group } = await learner(scope);
     const exportedAt = instant(now);
     const document = readLearnerExport({
       schemaVersion: 1,
       nickname,
+      ...(group !== null && { group }),
       exportedAt,
       retentionDays,
       sessions: history.data,

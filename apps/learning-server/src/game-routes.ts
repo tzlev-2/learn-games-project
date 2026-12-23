@@ -6,6 +6,8 @@ export type GameSite = 'worker' | 'portal';
 /** בפורטל כל משחק יושב תחת הנתיב הקבוע שלו באתר המשחקים. */
 export function gameLink(path: string, site: GameSite = 'worker') {
   if (path === '/wordys') return site === 'portal' ? '/games/wordys/select' : '/select';
+  // דף החיבור בקישור נמצא רק בפורטל. האסימון נשאר אחרי # ואינו נשלח לשרת בהפניה.
+  if (path === '/pair') return site === 'portal' ? '/pair' : undefined;
   if (path === letterBase || path === letterBase + '/')
     return site === 'portal' ? '/games/find-letter/' : letterBase + '/';
 }

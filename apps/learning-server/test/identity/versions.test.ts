@@ -20,7 +20,15 @@ function documents() {
   const tokenHash = id.replaceAll('-', '').repeat(2);
   return [
     { ...common, entity: 'workspace', created, name: 'Team', kind: 'organization' },
-    { ...common, entity: 'learner', workspaceId: id, created, nickname: 'One' },
+    {
+      ...common,
+      schemaVersion: 2,
+      entity: 'learner',
+      workspaceId: id,
+      created,
+      nickname: 'One',
+      group: null
+    },
     {
       ...common,
       entity: 'invitation',

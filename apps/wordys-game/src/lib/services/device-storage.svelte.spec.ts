@@ -56,6 +56,7 @@ const letter = {
 };
 const identity: DeviceApi = {
 	start: async () => ({ ok: false, reason: 'invalid' }),
+	preview: async () => ({ ok: false, reason: 'invalid' }),
 	claim: async () => ({ ok: false, reason: 'invalid' }),
 	verify: async () => ({ ok: true, value: grant })
 };

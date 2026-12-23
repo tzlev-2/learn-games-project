@@ -1,7 +1,7 @@
 import { type } from 'arktype';
 import type { Scope } from 'learning-platform';
 import { paired, time } from 'learning-platform/identity';
-import { attempt, limits } from './limits';
+import { attempt, daily, limits } from './limits';
 import {
   committed,
   hash,
@@ -14,6 +14,7 @@ import {
 } from './support';
 
 const lifetime = 5 * 60_000;
+const linkLifetime = 60 * 60_000;
 const empty = type({ '+': 'reject' });
 const codeRequest = type({ '+': 'reject', code: type(/^\d{8}$/) });
 const claimRequest = type({ '+': 'reject', claimToken: token });
@@ -78,7 +79,38 @@ export function pairingService({ store, now, deviceLifetimeMs }: IdentityOptions
     return { id: row.value.id, expiresAt };
   }
 
-  async function claim(input: unknown) {
+  /** קישור למכשיר הוא צימוד שאושר מראש. המימוש, הביטול והתוקף זהים לצימוד בקוד. */
+  async function link(scope: Scope, subject: string, input: unknown) {
+    if (!empty.allows(input) || Array.isArray(input)) throw new Rejection('invalid');
+    const at = instant(now);
+    await daily(store, 'links', subject, at);
+    const expiresAt = deviceLifetimeMs === null ? null : at + deviceLifetimeMs;
+    if (expiresAt !== null && !time.allows(expiresAt)) throw new Rejection('configuration');
+    const claimToken = secret();
+    const id = crypto.randomUUID();
+    const claimExpiresAt = at + linkLifetime;
+    committed(
+      await store.write(
+        {
+          schemaVersion: 2,
+          entity: 'pairing',
+          id,
+          createdAt: at,
+          claimExpiresAt,
+          // אין קוד להקלדה. הערך האקראי אינו נמסר לאיש.
+          codeHash: await hash('code', secret()),
+          claimHash: await hash('claim', claimToken),
+          approval: { ...scope, at, subject, expiresAt },
+          activation: null,
+          revoked: null
+        },
+        0
+      )
+    );
+    return { id, claimToken, expiresAt: claimExpiresAt };
+  }
+
+  async function claimable(input: unknown) {
     if (!claimRequest.allows(input)) throw new Rejection('invalid');
     const row = unwrap(await store.pairing('claim', await hash('claim', input.claimToken)));
     const at = instant(now);
@@ -96,6 +128,18 @@ export function pairingService({ store, now, deviceLifetimeMs }: IdentityOptions
     const { workspaceId, learnerId, expiresAt } = row.value.approval;
     const learner = unwrap(await store.get('learner', learnerId))?.value;
     if (!learner || learner.workspaceId !== workspaceId) throw new Rejection('corrupt');
+    return { row, learner, workspaceId, learnerId, expiresAt };
+  }
+
+  /** מוצג לפני החיבור, כדי לוודא שהמכשיר מתחבר לתלמיד הנכון. אינו מממש את הקישור. */
+  async function preview(input: unknown) {
+    const { row, learner } = await claimable(input);
+    if (!paired(row.value, instant(now))) throw new Rejection('invalid');
+    return { nickname: learner.nickname, expiresAt: row.value.claimExpiresAt };
+  }
+
+  async function claim(input: unknown) {
+    const { row, learner, workspaceId, learnerId, expiresAt } = await claimable(input);
     const token = secret();
     const tokenHash = await hash('device', token);
     const claimedAt = instant(now);
@@ -138,5 +182,5 @@ export function pairingService({ store, now, deviceLifetimeMs }: IdentityOptions
     );
     return true;
   }
-  return { start, approve, claim, list, revoke };
+  return { start, approve, link, preview, claim, list, revoke };
 }

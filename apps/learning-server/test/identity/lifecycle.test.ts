@@ -206,10 +206,94 @@ test('a guest list and per-request lookup never read an unrelated learner docume
       String(b.id)
     ]);
     expect(await call<unknown[]>(students, guest)).toEqual([
-      { id: a.id, nickname: 'One', permissions: ['learning.summary.read'] }
+      { id: a.id, nickname: 'One', group: null, permissions: ['learning.summary.read'] }
     ]);
     await call(second + '/sessions', guest, 'GET', undefined, 403);
     await call(students, owner, 'GET', undefined, 500);
+  } finally {
+    db.close();
+  }
+});
+
+test('a teacher link shows the learner, connects one device once and can be revoked before use', async () => {
+  const db = new Database(':memory:');
+  let now = start;
+  try {
+    const { app } = fixture(sqliteIdentity(db), () => now);
+    const { setup, owner, guest, other, call, send, claimPath, bearer } = client(async (req) =>
+      app.fetch(req)
+    );
+    const { a, first, second } = await setup();
+    const previewPath = '/v1/pairings/preview';
+    type Link = { id: string; claimToken: string; expiresAt: number };
+    const make = () => call<Link>(first + '/devices/link', owner, 'POST', {});
+    for (const user of [guest, other]) await call(first + '/devices/link', user, 'POST', {}, 403);
+    await call(first + '/devices/link', null, 'POST', {}, 401);
+    await call(first + '/devices/link', owner, 'POST', { code: '1' }, 400);
+
+    const link = await make();
+    expect(link.expiresAt).toBe(start + 60 * 60_000);
+    const body = { claimToken: link.claimToken };
+    // הצגה חוזרת, למשל תצוגה מקדימה, אינה מנצלת את הקישור.
+    for (let i = 0; i < 2; i++)
+      expect(await call<unknown>(previewPath, null, 'POST', body)).toEqual({
+        nickname: 'One',
+        expiresAt: link.expiresAt
+      });
+    expect(await call<unknown[]>(first + '/devices', owner)).toMatchObject([
+      { id: link.id, claimExpiresAt: link.expiresAt }
+    ]);
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () => send(claimPath, null, 'POST', body))
+    );
+    const won = results.filter((r) => r.status === 200);
+    expect(won).toHaveLength(1);
+    expect(won[0].value).toMatchObject({ deviceId: link.id, learnerId: a.id, nickname: 'One' });
+    await call(previewPath, null, 'POST', body, 400);
+    expect((await call<object[]>(first + '/devices', owner))[0]).not.toHaveProperty(
+      'claimExpiresAt'
+    );
+    expect(await call<unknown[]>(second + '/devices', owner)).toEqual([]);
+    const { token } = won[0].value as { token: string };
+    const status = async () =>
+      (await app.fetch(new Request('http://localhost/v1/device', { headers: bearer(token) })))
+        .status;
+    expect(await status()).toBe(200);
+    await call(first + '/devices/' + link.id, owner, 'DELETE');
+    expect(await status()).toBe(401);
+
+    const revoked = await make();
+    await call(first + '/devices/' + revoked.id, owner, 'DELETE');
+    const late = await make();
+    now = late.expiresAt;
+    for (const { claimToken } of [revoked, late])
+      for (const path of [previewPath, claimPath])
+        await call(path, null, 'POST', { claimToken }, 400);
+  } finally {
+    db.close();
+  }
+});
+
+test('a learner class is optional, kept separately from the name and missing on older rows', async () => {
+  const db = new Database(':memory:');
+  try {
+    const { app } = fixture(sqliteIdentity(db), () => start);
+    const { setup, owner, call } = client(async (req) => app.fetch(req));
+    const { students, a } = await setup();
+    const added = await call<unknown>(students, owner, 'POST', { nickname: 'Dana Levi', group: 'A1' });
+    expect(added).toMatchObject({ nickname: 'Dana Levi', group: 'A1' });
+    await call(students, owner, 'POST', { nickname: 'x', group: '' }, 400);
+    // שורה כפי שנשמרה לפני הוספת הכיתה.
+    db.run(
+      "UPDATE lg_identity_v1 SET payload=json_set(json_remove(payload,'$.group'),'$.schemaVersion',1) WHERE entity='learner' AND id=?",
+      [String(a.id)]
+    );
+    const rows = await call<{ nickname: string; group: string | null }[]>(students, owner);
+    expect(rows.map(({ nickname, group }) => [nickname, group]).sort()).toEqual([
+      ['Dana Levi', 'A1'],
+      ['One', null],
+      ['Two', null]
+    ]);
   } finally {
     db.close();
   }

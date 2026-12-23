@@ -152,7 +152,7 @@ export async function identityContract(fetch: Fetch, at: number) {
     { ...workspace, owner: false }
   ]);
   assert.deepEqual(await call(students, guest), [
-    { id: a.id, nickname: 'One', permissions: ['learning.summary.read'] }
+    { id: a.id, nickname: 'One', group: null, permissions: ['learning.summary.read'] }
   ]);
   assert.deepEqual(await call(first + '/invitations', owner), [
     { id: summary.id, email: guest + '@example.test', role: 'summary', expiresAt, accepted: true }

@@ -97,4 +97,11 @@ const audit = type({
   target: id.or('null')
 });
 
+// שם השדה nickname נשאר מגרסה 1. בממשק הוא שם התלמיד.
+export const learnerV2 = learner.merge({
+  '+': 'reject',
+  schemaVersion: '2',
+  group: label.or('null')
+});
+
 export const v1 = { workspace, learner, invitation, pairing, attempts, audit } as const;

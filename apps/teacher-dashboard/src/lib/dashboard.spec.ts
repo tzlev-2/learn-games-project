@@ -165,7 +165,12 @@ describe('API boundary', () => {
   });
 });
 
-const viewer: Learner = { id: 'a', nickname: 'test', permissions: ['learning.summary.read'] };
+const viewer: Learner = {
+  id: 'a',
+  nickname: 'test',
+  group: null,
+  permissions: ['learning.summary.read']
+};
 const scores = { started: 2, completed: 1, errors: 1, hints: 0 };
 const info = {
   schemaVersion: 1 as const,

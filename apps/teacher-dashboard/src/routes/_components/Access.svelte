@@ -5,6 +5,7 @@
   import { createClient, learnerPath } from '$lib/api';
   import {
     device,
+    deviceLink,
     invitation,
     issued,
     deleted,
@@ -13,6 +14,7 @@
     type Device,
     type Invitation
   } from '$lib/contracts';
+  import DeviceLink from './DeviceLink.svelte';
 
   let {
     workspace,
@@ -22,6 +24,8 @@
   }: { workspace: Workspace; student: Learner; expire: () => void; section: 'devices' | 'team' } =
     $props();
   const api = createClient(() => expire());
+  // בסביבת הניסוי הישנה אין פורטל, ולכן גם אין דף לפתיחת הקישור.
+  const pilot = import.meta.env.VITE_LEARNING_PILOT === '1';
   const pairing = $derived(section === 'devices');
   const path = $derived(
     learnerPath(workspace.id, student.id) + (pairing ? '/devices' : '/invitations')
@@ -35,6 +39,7 @@
   let role = $state<Invitation['role']>('summary');
   let until = $state('');
   let token = $state('');
+  let link = $state<typeof deviceLink.infer>();
   let now = $state(Date.now());
 
   async function refresh() {
@@ -44,8 +49,25 @@
     const result = pairing
       ? await api.request(path, device.array())
       : await api.request(path, invitation.array());
-    if (result.ok) rows = result.value;
-    else error = messages[result.reason];
+    if (result.ok) {
+      rows = result.value;
+      const linked = rows.find((row) => row.id === link?.id);
+      if (linked && !('claimExpiresAt' in linked)) {
+        link = undefined;
+        success = t.linkUsed;
+      }
+    } else error = messages[result.reason];
+    busy = false;
+  }
+  async function makeLink() {
+    success = error = '';
+    link = undefined;
+    busy = true;
+    const result = await api.request(path + '/link', deviceLink, { method: 'POST', body: {} });
+    if (result.ok) {
+      link = result.value;
+      await refresh();
+    } else error = messages[result.reason];
     busy = false;
   }
   async function submit(e: SubmitEvent) {
@@ -91,6 +113,7 @@
     });
     if (result.ok) {
       rows = rows.filter((row) => row.id !== id);
+      if (link?.id === id) link = undefined;
       success = pairing ? t.unpaired : t.revoked;
     } else error = messages[result.reason];
     busy = false;
@@ -107,28 +130,45 @@
 </script>
 
 <div class="panel stack">
-  {#if !token}<form class="stack" onsubmit={submit} autocomplete="off">
-      {#if pairing}
-        <h2><TabletSmartphone />{t.deviceTitle}</h2>
-        <p>{t.pairHint}</p>
-        <div class="formline">
-          <label>{t.code}<input required dir="ltr" spellcheck="false" bind:value={code} /></label>
-          <button class="primary" disabled={busy || !code.trim()}>{t.pair}</button>
-        </div>
-      {:else}
-        <h2><MailPlus />{t.invite}</h2>
-        <div class="formline">
-          <label>{t.email}<input required type="email" dir="ltr" bind:value={email} /></label>
-          <label
-            >{t.role}<select aria-label={t.role} bind:value={role}
-              >{#each Object.entries(t.roles) as [key, title]}<option value={key}>{title}</option
-                >{/each}</select
-            ></label
-          >
-          <label>{t.valid}<input required type="datetime-local" bind:value={until} /></label>
-        </div>
-        <button class="primary" disabled={busy}>{t.invite}</button>
+  {#snippet codeForm()}
+    <form class="stack" onsubmit={submit} autocomplete="off">
+      <p>{t.pairHint}</p>
+      <div class="formline">
+        <label>{t.code}<input required dir="ltr" spellcheck="false" bind:value={code} /></label>
+        <button class="primary" disabled={busy || !code.trim()}>{t.pair}</button>
+      </div>
+    </form>
+  {/snippet}
+  {#if pairing}
+    <h2><TabletSmartphone />{t.deviceTitle}</h2>
+    {#if pilot}
+      {@render codeForm()}
+    {:else}
+      <p>{t.linkHint}</p>
+      {#if link && link.expiresAt > now}
+        <DeviceLink token={link.claimToken} expiresAt={link.expiresAt} />
       {/if}
+      <button class={link ? '' : 'primary'} disabled={busy} onclick={makeLink}
+        >{link ? t.newLink : t.makeLink}</button
+      >
+      <details>
+        <summary>{t.withCode}</summary>
+        {@render codeForm()}
+      </details>
+    {/if}
+  {:else if !token}<form class="stack" onsubmit={submit} autocomplete="off">
+      <h2><MailPlus />{t.invite}</h2>
+      <div class="formline">
+        <label>{t.email}<input required type="email" dir="ltr" bind:value={email} /></label>
+        <label
+          >{t.role}<select aria-label={t.role} bind:value={role}
+            >{#each Object.entries(t.roles) as [key, title]}<option value={key}>{title}</option
+              >{/each}</select
+          ></label
+        >
+        <label>{t.valid}<input required type="datetime-local" bind:value={until} /></label>
+      </div>
+      <button class="primary" disabled={busy}>{t.invite}</button>
     </form>
   {:else}
     <div class="notice stack" role="status">

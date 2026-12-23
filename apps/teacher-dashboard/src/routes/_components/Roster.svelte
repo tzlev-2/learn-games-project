@@ -53,8 +53,11 @@
           if (student?.id !== row.id) select(row);
         }}
       >
-        <span class="avatar" aria-hidden="true">{Array.from(row.nickname)[0]}</span><bdi
-          >{displayName(row)}</bdi
+        <span class="avatar" aria-hidden="true">{Array.from(row.nickname)[0]}</span>
+        <span
+          ><bdi>{displayName(row)}</bdi>{#if row.group}<small class="group"
+              ><bdi>{row.group}</bdi></small
+            >{/if}</span
         >
       </button>
     {/each}
@@ -69,8 +72,17 @@
       e.currentTarget.value = student?.id ?? '';
     }}
   >
-    {#each rows as row}<option value={row.id}>{displayName(row)}</option>{/each}
+    {#each rows as row}<option value={row.id}
+        >{displayName(row)}{row.group ? ' · ' + row.group : ''}</option
+      >{/each}
   </select>
   {#if owner}<button class="add" onclick={add}><Plus />{t.newStudent}</button>{/if}
   {@render pending()}
 </aside>
+
+<style>
+  .group {
+    display: block;
+    font-weight: 400;
+  }
+</style>

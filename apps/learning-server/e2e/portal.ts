@@ -7,6 +7,7 @@ import { type } from 'arktype';
 import { environments } from '../src/cloudflare/environments';
 import { lang, letters, noticeText } from '../../teacher-dashboard/src/lib/language';
 import { teacherText as t } from '../../find-letter-game/src/lib/services/language';
+import { language as portalText } from '../../main/src/lib/services/language';
 import { deviceText } from '../../wordys-game/src/lib/services/language';
 import { checkLayout } from './fixtures';
 import { approve } from './teacher';
@@ -92,6 +93,7 @@ try {
   await teacher.getByLabel(lang.workspaceName, { exact: true }).fill('Demo');
   await teacher.getByRole('button', { name: lang.create, exact: true }).click();
   await teacher.getByLabel(lang.nickname, { exact: true }).fill('Sample');
+  await teacher.getByLabel(lang.group, { exact: true }).fill('Class 1');
   await teacher.getByRole('button', { name: lang.newStudent, exact: true }).click();
   await teacher.getByRole('button', { name: lang.devices, exact: true }).waitFor();
   await checkLayout(teacher, 'teacher-home');
@@ -142,6 +144,38 @@ try {
   await tablet.getByText(deviceText.trackingOff, { exact: true }).waitFor();
   await tablet.goto(gameOrigin + '/');
   assert.ok((await tablet.getByRole('link').count()) >= 6);
+
+  // מכשיר שני מתחבר בקישור בלבד, בלי קוד ובלי חזרה למחשב המורה.
+  await teacher.getByRole('button', { name: lang.devices, exact: true }).click();
+  await teacher.getByRole('button', { name: lang.makeLink, exact: true }).click();
+  const field = teacher.getByLabel(lang.linkLabel, { exact: true });
+  const link = await field.inputValue();
+  assert.match(link, new RegExp('^' + teacherOrigin + '/pair#[0-9a-f]{64}$'));
+  await teacher.getByRole('img', { name: lang.qr }).waitFor();
+  await checkLayout(teacher, 'device-link');
+  const second = await open('second', port);
+  pages.push(second);
+  await second.goto(link);
+  await second.getByRole('heading', { name: portalText.pair.ask + ' Sample?' }).waitFor();
+  assert.equal(new URL(second.url()).origin, gameOrigin);
+  await checkLayout(second, 'pair-confirm');
+  // רענון לפני הלחיצה אינו מנצל את הקישור.
+  await second.reload();
+  await second.getByRole('button', { name: portalText.pair.confirm, exact: true }).click();
+  await second.getByRole('heading', { name: portalText.pair.connected + ' Sample' }).waitFor();
+  assert.equal(second.url(), gameOrigin + '/pair');
+  await checkLayout(second, 'pair-done');
+  await teacher.getByText(lang.linkUsed, { exact: true }).waitFor();
+  assert.equal(await field.count(), 0);
+  await second.getByRole('link', { name: portalText.pair.wordys }).click();
+  await second.getByText(deviceText.untilRevoked, { exact: true }).waitFor();
+  const late = await open('late', port);
+  pages.push(late);
+  await late.goto(link);
+  await late.getByText(portalText.pair.expired, { exact: true }).waitFor();
+  await late.goto(gameOrigin + '/pair');
+  await late.getByText(portalText.pair.missing, { exact: true }).waitFor();
+  console.log('Device link, single use and missing link OK');
 
   const stranger = await open('stranger', port, viewer);
   pages.push(stranger);

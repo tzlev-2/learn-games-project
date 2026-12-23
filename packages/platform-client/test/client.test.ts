@@ -203,6 +203,7 @@ it('downloads a paginated snapshot atomically and never installs a partial editi
   const committed: unknown[] = [];
   const identity: DeviceApi = {
     start: async () => ok(challenge),
+    preview: async () => fail('invalid'),
     claim: async () => ok(grant),
     verify: async () => ok(info)
   };

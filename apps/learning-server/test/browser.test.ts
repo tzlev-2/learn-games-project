@@ -70,7 +70,10 @@ test('the game API accepts only pairing or authenticated device routes', async (
     expect((await portal(new Request(teacher + path, { headers }))).status).toBe(403);
   }
   const options = { method: 'POST', headers: { origin: game } };
-  expect(await (await tablet(new Request(game + '/v1/pairings', options))).text()).toBe('api');
+  for (const path of ['', '/preview', '/claim'])
+    expect(await (await tablet(new Request(game + '/v1/pairings' + path, options))).text()).toBe(
+      'api'
+    );
   expect(
     (
       await portal(

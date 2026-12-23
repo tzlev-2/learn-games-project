@@ -26,7 +26,7 @@ import {
 } from './support';
 
 const workspaceRequest = type({ '+': 'reject', name: label, kind: workspaceKind });
-const learnerRequest = type({ '+': 'reject', nickname: label });
+const learnerRequest = type({ '+': 'reject', nickname: label, 'group?': label.or('null') });
 const invitationRequest = type({ '+': 'reject', email, role, expiresAt: time });
 const acceptRequest = type({ '+': 'reject', token });
 
@@ -111,11 +111,11 @@ export function workspaceService({ store, now }: IdentityOptions) {
       await store.learners(workspaceId, owner ? undefined : [...membership.keys()])
     );
     const at = instant(now);
-    const result = rows.flatMap(({ id, nickname }) => {
+    const result = rows.flatMap(({ id, nickname, group }) => {
       const permissions = owner
         ? [...ownerPermissions]
         : permissionsFor(subject, { workspaceId, learnerId: id }, membership.get(id) ?? [], at);
-      return permissions.length ? [{ id, nickname, permissions }] : [];
+      return permissions.length ? [{ id, nickname, group, permissions }] : [];
     });
     if (!owner && !result.length) throw new Rejection('forbidden');
     return result;
@@ -127,11 +127,12 @@ export function workspaceService({ store, now }: IdentityOptions) {
     if (unwrap(await store.learners(workspaceId)).length >= limits.learners)
       throw new Rejection('rate_limited');
     const id = crypto.randomUUID();
+    const profile = { nickname: input.nickname, group: input.group ?? null };
     committed(
       await store.write(
         {
-          ...input,
-          schemaVersion: 1,
+          ...profile,
+          schemaVersion: 2,
           entity: 'learner',
           workspaceId,
           id,
@@ -140,7 +141,7 @@ export function workspaceService({ store, now }: IdentityOptions) {
         0
       )
     );
-    return { ...input, id, permissions: [...ownerPermissions] };
+    return { ...profile, id, permissions: [...ownerPermissions] };
   }
 
   async function invite(subject: string, scope: Scope, input: unknown) {

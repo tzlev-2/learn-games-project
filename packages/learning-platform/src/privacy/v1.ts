@@ -70,6 +70,7 @@ export const learnerExportV1 = type({
   schemaVersion: '1',
   exportedAt: time,
   nickname: label,
+  'group?': label,
   retentionDays: '1 <= number.integer <= 9007199254740991 | null',
   sessions: session.array(),
   assignments: assignment.array()

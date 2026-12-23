@@ -44,6 +44,7 @@ export function createGameDevice({
 }: Options) {
   let current = $state.raw<Connection | null>(null);
   let challenge = $state.raw<Challenge | null>(null);
+  let offer = $state<string | null>(null);
   let issue = $state<Issue>(null);
   let download = $state<'idle' | 'loading' | 'offline' | 'failed' | 'ready'>('idle');
   let delivery = $state<'idle' | 'sending' | 'offline' | 'failed' | 'gap' | 'conflict'>('idle');
@@ -66,7 +67,7 @@ export function createGameDevice({
     clearTimeout(retry);
     clear?.();
     current = challenge = null;
-    issue = null;
+    offer = issue = null;
     download = delivery = 'idle';
     busy = queued = false;
     writing = pending = 0;
@@ -239,6 +240,24 @@ export function createGameDevice({
     scheduleExpiry(challenge.expiresAt);
   }
 
+  /** פתיחת קישור מהמורה. החיבור עצמו מחכה ללחיצה, אחרי הצגת שם התלמיד. */
+  async function open(claimToken: string) {
+    if (current || busy || !loaded || cleanup) return;
+    const signal = reset();
+    busy = true;
+    const result = await identity.preview(claimToken, signal);
+    if (signal.aborted) return;
+    busy = false;
+    if (!result.ok) {
+      issue = result.reason === 'storage' ? 'pair' : 'expired';
+      return;
+    }
+    const { nickname, expiresAt } = result.value;
+    offer = nickname;
+    challenge = { code: '', claimToken, expiresAt };
+    scheduleExpiry(expiresAt);
+  }
+
   async function claim() {
     if (!challenge || busy) return;
     const { signal } = controller;
@@ -357,6 +376,9 @@ export function createGameDevice({
     get code() {
       return challenge?.code;
     },
+    get offer() {
+      return offer;
+    },
     get expiresAt() {
       return challenge?.expiresAt ?? current?.grant.expiresAt;
     },
@@ -385,6 +407,7 @@ export function createGameDevice({
     disconnect: () => disconnect(),
     refresh: () => restore(),
     pair,
+    open,
     claim
   };
   return { status, access, capture, connect };

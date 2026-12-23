@@ -72,6 +72,7 @@ export async function checkPrivacy(browser: Browser) {
         students.map((id) => ({
           id,
           nickname,
+          group: null,
           permissions: ['learning.summary.read']
         }))
       );

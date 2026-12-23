@@ -70,6 +70,7 @@ async function intercept(route: Route) {
     students.push({
       id: 'sample',
       nickname: request.postDataJSON().nickname,
+      group: request.postDataJSON().group,
       permissions: [
         'content.read',
         'content.publish',
@@ -159,7 +160,9 @@ async function intercept(route: Route) {
     return respond({ id: 'other' });
   }
   if (path === '/v1/workspaces/other/learners')
-    return respond([{ id: 'shared', nickname: 'shared', permissions: ['learning.summary.read'] }]);
+    return respond([
+      { id: 'shared', nickname: 'shared', group: null, permissions: ['learning.summary.read'] }
+    ]);
   if (path === l + '/sessions' || path === secondary + '/sessions')
     return respond([{ id: 'one', revision: 1 }]);
   const info = {
@@ -315,6 +318,7 @@ try {
   await button(t.load).click();
   await button(t.back).click();
   await button(t.devices).click();
+  await page.getByText(t.withCode, { exact: true }).click();
   await field(t.code).fill('019283');
   await button(t.pair).click();
   await shown(t.paired);

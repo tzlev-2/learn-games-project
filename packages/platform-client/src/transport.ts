@@ -2,13 +2,14 @@ import { type } from 'arktype';
 import { ok, fail, pin, id, type Resource, type Result, type Pin } from 'learning-platform';
 import { claim, device } from './schemas/connection-v2';
 import { grantActive } from './model';
-import { challenge, edition, receipt } from './schemas/v1';
-import type { Challenge, Collection, Device, Envelope, Grant } from './model';
+import { challenge, edition, offer, receipt } from './schemas/v1';
+import type { Challenge, Collection, Device, Envelope, Grant, Offer } from './model';
 
 export type PairingResult = Result<Grant> | { ok: false; reason: 'pending' };
 type Call<T> = Promise<Result<T>>;
 export interface DeviceApi {
   start(signal: AbortSignal): Call<Challenge>;
+  preview(claimToken: string, signal: AbortSignal): Call<Offer>;
   claim(code: Challenge, signal: AbortSignal): Promise<PairingResult>;
   verify(grant: Grant, signal: AbortSignal): Call<Device>;
 }
@@ -78,6 +79,8 @@ export function createHttpApi(
 
   return {
     start: (signal) => json(challenge, '/v1/pairings', signal, undefined, {}),
+    preview: (claimToken, signal) =>
+      json(offer, '/v1/pairings/preview', signal, undefined, { claimToken }),
     async claim(code, signal) {
       if (code.expiresAt <= now()) return fail('forbidden');
       const reply = await request('/v1/pairings/claim', signal, undefined, {

@@ -9,6 +9,7 @@ export const limits = {
   learners: 200,
   learnersPerDay: 200,
   invitationsPerDay: 100,
+  linksPerDay: 300,
   uploadsPerDay: 300,
   publicationsPerDay: 1000
 } as const;
@@ -45,7 +46,7 @@ export async function attempt(
   throw new Rejection('rate_limited');
 }
 
-type Daily = 'workspaces' | 'learners' | 'invitations' | 'uploads' | 'publications';
+type Daily = 'workspaces' | 'learners' | 'invitations' | 'links' | 'uploads' | 'publications';
 /** המונה נכתב לפני הפעולה. לכן גם בקשות מקבילות אינן עוברות את הגבול היומי. */
 export async function daily(store: IdentityStore, kind: Daily, subject: string, at: number) {
   await attempt(

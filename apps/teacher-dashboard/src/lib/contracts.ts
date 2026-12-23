@@ -5,7 +5,12 @@ const name = type('string > 0').narrow((s) => Boolean(s.trim()));
 const timestamp = type('0 <= number.integer <= 8640000000000000');
 export const workspace = type({ id, name, kind: "'personal'|'organization'", owner: 'boolean' });
 export const me = type({ subject: id, email: name, workspaces: workspace.array() });
-export const learner = type({ id, nickname: name, permissions: permissions.array() });
+export const learner = type({
+  id,
+  nickname: name,
+  group: name.or('null'),
+  permissions: permissions.array()
+});
 export const invitation = type({
   id,
   email: name,
@@ -18,6 +23,7 @@ export const device = type({
   expiresAt: timestamp.or('null'),
   'claimExpiresAt?': timestamp
 });
+export const deviceLink = type({ id, claimToken: /^[0-9a-f]{64}$/, expiresAt: timestamp });
 export const issued = type({ id, token: name });
 export const accepted = type({ id });
 export const deleted = type('true');

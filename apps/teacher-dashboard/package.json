@@ -17,7 +17,8 @@
     "arktype": "^2.2.0",
     "learn-booster-kit": "workspace:*",
     "learning-evaluators": "workspace:*",
-    "learning-platform": "workspace:*"
+    "learning-platform": "workspace:*",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.10",

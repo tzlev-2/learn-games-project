@@ -8,6 +8,7 @@ import type * as v1 from './schemas/v1';
 export type Device = typeof v2.device.infer;
 export type Grant = typeof v2.claim.infer;
 export type Challenge = typeof v1.challenge.infer;
+export type Offer = typeof v1.offer.infer;
 export type Connection = typeof v4.connection.infer;
 export type Game = keyof Connection['tracking'];
 export type Library = typeof v1.library.infer;

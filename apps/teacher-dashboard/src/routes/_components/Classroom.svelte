@@ -41,6 +41,7 @@
   let busy = $state(true);
   let error = $state('');
   let nickname = $state('');
+  let group = $state('');
   const path = $derived(workspacePath(workspace.id) + '/learners');
 
   function select(next: Learner) {
@@ -51,7 +52,7 @@
     dirty = false;
     adding = false;
     error = '';
-    nickname = '';
+    nickname = group = '';
   }
   async function reload() {
     if (!canLeave()) return;
@@ -91,7 +92,7 @@
     error = '';
     const result = await client.request(path, learner, {
       method: 'POST',
-      body: { nickname: nickname.trim() }
+      body: { nickname: nickname.trim(), group: group.trim() || null }
     });
     if (result.ok) {
       rows.push(result.value);
@@ -137,6 +138,7 @@
           /></label
         >
         <small id="nicknameHelp">{t.privacy}</small>
+        <label>{t.group}<input maxlength="60" bind:value={group} /></label>
         {#if error}<p role="alert">{error}</p>{/if}
         <div class="actions">
           <button class="primary" disabled={busy || !nickname.trim()}
@@ -148,7 +150,7 @@
               onclick={() => {
                 adding = false;
                 error = '';
-                nickname = '';
+                nickname = group = '';
               }}>{t.cancel}</button
             >{/if}
         </div>
@@ -178,6 +180,7 @@
     />
     <section class="sheet">
       <h1><bdi>{student.nickname}</bdi></h1>
+      {#if student.group}<p><bdi>{student.group}</bdi></p>{/if}
       <nav aria-label={t.sections}>
         {#each [{ key: 'practice', icon: BookOpen, visible: workspace.owner && rights.edit }, { key: 'report', icon: ChartNoAxesColumn, visible: rights.summary }, { key: 'devices', icon: TabletSmartphone, visible: workspace.owner }, { key: 'team', icon: Share2, visible: workspace.owner }, { key: 'data', icon: ShieldCheck, visible: workspace.owner }] as const as tab}
           {#if tab.visible}

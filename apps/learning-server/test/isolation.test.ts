@@ -125,6 +125,7 @@ test('no registered route lets another teacher, tablet or visitor reach a classr
   // רשימת הנתיבים מגיעה מהשרת. נתיב חדש נכנס לבדיקה בלי לעדכן אותה.
   expect(routes.length).toBeGreaterThanOrEqual(20);
   const bodies: unknown[] = [
+    {},
     mine.draft,
     { schemaVersion: 1, expectedRevision: 0, source: { id: 'lesson', revision: 1 } },
     { nickname: 'intruder' },

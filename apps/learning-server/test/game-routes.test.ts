@@ -5,6 +5,8 @@ test('teacher links use fixed destinations on the tablet origin', () => {
   expect(gameLink('/wordys')).toBe('/select');
   expect(gameLink('/find-letter')).toBe('/find-letter/');
   expect(gameLink('/find-letter/')).toBe('/find-letter/');
+  expect(gameLink('/pair')).toBeUndefined();
+  expect(gameLink('/pair', 'portal')).toBe('/pair');
   for (const path of [
     '/v1/login',
     '/find-letter/play',

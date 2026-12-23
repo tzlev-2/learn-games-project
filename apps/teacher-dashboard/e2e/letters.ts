@@ -185,11 +185,12 @@ export async function testLetterReports(browser: Browser) {
         {
           id: 'both',
           nickname: 'אור',
+          group: null,
           permissions: ['learning.summary.read', 'learning.events.read']
         },
-        { id: 'shared', nickname: 'שחר', permissions: ['learning.summary.read'] },
-        { id: 'wide', nickname: 'גל', permissions: ['learning.summary.read'] },
-        { id: 'empty', nickname: 'הדר', permissions: ['learning.summary.read'] }
+        { id: 'shared', nickname: 'שחר', group: null, permissions: ['learning.summary.read'] },
+        { id: 'wide', nickname: 'גל', group: null, permissions: ['learning.summary.read'] },
+        { id: 'empty', nickname: 'הדר', group: null, permissions: ['learning.summary.read'] }
       ]);
     if (path === base + '/wide/sessions')
       return ok(Array.from({ length: 11 }, (_, i) => ({ id: String(i), revision: 1 })));

@@ -7,7 +7,7 @@ interface BrowserServices {
   frontend: BrowserHandler;
 }
 
-const pairing = /^\/v1\/pairings(?:\/claim)?$/;
+const pairing = /^\/v1\/pairings(?:\/(?:claim|preview))?$/;
 const devicePath =
   /^\/v1\/(?:device|workspaces\/[\w.:-]+\/learners\/[\w.:-]+\/(?:content(?:\/[\w.:-]+)?|media\/[\w.:-]+\/[\w.:-]+|sessions\/[\w.:-]+\/events))$/;
 function permittedGameRequest(request: Request, path: string) {

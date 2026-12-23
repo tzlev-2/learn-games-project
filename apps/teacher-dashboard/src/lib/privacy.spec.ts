@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from './api';
 import { cleanupResult, eraseLearner, pendingErasures, summaryFor } from './privacy';
 
-const student = { id: 'target', nickname: 'שַׁחַר', permissions: [] };
+const student = { id: 'target', nickname: 'שַׁחַר', group: null, permissions: [] };
 const overview = {
   workspaceId: 'owner',
   learnerId: student.id,

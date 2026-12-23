@@ -118,6 +118,11 @@ export function createIdentityApi(options: IdentityOptions) {
     limit,
     manage(async (c, user, scope) => pairing.approve(scope, user.subject, await body(c)))
   );
+  app.post(
+    devices + '/link',
+    limit,
+    manage(async (c, user, scope) => pairing.link(scope, user.subject, await body(c)))
+  );
   app.delete(
     devices + '/:id',
     manage((c, user, scope) => pairing.revoke(scope, user.subject, c.req.param('id')!))
@@ -132,6 +137,7 @@ export function createIdentityApi(options: IdentityOptions) {
     });
   }
   app.post('/v1/pairings', limit, anonymous(pairing.start));
+  app.post('/v1/pairings/preview', limit, anonymous(pairing.preview));
   app.post('/v1/pairings/claim', limit, anonymous(pairing.claim));
   app.get(
     '/v1/device',

@@ -73,6 +73,8 @@ export async function createLesson(page: Page, files: Awaited<ReturnType<typeof 
 export async function approve(page: Page, code: string) {
   const { button, field, shown } = controls(page);
   await button(t.devices).click();
+  // הצימוד בקוד הוא חלופה מקופלת מתחת לקישור.
+  if (!(await field(t.code).isVisible())) await page.getByText(t.withCode, { exact: true }).click();
   await field(t.code).fill(code);
   await button(t.pair).click();
   await shown(t.paired);

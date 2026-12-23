@@ -37,6 +37,7 @@ function meeting(updatedAt: number, groups: Group[] = [group]): LetterSession {
 const viewer: Learner = {
   id: 'sample',
   nickname: 'sample',
+  group: null,
   permissions: ['learning.summary.read']
 };
 const teacher: Learner = {

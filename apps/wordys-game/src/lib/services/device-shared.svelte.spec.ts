@@ -53,6 +53,7 @@ it('restores a cold start before verification and cancels capture on revocation 
 	let revoked = false;
 	const identity: DeviceApi = {
 		start: async () => ({ ok: false, reason: 'invalid' }),
+		preview: async () => ({ ok: false, reason: 'invalid' }),
 		claim: async () => ({ ok: false, reason: 'invalid' }),
 		verify: async () => {
 			await wait;
@@ -238,6 +239,7 @@ it('binds letter consent to one local profile and preserves it when Wordys chang
 	const store = createDeviceStore(name);
 	const identity: DeviceApi = {
 		start: async () => ({ ok: false, reason: 'invalid' }),
+		preview: async () => ({ ok: false, reason: 'invalid' }),
 		claim: async () => ({ ok: false, reason: 'invalid' }),
 		verify: async () => ({ ok: true, value: info })
 	};

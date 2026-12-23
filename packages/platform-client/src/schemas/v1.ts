@@ -13,6 +13,8 @@ export const challenge = type({
   claimToken: secret,
   expiresAt: timestamp
 });
+// השם מוצג לפני חיבור בקישור ואינו נשמר.
+export const offer = type({ '+': 'reject', nickname: identity.nickname, expiresAt: timestamp });
 
 // הבחירה במעקב חלה רק על הצימוד הזה. את קוד הבקשה לא שומרים.
 export const connection = type({
