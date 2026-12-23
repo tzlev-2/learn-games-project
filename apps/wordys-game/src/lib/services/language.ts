@@ -413,7 +413,6 @@ export function contentErrorMessage(error: { kind: string; summary?: string }): 
 
 export const deviceText = {
 	manage: 'חיבור למורה',
-	close: 'סיום ניהול',
 	pair: 'יצירת קוד צימוד',
 	instructions: 'הזינו את הקוד במחשב המורה עבור התלמיד הנכון. לאחר האישור במחשב לחצו כאן לבדיקה.',
 	claim: 'בדיקת אישור',

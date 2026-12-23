@@ -6,7 +6,7 @@
   import { teacherText } from "$lib/services/language";
   import { hasTeacher } from "$lib/services/teacher.svelte";
   import OfflinePanel from "$lib/components/OfflinePanel.svelte";
-  import TeacherPanel from "../../_components/TeacherPanel.svelte";
+  import TeacherPanel from "./TeacherPanel.svelte";
   import { LearningPanel } from 'learning-kit';
 	import { learning } from '$lib/stores/learning';
   import { onMount } from "svelte";

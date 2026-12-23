@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { AdminGate } from "learn-booster-kit";
   import { device, profile } from "$lib/services/teacher.svelte";
   import { teacherText as t } from "$lib/services/language";
   import OfflinePanel from "$lib/components/OfflinePanel.svelte";
-  import DeliveryStatus from "./DeliveryStatus.svelte";
+  import DeliveryStatus from "../../_components/DeliveryStatus.svelte";
 
   let panel: HTMLDialogElement;
   let confirming = $state(false);
@@ -21,14 +20,13 @@
   }
 </script>
 
-<AdminGate onUnlock={show}>
-  <button type="button" class="action" data-pairing-gate aria-haspopup="dialog">
-    {t.manage}
-    {#if device.connected}
-      <small class="block">{device.tracking ? t.active : t.off}</small>
-    {/if}
-  </button>
-</AdminGate>
+<!-- ההגדרות כבר נעולות בשער הצוות, ולכן אין כאן שער נוסף. -->
+<button type="button" class="action" data-pairing aria-haspopup="dialog" onclick={show}>
+  {t.manage}
+  {#if device.connected}
+    <small class="block">{device.tracking ? t.active : t.off}</small>
+  {/if}
+</button>
 <dialog bind:this={panel} onclose={close} aria-label={t.manage} dir="rtl">
   <header class="flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-xl font-bold text-blue-900">{t.manage}</h2>

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { AdminGate } from 'learn-booster-kit';
 	import type { Collection } from 'platform-client';
 	import { device, assignedPath } from '$lib/services/device.svelte';
 	import { deviceText as text, language } from '$lib/services/language';
@@ -7,8 +6,6 @@
 	import DeliveryStatus from '$lib/components/DeliveryStatus.svelte';
 
 	const navigation = useNavigation();
-	let admin = $state(false);
-	let confirming = $state(false);
 	let failed = $state(false);
 
 	async function play(collection: Collection) {
@@ -19,72 +16,20 @@
 			failed = true;
 		}
 	}
-	function close() {
-		if (device.code) void device.disconnect();
-		admin = confirming = false;
-	}
+	// תקלות של תהליך הצימוד עצמו מוצגות לצוות בהגדרות בלבד.
+	const issue = $derived(
+		device.issue === 'pair' || device.issue === 'waiting' ? null : device.issue
+	);
 </script>
 
-<section class="min-w-0 space-y-3 text-slate-800" aria-label={text.manage}>
-	<div class="flex flex-wrap items-center justify-between gap-2 pe-14">
-		{#if device.connected}
-			<h1 class="wrap-anywhere text-3xl font-bold">{text.title} <bdi>{device.nickname}</bdi></h1>
-		{/if}
-		{#if admin}
-			<button class="action" onclick={close}>{text.close}</button>
-		{:else}
-			<AdminGate onUnlock={() => (admin = true)}>
-				<button class="action" data-pairing-gate>{text.manage}</button>
-			</AdminGate>
-		{/if}
-	</div>
-	{#if device.issue}<p role="alert" class="font-medium text-red-800">
-			{text.error[device.issue]}
-		</p>{/if}
-	{#if failed}<p role="alert">{language.game.navigationFailed}</p>{/if}
-	{#if admin}
-		<div class="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-			{#if device.connected}
-				<label class="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
-					<input
-						type="checkbox"
-						class="size-5"
-						checked={device.tracking}
-						disabled={device.busy}
-						onchange={(e) => device.setTracking(e.currentTarget.checked)}
-					/>
-					{text.tracking}
-				</label>
-				<p>{text.notice}</p>
-				{#if confirming}
-					<p class="text-red-800">{text.disconnectWarning}</p>
-					<button
-						class="action"
-						onclick={() => {
-							confirming = false;
-							void device.disconnect();
-						}}>{text.confirm}</button
-					>
-					<button class="action" onclick={() => (confirming = false)}>{text.cancel}</button>
-				{:else}
-					<button class="action" onclick={() => (confirming = true)}>{text.disconnect}</button>
-				{/if}
-			{:else if device.code}
-				<p>{text.instructions}</p>
-				<strong class="block text-4xl tracking-widest" dir="ltr" data-pair-code
-					>{device.code}</strong
-				>
-				{#if device.expiresAt}<p>
-						{text.valid}
-						{new Date(device.expiresAt).toLocaleTimeString('he-IL')}
-					</p>{/if}
-				<button class="action" disabled={device.busy} onclick={device.claim}>{text.claim}</button>
-				<button class="action" onclick={close}>{text.cancel}</button>
-			{:else}
-				<button class="action" disabled={device.busy} onclick={device.pair}>{text.pair}</button>
-			{/if}
-		</div>
+<section class="min-w-0 space-y-3 text-slate-800">
+	{#if device.connected}
+		<h1 class="wrap-anywhere pe-14 text-3xl font-bold">
+			{text.title} <bdi>{device.nickname}</bdi>
+		</h1>
 	{/if}
+	{#if issue}<p role="alert" class="pe-14 font-medium text-red-800">{text.error[issue]}</p>{/if}
+	{#if failed}<p role="alert">{language.game.navigationFailed}</p>{/if}
 	{#if device.connected}
 		<div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/80 p-4">
 			<div class="space-y-1">

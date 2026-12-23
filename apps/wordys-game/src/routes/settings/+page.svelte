@@ -15,6 +15,7 @@
 	import { language } from '$lib/services/language';
 	import AdminShell from '$lib/components/AdminShell.svelte';
 	import NumericSettingsInput from './_components/NumericSettingsInput.svelte';
+	import DeviceSettings from './_components/DeviceSettings.svelte';
 	import SettingsControls from './_components/SettingsControls.svelte';
 
 	const navigation = useNavigation();
@@ -63,6 +64,7 @@
 					<NumericSettingsInput {...props} />
 				{/snippet}
 				{#snippet gameSection(scope)}
+					<DeviceSettings />
 					<LearningPanel tracker={learning}>
 						{#snippet eventDetails(events)}
 							<TypingReport rows={typingRows(events)} />

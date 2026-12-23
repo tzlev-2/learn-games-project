@@ -16,7 +16,7 @@ import {
 } from './practice';
 import { savedReport, verifyRestrictedAccess, teacherApi } from './access';
 import { createLesson, login, approve, assign, edit, report, revoke } from './teacher';
-import { deviceText } from '../../wordys-game/src/lib/services/language';
+import { contentLanguage, deviceText } from '../../wordys-game/src/lib/services/language';
 
 const files = await examples();
 const directory = await mkdtemp(join(tmpdir(), 'lg-lesson-'));
@@ -127,7 +127,7 @@ try {
     await tablet.page.getByText(deviceText.refresh, { exact: true }).click();
     await tablet.page.getByText(deviceText.error.revoked).waitFor();
     await tablet.page.reload();
-    await tablet.page.locator('[data-pairing-gate]').waitFor();
+    await tablet.page.getByRole('heading', { name: contentLanguage.chooseShelf }).waitFor();
     assert.equal(await tablet.page.locator('[data-assignment]').count(), 0);
     assert.deepEqual([...desktop.errors, ...viewer.errors, ...tablet.errors], []);
     console.log('Unrelated teacher, summary-only grant, revocation and reload OK');

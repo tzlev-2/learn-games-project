@@ -52,12 +52,21 @@ export async function privateCacheCheck(page: Page) {
 
 import { deviceText, language } from '../../wordys-game/src/lib/services/language';
 
+/** שער הצוות על גלגל השיניים: לחיצה, המתנה ולחיצה כפולה. */
+export async function openSettings(page: Page, label: string) {
+  const gear = page.getByRole('button', { name: label, exact: true });
+  await gear.click();
+  await page.waitForTimeout(950);
+  await gear.dblclick();
+  await page.waitForURL(/\/settings(\?|$)/);
+}
+
 export async function beginPairing(page: Page, origin: string) {
   await page.goto(origin + '/select');
-  const gate = page.locator('[data-pairing-gate]');
-  await gate.click();
-  await page.waitForTimeout(950);
-  await gate.dblclick();
+  // מסך התלמיד אינו מציע חיבור. הוא נמצא רק מאחורי שער ההגדרות.
+  assert.equal(await page.getByText(deviceText.manage, { exact: true }).count(), 0);
+  await openSettings(page, language.settingsLabel);
+  await page.locator('[data-device-settings]').waitFor();
   await page.getByText(deviceText.pair, { exact: true }).click();
   const code = (await page.locator('[data-pair-code]').innerText()).trim();
   assert.match(code, /^\d{8}$/);
@@ -72,6 +81,8 @@ export async function claimPairing(page: Page) {
   assert.equal(await track.isChecked(), false);
   await track.check();
   await page.locator('[data-delivery=idle]').filter({ hasText: deviceText.sent }).waitFor();
+  await page.goBack();
+  await page.locator('[data-download]').waitFor();
 }
 
 export async function synchronize(page: Page) {

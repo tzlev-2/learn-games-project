@@ -11,7 +11,7 @@ import { language as portalText } from '../../main/src/lib/services/language';
 import { deviceText } from '../../wordys-game/src/lib/services/language';
 import { checkLayout } from './fixtures';
 import { approve } from './teacher';
-import { lessonSettings, playLetters, startCode, waitForShell } from './letter-game';
+import { closePanel, lessonSettings, playLetters, startCode, waitForShell } from './letter-game';
 
 /** קבלת הייצור לפני פריסה: כתובות הייצור עצמן, מול ההרכבה המקומית בלבד. */
 const teacherOrigin = 'https://' + environments.production.teacher;
@@ -114,7 +114,7 @@ try {
   await tablet.getByText(t.untilRevoked, { exact: true }).waitFor();
   await tablet.getByRole('checkbox', { name: t.track }).check();
   await tablet.getByText(t.active, { exact: false }).first().waitFor();
-  await tablet.getByRole('button', { name: t.close }).click();
+  await closePanel(tablet);
   console.log('Pairing through the portal OK');
 
   await tablet.context().setOffline(true);

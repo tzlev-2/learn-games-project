@@ -12,10 +12,10 @@ import { createTestAuth } from '../test/auth/provider';
 import { checkLayout, lostReceipt, profile } from './fixtures';
 import { teacherApi } from './access';
 import { login, approve } from './teacher';
-import { lessonSettings, letterPanel, playLetters, startCode, waitForShell } from './letter-game';
+import { closePanel, lessonSettings, letterPanel, playLetters, startCode, waitForShell } from './letter-game';
 import { lang, letters, privacyText } from '../../teacher-dashboard/src/lib/language';
 import { language, teacherText as t } from '../../find-letter-game/src/lib/services/language';
-import { deviceText } from '../../wordys-game/src/lib/services/language';
+import { contentLanguage, deviceText } from '../../wordys-game/src/lib/services/language';
 
 const rows = type({ id: 'string' }).array();
 const choice = (page: Page) => page.getByRole('checkbox', { name: t.track });
@@ -43,7 +43,7 @@ async function pair(tablet: Page, owner: Page) {
   assert.equal(await choice(tablet).isChecked(), false);
   await choice(tablet).check();
   await tablet.getByText(t.active, { exact: false }).first().waitFor();
-  await tablet.getByRole('button', { name: t.close }).click();
+  await closePanel(tablet);
 }
 
 async function reports(page: Page, path: string, played: Awaited<ReturnType<typeof playLetters>>) {
@@ -231,11 +231,11 @@ try {
     await tablet.page.getByText(deviceText.trackingOff, { exact: true }).waitFor();
     await tablet.page.goto(gameOrigin + home);
     await waitForShell(tablet.page);
-    const manage = await letterPanel(tablet.page);
+    await letterPanel(tablet.page);
     assert.equal(await choice(tablet.page).isChecked(), true);
     await tablet.page.setViewportSize({ width: 360, height: 800 });
     await checkLayout(tablet.page, 'pair-narrow');
-    await manage.getByRole('button', { name: t.close }).click();
+    await closePanel(tablet.page);
     await tablet.context.close();
     assert.deepEqual(tablet.errors, []);
 
@@ -270,7 +270,7 @@ try {
     console.log('Replay, board, attempts, timing and report permissions OK', fault.stats());
 
     await tablet.context.setOffline(true);
-    await tablet.page.getByRole('button', { name: t.close }).click();
+    await closePanel(tablet.page);
     await tablet.page.getByRole('button', { name: language.startButtonLabel }).click();
     await tablet.page.locator('.letter-card').first().click();
     await tablet.page.locator('[data-pending]').waitFor();
@@ -324,7 +324,7 @@ try {
     await tablet.page.getByText(t.error.revoked, { exact: true }).waitFor();
     await cleared(tablet.page);
     await tablet.page.goto(gameOrigin + '/select');
-    await tablet.page.locator('[data-pairing-gate]').waitFor();
+    await tablet.page.getByRole('heading', { name: contentLanguage.chooseShelf }).waitFor();
     assert.equal(await tablet.page.locator('[data-assignment]').count(), 0);
     assert.equal(fault.stats().accepted, 6);
     assert.deepEqual(await api(second + '/sessions'), []);

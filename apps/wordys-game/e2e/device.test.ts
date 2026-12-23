@@ -1,14 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
 import { TINY_PNG } from './_helpers/admin';
-import { deviceText as text, language } from '../src/lib/services/language';
+import { contentLanguage, deviceText as text, language } from '../src/lib/services/language';
 
 const base = process.env.WORDYS_TEST_ORIGIN ?? 'http://localhost:4173';
 
 async function unlock(page: Page) {
-	const gate = page.locator('[data-pairing-gate]');
-	await gate.click();
+	const gear = page.getByRole('button', { name: language.settingsLabel, exact: true });
+	await gear.click();
 	await page.waitForTimeout(950);
-	await gate.dblclick();
+	await gear.dblclick();
+	await expect(page.locator('[data-device-settings]')).toBeVisible();
 }
 
 // קובץ WAV קצר של שקט לבדיקת פענוח מקומי.
@@ -139,6 +140,9 @@ test('צימוד, תרגול ללא רשת, מסירה חוזרת וביטול',
 	await expect(page.getByText(text.error.waiting)).toBeVisible();
 	approved = true;
 	await page.getByText(text.claim, { exact: true }).click();
+	const toggle = page.getByRole('checkbox', { name: text.tracking });
+	await expect(toggle).not.toBeChecked();
+	await page.goBack();
 	await expect(page.locator('[data-download=failed]')).toBeVisible();
 	await expect(page.locator('[data-assignment]')).toHaveCount(0);
 	broken = false;
@@ -147,8 +151,7 @@ test('צימוד, תרגול ללא רשת, מסירה חוזרת וביטול',
 	await expect(page.locator('[data-offline-ready=true]')).toBeVisible({ timeout: 15000 });
 	expect(requested).toEqual([expected + '/media/img/v2', expected + '/media/sound/v2']);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-	const toggle = page.getByRole('checkbox', { name: text.tracking });
-	await expect(toggle).not.toBeChecked();
+	await expect(toggle).toHaveCount(0);
 	await page.locator('[data-assignment]').click();
 	await expect(page.locator('#wordDisplayContainer')).toHaveText('מַיִם');
 	await page.getByRole('textbox').fill('ט');
@@ -208,7 +211,7 @@ test('צימוד, תרגול ללא רשת, מסירה חוזרת וביטול',
 	await expect(active.getByText(text.error.revoked)).toBeVisible();
 	await expect(active.locator('[data-assignment]')).toHaveCount(0);
 	await active.reload();
-	await expect(active.locator('[data-pairing-gate]')).toBeVisible();
+	await expect(active.getByRole('heading', { name: contentLanguage.chooseShelf })).toBeVisible();
 	await expect(active.locator('[data-assignment]')).toHaveCount(0);
 	expect(errors).toEqual([]);
 });

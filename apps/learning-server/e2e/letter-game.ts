@@ -3,16 +3,27 @@ import assert from 'node:assert/strict';
 import { language, teacherText as t } from '../../find-letter-game/src/lib/services/language';
 import { offline } from '../../find-letter-game/src/lib/components/language';
 import { checkLayout } from './fixtures';
-import { privateCacheCheck } from './practice';
+import { openSettings, privateCacheCheck } from './practice';
 
 export async function letterPanel(page: Page) {
-  const gate = page.locator('[data-pairing-gate]');
-  await gate.click();
-  await page.waitForTimeout(950);
-  await gate.dblclick();
+  // מסך הפתיחה אינו מציע חיבור. הוא נמצא רק מאחורי שער ההגדרות.
+  await page.getByRole('button', { name: language.startButtonLabel }).waitFor();
+  assert.equal(await page.locator('[data-pairing]').count(), 0);
+  await openSettings(page, language.settingsLabel);
+  await page.locator('[data-pairing]').click();
   const panel = page.getByRole('dialog', { name: t.manage });
   await panel.waitFor();
   return panel;
+}
+
+/** סוגר את חלון החיבור וחוזר מההגדרות למסך הפתיחה. */
+export async function closePanel(page: Page) {
+  await page
+    .getByRole('dialog', { name: t.manage })
+    .getByRole('button', { name: t.close })
+    .click();
+  await page.goBack();
+  await page.getByRole('button', { name: language.startButtonLabel }).waitFor();
 }
 
 export async function startCode(page: Page) {
