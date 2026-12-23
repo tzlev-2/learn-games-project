@@ -1,34 +1,9 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { TINY_PNG } from './_helpers/admin';
+import { openDeviceSettings as unlock, picture, recording, savedUrls } from './_helpers/learning';
 import { contentLanguage, deviceText as text, language } from '../src/lib/services/language';
 
 const base = process.env.WORDYS_TEST_ORIGIN ?? 'http://localhost:4173';
-
-async function unlock(page: Page) {
-	const gear = page.getByRole('button', { name: language.settingsLabel, exact: true });
-	await gear.click();
-	await page.waitForTimeout(950);
-	await gear.dblclick();
-	await expect(page.locator('[data-device-settings]')).toBeVisible();
-}
-
-// קובץ WAV קצר של שקט לבדיקת פענוח מקומי.
-function recording() {
-	const file = Buffer.alloc(844, 128);
-	file.write('RIFF');
-	file.writeUInt32LE(file.length - 8, 4);
-	file.write('WAVEfmt ', 8);
-	file.writeUInt32LE(16, 16);
-	file.writeUInt16LE(1, 20);
-	file.writeUInt16LE(1, 22);
-	file.writeUInt32LE(8000, 24);
-	file.writeUInt32LE(8000, 28);
-	file.writeUInt16LE(1, 32);
-	file.writeUInt16LE(8, 34);
-	file.write('data', 36);
-	file.writeUInt32LE(file.length - 44, 40);
-	return file;
-}
 
 test('צימוד, תרגול ללא רשת, מסירה חוזרת וביטול', async ({ page, context }) => {
 	test.setTimeout(60000);
@@ -50,10 +25,7 @@ test('צימוד, תרגול ללא רשת, מסירה חוזרת וביטול',
 	let connected = true;
 	const uploads: string[] = [];
 	const requested: string[] = [];
-	const imageBytes = Buffer.from(
-		await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]),
-		'base64'
-	);
+	const imageBytes = await picture(page);
 	let broken = true;
 	const expected = '/v1/workspaces/w/learners/l';
 	await context.addCookies([{ name: 'teacher', value: 'synthetic', url: base }]);
@@ -142,13 +114,17 @@ test('צימוד, תרגול ללא רשת, מסירה חוזרת וביטול',
 	await page.getByText(text.claim, { exact: true }).click();
 	const toggle = page.getByRole('checkbox', { name: text.tracking });
 	await expect(toggle).not.toBeChecked();
-	await page.goBack();
 	await expect(page.locator('[data-download=failed]')).toBeVisible();
+	await page.goBack();
+	await expect(page.getByText(text.download.failed)).toBeVisible();
 	await expect(page.locator('[data-assignment]')).toHaveCount(0);
+	await unlock(page);
 	broken = false;
 	requested.length = 0;
 	await page.getByText(text.refresh).click();
 	await expect(page.locator('[data-offline-ready=true]')).toBeVisible({ timeout: 15000 });
+	await page.goBack();
+	await expect(page.locator('[data-assignment]')).toBeVisible();
 	expect(requested).toEqual([expected + '/media/img/v2', expected + '/media/sound/v2']);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	await expect(toggle).toHaveCount(0);
@@ -160,15 +136,7 @@ test('צימוד, תרגול ללא רשת, מסירה חוזרת וביטול',
 	await toggle.check();
 	await expect(page.getByText(text.sent)).toBeVisible();
 	expect(uploads).toHaveLength(0);
-	const storage = await page.evaluate(async () =>
-		(
-			await Promise.all(
-				(await caches.keys()).map(async (key) =>
-					(await (await caches.open(key)).keys()).map((request) => request.url)
-				)
-			)
-		).flat()
-	);
+	const storage = await savedUrls(context);
 	expect(storage.some((url) => url.includes('/v1/'))).toBe(false);
 	expect(storage.some((url) => url.includes('/_app/'))).toBe(true);
 	connected = false;
@@ -192,6 +160,8 @@ test('צימוד, תרגול ללא רשת, מסירה חוזרת וביטול',
 	await cold.close();
 	await active.goto(base + '/');
 	await active.getByRole('button', { name: language.startButton, exact: true }).click();
+	await expect(active.locator('[data-assignment]')).toBeVisible();
+	await unlock(active);
 	await expect(active.locator('[data-delivery]')).toContainText(text.pending);
 	revision++;
 	connected = true;
@@ -205,9 +175,13 @@ test('צימוד, תרגול ללא רשת, מסירה חוזרת וביטול',
 	expect(events.map((e) => e.sequence)).toEqual(events.map((_, i) => i + 1));
 	expect(events.map((e) => e.type)).toContain('word.error');
 	expect(events.map((e) => e.type)).toContain('word.completed');
+	await active.goBack();
 	await expect(active.locator('[data-assignment]')).toContainText(text.version + ' 3');
+	await unlock(active);
 	revoked = true;
 	await active.getByText(text.refresh).click();
+	await expect(active.getByText(text.error.revoked)).toBeVisible();
+	await active.goBack();
 	await expect(active.getByText(text.error.revoked)).toBeVisible();
 	await expect(active.locator('[data-assignment]')).toHaveCount(0);
 	await active.reload();

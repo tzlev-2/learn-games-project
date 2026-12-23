@@ -2,6 +2,7 @@ import { testLetterReports } from './letters';
 import assert from 'node:assert/strict';
 import { chromium, type Route } from 'playwright';
 import { assign, draft, personalize, publish, type Edition } from 'learning-platform';
+import { defaultCollections, defaultShelves } from 'learning-platform/defaults';
 import { lang as t, privacyText } from '../src/lib/language';
 import type { Device, Invitation, Learner, Workspace } from '../src/lib/contracts';
 import { checkPrivacy } from './privacy';
@@ -19,8 +20,11 @@ let authenticated = false;
 let collectionId = '';
 let assigned: Edition | undefined;
 let conflict = false;
+let hidden: string[] = [];
+let refuseHiding = false;
 const versions: Edition[] = [];
 const visits: string[] = [];
+const media: string[] = [];
 const errors: string[] = [];
 const pixel = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -38,6 +42,16 @@ const recording = Buffer.concat([
 async function intercept(route: Route) {
   const request = route.request();
   const url = new URL(request.url());
+  // התמונות וההקלטות של האוספים המוכנים ציבוריות, ומגיעות ממקור המשחק.
+  if (url.origin === 'https://static.tzlev.ovh') {
+    assert.equal(request.headers()['cookie'], undefined);
+    const picture = url.pathname.endsWith('.png');
+    media.push(url.pathname.split('/').at(-1)!);
+    return route.fulfill({
+      body: picture ? pixel : recording,
+      contentType: picture ? 'image/png' : 'audio/wav'
+    });
+  }
   assert.equal(url.origin, origin);
   const path = url.pathname;
   const method = request.method();
@@ -96,6 +110,16 @@ async function intercept(route: Route) {
     return route.fulfill({ body: pixel, contentType: 'image/png' });
   if (path === w + '/content')
     return respond(versions.length ? [{ id: collectionId, revision: versions.length }] : []);
+  if (path === l + '/visibility') {
+    if (method === 'GET') return respond(hidden);
+    assert.equal(method, 'PUT');
+    const body = request.postDataJSON();
+    if (refuseHiding)
+      return route.fulfill({ status: 409, json: { ok: false, reason: 'conflict' } });
+    hidden = hidden.filter((id) => !body.ids.includes(id));
+    if (body.hidden) hidden.push(...body.ids);
+    return respond(hidden);
+  }
   if (path === l + '/content')
     return respond(assigned ? [{ id: collectionId, revision: assigned.revision }] : []);
   if (path.startsWith(w + '/content/')) {
@@ -241,7 +265,44 @@ try {
   await field(t.nickname).fill('שחר');
   await button(t.newStudent).click();
   await button(t.addCollection).waitFor();
-  await checkLayout('empty');
+  // תלמיד חדש: כל האוספים המוכנים כבר מופיעים, בלי הקצאה ובלי הסתרה.
+  for (const { data } of defaultCollections) await button(t.conceal + ': ' + data.title).waitFor();
+  assert.equal(await page.getByText(t.concealed, { exact: true }).count(), 0);
+  await checkLayout('ready');
+  const [shelf] = defaultShelves;
+  const [{ id: first, data: sweets }] = defaultCollections;
+  await button(t.preview + ': ' + sweets.title).click();
+  await page.locator('dialog .media img').waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: t.play, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: t.play, exact: true }).waitFor();
+  assert.equal(await page.getByRole('dialog').getByRole('alert').count(), 0);
+  assert.deepEqual([...new Set(media)], ['chocolate.png', 'chocolate.wav']);
+  await button(t.close).click();
+  await button(t.conceal + ': ' + sweets.title).click();
+  await button(t.reveal + ': ' + sweets.title).waitFor();
+  assert.deepEqual(hidden, [first]);
+  assert.equal(await page.getByText(t.concealed, { exact: true }).count(), 1);
+  await button(t.concealAll + ': ' + shelf.name).click();
+  await button(t.revealAll + ': ' + shelf.name).waitFor();
+  assert.equal(hidden.length, shelf.boxes.length);
+  await checkLayout('concealed');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await checkLayout('ready-phone');
+  await page.setViewportSize({ width: 1280, height: 840 });
+  // ההסתרה נשמרת אצל התלמיד ונטענת מחדש מהשרת.
+  const reloaded = page.waitForResponse((r) => r.url().endsWith(l + '/visibility'));
+  await button(t.refresh).last().click();
+  await reloaded;
+  await button(t.revealAll + ': ' + shelf.name).waitFor();
+  refuseHiding = true;
+  await button(t.reveal + ': ' + sweets.title).click();
+  await page.locator('.ready').first().getByRole('alert').waitFor();
+  assert.equal(hidden.length, shelf.boxes.length);
+  refuseHiding = false;
+  await button(t.revealAll + ': ' + shelf.name).click();
+  await button(t.concealAll + ': ' + shelf.name).waitFor();
+  assert.deepEqual(hidden, []);
+  assert.equal(await page.locator('.ready').getByRole('alert').count(), 0);
   await button(t.addCollection).click();
   await field(t.name).fill('במטבח');
   assert.equal(await field(t.target).count(), 1);
@@ -284,8 +345,15 @@ try {
   await button(t.publish).click();
   await shown(t.published);
   assert.equal(versions[0].items[0].audio?.key, 'audio');
+  assert.equal(await button(t.conceal + ': במטבח').count(), 0);
   await button(t.assign).click();
   await page.getByText(t.assignedOk, { exact: false }).waitFor();
+  await button(t.conceal + ': במטבח').click();
+  await button(t.reveal + ': במטבח').waitFor();
+  assert.deepEqual(hidden, [collectionId]);
+  await button(t.reveal + ': במטבח').click();
+  await button(t.conceal + ': במטבח').waitFor();
+  assert.deepEqual(hidden, []);
   await button(t.edit).click();
   await field(t.name).fill('מזון');
   await button(t.addWord).click();

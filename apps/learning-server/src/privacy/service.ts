@@ -145,6 +145,8 @@ export function privacyService({ identity, content, tracking, media, now }: Priv
         assignments.push(unwrap(assignmentData(entry.id, row)));
       }
     }
+    const display = unwrap(await identity.get('visibility', scope.learnerId));
+    const hidden = display?.value.hidden ?? [];
     const { nickname, group } = await learner(scope);
     const exportedAt = instant(now);
     const document = readLearnerExport({
@@ -154,7 +156,8 @@ export function privacyService({ identity, content, tracking, media, now }: Priv
       exportedAt,
       retentionDays,
       sessions: history.data,
-      assignments
+      assignments,
+      ...(hidden.length && { hidden })
     });
     if (!document.ok) throw new Rejection('corrupt');
     if (!(await audit(identity, scope, subject, exportedAt, 'manage', true, 'export')))

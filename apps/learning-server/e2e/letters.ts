@@ -11,6 +11,7 @@ import { connectLocalProduct } from '../src/local-product';
 import { createTestAuth } from '../test/auth/provider';
 import { checkLayout, lostReceipt, profile } from './fixtures';
 import { teacherApi } from './access';
+import { deviceSettings } from './practice';
 import { login, approve } from './teacher';
 import { closePanel, lessonSettings, letterPanel, playLetters, startCode, waitForShell } from './letter-game';
 import { lang, letters, privacyText } from '../../teacher-dashboard/src/lib/language';
@@ -227,6 +228,8 @@ try {
     await pair(tablet.page, owner);
     console.log('Teacher, two learners, no assignment, pairing and consent OK');
     await tablet.page.goto(gameOrigin + '/select');
+    await tablet.page.getByRole('heading', { name: deviceText.title + ' Sample' }).waitFor();
+    await deviceSettings(tablet.page);
     await tablet.page.getByText(deviceText.untilRevoked, { exact: true }).waitFor();
     await tablet.page.getByText(deviceText.trackingOff, { exact: true }).waitFor();
     await tablet.page.goto(gameOrigin + home);
@@ -255,8 +258,8 @@ try {
     await tablet.page.locator('[data-pending]').filter({ hasText: '6' }).waitFor();
     fault.arm();
     await tablet.context.setOffline(false);
+    await fault.lost();
     await tablet.page.locator('[data-delivery=offline]').waitFor();
-    assert.ok(fault.stats().dropped > 0);
     fault.release();
     await tablet.page.getByRole('button', { name: t.refresh }).click();
     await tablet.page.getByText(t.saved, { exact: false }).waitFor();

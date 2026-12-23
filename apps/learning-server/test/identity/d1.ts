@@ -54,7 +54,7 @@ try {
   const { setup, call, owner } = client(fetch);
   const { students, a } = await setup();
   for (const [payload, status] of [
-    ['{"schemaVersion":2}', 422],
+    ['{"schemaVersion":99}', 422],
     ['{', 500]
   ] as const) {
     await db

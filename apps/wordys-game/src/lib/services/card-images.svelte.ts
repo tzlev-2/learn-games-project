@@ -6,6 +6,7 @@ import {
 	type ImageWrite
 } from '$lib/content/image-storage';
 import { decodeImage, decodeImageUrl, type ImageError } from './image-validation';
+import { savedFile } from './media-cache';
 
 export type CardImageState =
 	| { status: 'loading'; revision: number }
@@ -19,15 +20,13 @@ const cache = new SvelteMap<string, CardImageState>();
 const revisions = new SvelteMap<string, number>();
 const pending = new SvelteMap<string, Promise<CardImageState>>();
 const revisionOf = (id: string) => revisions.get(id) ?? 0;
-function release(id: string) {
-	const previous = cache.get(id);
-	if (previous?.status === 'ready' && previous.source === 'custom')
-		URL.revokeObjectURL(previous.url);
+function release(image?: CardImageState) {
+	if (image?.status === 'ready' && image.url.startsWith('blob:')) URL.revokeObjectURL(image.url);
 }
 function invalidate(id: string) {
 	revisions.set(id, revisionOf(id) + 1);
 	pending.delete(id);
-	release(id);
+	release(cache.get(id));
 	cache.delete(id);
 }
 
@@ -89,13 +88,21 @@ async function ensure(id: string, cdnUrl: string | null): Promise<CardImageState
 				}
 			}
 		} else if (cdnUrl) {
-			const decoded = await decodeImageUrl(cdnUrl);
-			next = decoded.isOk()
-				? { status: 'ready', source: 'cdn', url: cdnUrl, revision }
-				: { status: 'error', kind: decoded.error.kind, reason: decoded.error.reason, revision };
+			// עותק שנשמר לתרגול ללא רשת מוצג גם כשהמקור אינו זמין.
+			const saved = await savedFile(cdnUrl);
+			const local = saved && (await decodeImage(saved)).isOk() ? saved : undefined;
+			const decoded = local ? null : await decodeImageUrl(cdnUrl);
+			next = decoded?.isErr()
+				? { status: 'error', kind: decoded.error.kind, reason: decoded.error.reason, revision }
+				: {
+						status: 'ready',
+						source: 'cdn',
+						url: local ? URL.createObjectURL(local) : cdnUrl,
+						revision
+					};
 		} else next = { status: 'missing', revision };
 		if (revision !== revisionOf(id)) {
-			if (next.status === 'ready' && next.source === 'custom') URL.revokeObjectURL(next.url);
+			release(next);
 			return state(id);
 		}
 		cache.set(id, next);
@@ -146,7 +153,7 @@ export const cardImageStore = {
 	},
 	reportError(id: string, revision: number) {
 		if (revision === revisionOf(id)) {
-			release(id);
+			release(cache.get(id));
 			cache.set(id, { status: 'error', kind: 'image', reason: 'decode', revision });
 		}
 	},

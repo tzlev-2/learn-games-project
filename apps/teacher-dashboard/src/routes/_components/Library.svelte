@@ -1,15 +1,16 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { Plus, LibraryBig, RefreshCw, ArrowRight } from '$lib/icons';
+  import { Plus, RefreshCw, ArrowRight } from '$lib/icons';
   import type { Edition, Pin } from 'learning-platform';
   import { lang as t, messages } from '$lib/language';
   import { createClient, workspacePath, learnerPath, newId } from '$lib/api';
-  import type { Learner, Workspace } from '$lib/contracts';
+  import { hiddenIds, type Learner, type Workspace } from '$lib/contracts';
   import { asDraft, emptyDraft, type Draft } from '$lib/words';
-  import { catalog, type Row } from '$lib/catalog';
+  import { catalog, visibilityPath, type Row } from '$lib/catalog';
   import Editor from './Editor.svelte';
   import CollectionCard from './CollectionCard.svelte';
   import CollectionActions from './CollectionActions.svelte';
+  import ReadyCollections from './ReadyCollections.svelte';
   import Revisions from './Revisions.svelte';
   import Preview from './Preview.svelte';
 
@@ -30,10 +31,13 @@
   const library = $derived(workspacePath(workspace.id));
   const root = $derived(learnerPath(workspace.id, student.id));
   let rows = $state<Row[]>([]);
+  let hidden = $state<string[]>();
+  let changing = $state(false);
+  let problem = $state<{ group: string; text: string }>();
   let editing = $state<{ id: string; expected: number; draft: Draft }>();
   let prior = $state<Row>();
   let snapshot = $state<Edition>();
-  let preview = $state<Draft>();
+  let preview = $state<{ draft: Draft; ready?: boolean }>();
   let busy = $state(true);
   let error = $state('');
   let success = $state('');
@@ -42,24 +46,41 @@
     busy = true;
     error = '';
     rows = [];
-    prior = snapshot = undefined;
+    hidden = prior = snapshot = problem = undefined;
     const result = await catalog(api, library, root);
-    if (result.ok) rows = result.value;
+    if (result.ok) ({ rows, hidden } = result.value);
     else error = messages[result.reason];
     busy = false;
+  }
+  /** ההודעה על כשל מוצגת ליד המדף או האוסף שבו לחצו. הרשימה המלאה חוזרת מהשרת. */
+  async function conceal(group: string, ids: string[], value: boolean) {
+    changing = true;
+    problem = undefined;
+    const result = await api.request(visibilityPath(root), hiddenIds, {
+      method: 'PUT',
+      body: { ids, hidden: value }
+    });
+    if (result.ok) hidden = result.value;
+    else problem = { group, text: messages[result.reason] };
+    changing = false;
   }
   async function assign(row: Row, source: Edition) {
     if (!confirm(t.confirmAssign(source.title, student.nickname, source.revision))) return;
     busy = true;
     error = success = '';
+    problem = undefined;
     const result = await api.assign(
       root,
       { id: row.id, revision: source.revision },
       row.personal?.revision ?? 0
     );
     if (result.ok) {
+      // הקצאה היא בקשה להציג את האוסף, גם אם הוסתר בעבר.
+      if (hidden?.includes(row.id)) await conceal(row.id, [row.id], false);
+      const failed = problem;
       success = t.assignedOk + ' ' + t.assignedVersion + ' ' + result.value.revision;
       await reload();
+      problem = failed;
     } else error = messages[result.reason];
     busy = false;
   }
@@ -134,7 +155,7 @@
             void reload();
           }}><RefreshCw />{t.refresh}</button
         >
-        {#if !prior && rows.length}<button class="primary" disabled={busy} onclick={() => edit()}
+        {#if !prior}<button class="primary" disabled={busy} onclick={() => edit()}
             ><Plus />{t.addCollection}</button
           >{/if}
       </div>
@@ -151,36 +172,40 @@
         {history}
         {edit}
         {assign}
-        show={(draft) => (preview = draft)}
+        show={(draft) => (preview = { draft })}
       />
-    {:else}
+    {:else if hidden}
+      <h3>{t.mine}</h3>
       {#each rows as row (row.id)}
-        <CollectionCard {row} {busy} {history}>
+        <CollectionCard
+          {row}
+          busy={busy || changing}
+          {history}
+          hidden={hidden.includes(row.id)}
+          conceal={(value) => conceal(row.id, [row.id], value)}
+        >
+          {#if problem?.group === row.id}<p role="alert">{problem.text}</p>{/if}
           <CollectionActions
             {busy}
             {row}
             source={row.data}
             {edit}
             {assign}
-            show={(draft) => (preview = draft)}
+            show={(draft) => (preview = { draft })}
           />
         </CollectionCard>
       {:else}
-        {#if !busy && !error}
-          <div class="panel empty stack">
-            <div class="symbol"><LibraryBig /></div>
-            <h3>{t.noCollections}</h3>
-            <p>{t.start}</p>
-            <button class="primary" onclick={() => edit()}><Plus />{t.addCollection}</button>
-          </div>
-        {/if}
+        <p>{t.noCollections}</p>
       {/each}
+      <ReadyCollections
+        name={student.nickname}
+        {hidden}
+        {problem}
+        busy={busy || changing}
+        {conceal}
+        show={(draft) => (preview = { draft, ready: true })}
+      />
     {/if}
   </div>
 {/if}
-{#if preview}<Preview
-    {workspace}
-    {expire}
-    draft={preview}
-    close={() => (preview = undefined)}
-  />{/if}
+{#if preview}<Preview {workspace} {expire} {...preview} close={() => (preview = undefined)} />{/if}

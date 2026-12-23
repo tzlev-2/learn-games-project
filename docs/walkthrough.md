@@ -1,5 +1,9 @@
 # יומן פיתוח (Walkthrough)
 
+## 2026-12-23 16:36 IST — אוספים מוכנים לכל תלמיד, עם אפשרות הסתרה
+
+לפי החלטת אבי, כל אוספי המילים של ברירת המחדל מופיעים לתלמיד מרגע שנוצר, והמורה מסתיר מה שלא מתאים. עד עכשיו חיבור המכשיר למורה העלים אותם. המילים עברו ל[מקור אחד](../packages/learning-platform/src/defaults/words.ts) שמשותף ל[משחק](../apps/wordys-game/docs/walkthrough.md), ל[אזור המורה](../apps/teacher-dashboard/docs/walkthrough.md) ול[שרת](../apps/learning-server/docs/walkthrough.md).
+
 ## 2026-12-23 15:19 IST — חיבור למורה רק בהגדרות
 
 לפי הנחיית אבי, "חיבור למורה" אינו מופיע במסכי התלמיד. הוא נמצא בהגדרות של ["איפה האות?"](../apps/find-letter-game/docs/walkthrough.md) ושל [Wordys](../apps/wordys-game/docs/walkthrough.md), מאחורי שער הצוות. ההנחיות באזור המורים ובדף החיבור עודכנו בהתאם.

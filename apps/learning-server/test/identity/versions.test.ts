@@ -62,7 +62,8 @@ function documents() {
       action: 'events',
       allowed: false,
       target: null
-    }
+    },
+    { ...common, entity: 'visibility', ...scope, hidden: ['default-box', 'words-1'] }
   ] satisfies Document[];
 }
 
@@ -80,6 +81,19 @@ test('v1 approvals keep their expiry and only v2 accepts explicit null', () => {
   for (const expiresAt of [undefined, start, 0, '']) {
     expect(readIdentity('pairing', { ...row, approval: { ...approval, expiresAt } }).ok).toBe(false);
   }
+});
+
+test('hidden collections belong to one learner and are listed once', () => {
+  const row = documents().find((doc) => doc.entity === 'visibility')!;
+  expect(readIdentity('visibility', { ...row, hidden: [] }).ok).toBe(true);
+  for (const bad of [
+    { ...row, id: 'other' },
+    { ...row, hidden: ['a', 'a'] },
+    { ...row, hidden: ['a/b'] },
+    { ...row, hidden: null },
+    { ...row, hidden: Array.from({ length: 1001 }, (_, i) => 'c' + i) }
+  ])
+    expect(readIdentity('visibility', bad).ok).toBe(false);
 });
 
 async function versions(store: IdentityStore) {

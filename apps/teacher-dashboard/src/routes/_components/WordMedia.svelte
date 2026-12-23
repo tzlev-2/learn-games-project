@@ -5,8 +5,18 @@
   import { createClient, mediaPath } from '$lib/api';
   import type { Workspace } from '$lib/contracts';
   import type { Word } from '$lib/words';
-  let { workspace, expire, item }: { workspace: Workspace; expire: () => void; item: Word } =
-    $props();
+  let {
+    workspace,
+    expire,
+    item,
+    files: open
+  }: {
+    workspace: Workspace;
+    expire: () => void;
+    item: Word;
+    /** כתובות ציבוריות של אוסף מוכן, במקום קבצים פרטיים של המורה. */
+    files?: { image?: string; audio?: string };
+  } = $props();
   let image = $state('');
   let audio = $state('');
   let imageError = $state('');
@@ -17,7 +27,9 @@
   $effect(() => {
     const api = createClient(() => expire());
     const files: string[] = [];
-    image = audio = imageError = audioError = playError = '';
+    image = open?.image ?? '';
+    audio = open?.audio ?? '';
+    imageError = audioError = playError = '';
     for (const kind of ['image', 'audio'] as const) {
       const ref = item[kind];
       if (!ref) continue;

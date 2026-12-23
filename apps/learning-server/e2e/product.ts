@@ -5,14 +5,16 @@ import assert from 'node:assert/strict';
 import { serveLocal } from '../src/local-runtime';
 import { connectLocalProduct } from '../src/local-product';
 import { createTestAuth } from '../test/auth/provider';
-import { profile, examples, checkLayout, lostReceipt } from './fixtures';
+import { profile, examples, checkLayout, lostReceipt, publicMedia } from './fixtures';
 import {
   beginPairing,
   claimPairing,
+  deviceSettings,
   offlineLibrary,
   practice,
   savedLocally,
-  synchronize
+  synchronize,
+  wordSettings
 } from './practice';
 import { savedReport, verifyRestrictedAccess, teacherApi } from './access';
 import { createLesson, login, approve, assign, edit, report, revoke } from './teacher';
@@ -56,26 +58,8 @@ try {
     const api = teacherApi(owner);
     assert.deepEqual(await api(path + '/sessions'), []);
     console.log('Teacher preview, private uploads and publication OK');
-    // תצורת מורשת אמיתית שבה המילה מוסתרת והמשחק מציע כפתור רמז.
-    await tablet.page.addInitScript(() => {
-      if (!localStorage.getItem('wordys-settings'))
-        localStorage.setItem(
-          'wordys-settings',
-          JSON.stringify({
-            schemaVersion: 4,
-            wordDisplayMode: 'hidden',
-            hintEnabled: true,
-            hintDuration: 1500,
-            hintCooldown: 0,
-            cardRepetitions: 1,
-            virtualKeyboardMode: 'full',
-            boosterEnabled: false,
-            beginnerMode: false,
-            errorFeedback: true,
-            highlightCurrentChar: true
-          })
-        );
-    });
+    await publicMedia(tablet.context, files);
+    await wordSettings(tablet.page);
     const code = await beginPairing(tablet.page, gameOrigin);
     await approve(owner, code);
     await claimPairing(tablet.page);
@@ -86,9 +70,9 @@ try {
     await tablet.context.close();
     assert.deepEqual(tablet.errors, []);
     tablet = await profile(directory, 'tablet', true);
+    // צימוד קבוע פותח את הספרייה גם שנה אחרי הביקור האחרון ברשת.
     await tablet.page.clock.setFixedTime(new Date(Date.now() + 365 * 86_400_000));
     await offlineLibrary(tablet.page, gameOrigin);
-    await tablet.page.getByText(deviceText.untilRevoked, { exact: true }).waitFor();
     await tablet.page.clock.setFixedTime(new Date());
     await tablet.page.locator('[data-assignment]').click();
     await practice(tablet.page);
@@ -101,18 +85,21 @@ try {
     await assign(owner);
     tablet = await profile(directory, 'tablet', true);
     await offlineLibrary(tablet.page, gameOrigin);
+    await deviceSettings(tablet.page);
     await savedLocally(tablet.page);
     fault.arm();
     await tablet.context.setOffline(false);
+    await fault.lost();
     await tablet.page.locator('[data-delivery=offline]').waitFor();
+    await tablet.page.goBack();
     await tablet.page
       .locator('[data-assignment]')
       .filter({ hasText: deviceText.version + ' 2' })
       .filter({ hasText: '4 ' + deviceText.words })
       .waitFor();
-    assert.ok(fault.stats().dropped > 0);
     fault.release();
     await synchronize(tablet.page);
+    await deviceSettings(tablet.page);
     await tablet.page.getByText(deviceText.sent, { exact: true }).waitFor();
     const stats = fault.stats();
     assert.ok(stats.duplicates >= stats.dropped);
@@ -126,7 +113,7 @@ try {
     await revoke(owner);
     await tablet.page.getByText(deviceText.refresh, { exact: true }).click();
     await tablet.page.getByText(deviceText.error.revoked).waitFor();
-    await tablet.page.reload();
+    await tablet.page.goto(gameOrigin + '/select');
     await tablet.page.getByRole('heading', { name: contentLanguage.chooseShelf }).waitFor();
     assert.equal(await tablet.page.locator('[data-assignment]').count(), 0);
     assert.deepEqual([...desktop.errors, ...viewer.errors, ...tablet.errors], []);

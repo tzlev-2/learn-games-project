@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { Stores } from 'learning-platform';
 import { createApi } from './api';
+import { deviceContent, withDefaults } from './defaults';
 import { acceptsDeviceBatch } from './device-activity';
 import { services } from './service';
 import { createIdentityApi } from './identity';
@@ -43,7 +44,8 @@ export function createProduct(options: ProductOptions) {
     readContent: services({ content, tracking, now }).read
   });
   const core = createApi({
-    content,
+    content: withDefaults(content),
+    deviceContent: deviceContent(content, options.identity),
     tracking: deviceTracking(tracking),
     now,
     authenticate,

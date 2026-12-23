@@ -185,7 +185,12 @@ export function identitySql(
           );
           return ok(saved.length === 1);
         }
-        if (entity !== 'invitation' && entity !== 'pairing' && entity !== 'attempts')
+        if (
+          entity !== 'invitation' &&
+          entity !== 'pairing' &&
+          entity !== 'attempts' &&
+          entity !== 'visibility'
+        )
           return fail('invalid');
         const [previous] = await rows(entity, 'id=?', [id]);
         if (!previous) return ok(false);

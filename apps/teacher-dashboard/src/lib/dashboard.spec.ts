@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { pin, type Publication } from 'learning-platform';
 import { createClient, learnerPath, mediaPath } from './api';
+import { catalog } from './catalog';
 import { edition, me, type Learner } from './contracts';
 import { access, report, timeline, totals } from './reports';
 import { emptyDraft, asDraft, maxWords, prepare, replaceFile } from './words';
@@ -140,6 +141,32 @@ describe('API boundary', () => {
     });
     expect(await api.list('/v1/workspaces/x/content')).toEqual({ ok: false, reason: 'expired' });
     expect(expire).toHaveBeenCalledOnce();
+  });
+  it('reads the hidden list with the library and never shows a partial catalogue', async () => {
+    const replies: Record<string, unknown> = {
+      'w/content': [{ id: 'book', revision: 1 }],
+      'w/content/book?revision=1': { ...content, revision: 1 },
+      'w/learners/s/content': [],
+      'w/learners/s/visibility': ['default-box-fruits', 'book']
+    };
+    vi.stubGlobal('fetch', async (path: string) =>
+      path in replies ? ok(replies[path]) : new Response(null, { status: 503 })
+    );
+    const api = createClient(vi.fn());
+    expect(await catalog(api, 'w', 'w/learners/s')).toEqual({
+      ok: true,
+      value: {
+        rows: [{ id: 'book', data: { ...content, revision: 1 }, personal: undefined }],
+        hidden: ['default-box-fruits', 'book']
+      }
+    });
+    replies['w/learners/s/visibility'] = { hidden: [] };
+    expect(await catalog(api, 'w', 'w/learners/s')).toEqual({
+      ok: false,
+      reason: 'invalidResponse'
+    });
+    delete replies['w/learners/s/visibility'];
+    expect(await catalog(api, 'w', 'w/learners/s')).toEqual({ ok: false, reason: 'unavailable' });
   });
   it('discards late requests from old views', async () => {
     const api = createClient(vi.fn());

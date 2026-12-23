@@ -32,6 +32,7 @@ vi.mock('$lib/services/assets', () => ({
 	getAssetUrl: (path: string) => '/navigation-fixture/' + path,
 	ensureCardImages: async () => [],
 	isCardImageReady: () => true,
+	getCardImageUrl: () => '',
 	getCardAudioUrl: () => null,
 	getLetterAudioUrl: () => null,
 	praiseAudioUrl: '/navigation-fixture/well-done.wav',

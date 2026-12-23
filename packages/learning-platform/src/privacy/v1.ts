@@ -73,5 +73,7 @@ export const learnerExportV1 = type({
   'group?': label,
   retentionDays: '1 <= number.integer <= 9007199254740991 | null',
   sessions: session.array(),
-  assignments: assignment.array()
+  assignments: assignment.array(),
+  // אוספים שהמורה הסתיר מהתלמיד. השדה חסר כשאין כאלה.
+  'hidden?': id.array()
 });

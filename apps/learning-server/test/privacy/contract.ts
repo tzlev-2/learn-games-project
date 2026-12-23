@@ -171,10 +171,13 @@ export async function privacyContract(fetch: Fetch) {
     before: null
   });
   await call(path + '/retention', owner, 'PUT', { ...scope, retentionDays: 2 });
+  assert.equal('hidden' in (await call(path + '/export', owner)), false);
+  await call(first + '/visibility', owner, 'PUT', { ids: ['lesson'], hidden: true });
   const exported = await call(path + '/export', owner);
   assert.equal(exported.schemaVersion, 1);
   assert.equal(exported.retentionDays, 2);
   assert.equal(exported.nickname, 'One');
+  assert.deepEqual(exported.hidden, ['lesson']);
   assert.ok(Array.isArray(exported.sessions) && exported.sessions.length === 1);
   assert.deepEqual(exported.sessions[0].events, batch.events);
   assert.deepEqual(exported.sessions[0].content, lesson);

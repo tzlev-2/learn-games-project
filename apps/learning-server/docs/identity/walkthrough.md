@@ -63,6 +63,7 @@ app.route('/', createApi({ ...dependencies, authenticate }));
 | `POST /v1/invitations/accept` | קבלה לפי `token` חד־פעמי וחשבון מתאים. רמות `summary`,‏ `events`,‏ `typing` מצטברות רק אצל אותו תלמיד באותה סביבה ובתוך התוקף |
 | `POST /v1/pairings` | מכשיר שולח `{}` ומקבל `code,claimToken,expiresAt`. קוד בן שמונה ספרות כמחרוזת, כולל אפסים מובילים. הבקשה בתוקף חמש דקות |
 | `GET/POST L/devices`,‏ `DELETE L/devices/:id` | בעלים רואה צימודים תקפים, מאשר פעם אחת לפי `code` ומבטל גם לפני מימוש. עד המימוש הרשימה כוללת גם `claimExpiresAt` |
+| `GET/PUT L/visibility` | בעלים קורא ומשנה את האוספים שמוסתרים מהתלמיד. `PUT` מקבל `ids` (1–20) ו־`hidden`, ושתי הפעולות מחזירות את כל המזהים המוסתרים |
 | `POST /v1/pairings/claim` | המכשיר שולח `claimToken`. עד האישור מתקבל `409 pending`. אחרי האישור מקבלים פעם אחת סוד נפרד ופרטי השיוך |
 | `GET /v1/device` | אימות חוזר בחיבור לרשת עם סוד המכשיר. התשובה כוללת מזהי סביבה, תלמיד ומכשיר, כינוי ו־`expiresAt` שערכו `null` בצימוד קבוע |
 
@@ -70,7 +71,7 @@ app.route('/', createApi({ ...dependencies, authenticate }));
 
 ### גרסאות ובקרה
 
-[ארכיון הסכמות](../../../../packages/learning-platform/src/identity/schemas/v1.ts) כולל שישה מסמכים עצמאיים. [הקורא readIdentity](../../../../packages/learning-platform/src/identity/migrations/index.ts) מאמת קלט לפי הסוג ו־`schemaVersion`. [גרסה 2 של הצימוד](../../../../packages/learning-platform/src/identity/schemas/pairing-v2.ts) מאפשרת `approval.expiresAt: null` במפורש. שדרוג מגרסה 1 משמר את מועד הפקיעה, המימוש והביטול. המסמך המשודרג נכתב בשינוי המותנה הבא. שאר המסמכים בגרסה 1. גרסה חסרה או פגומה נדחית, וגרסה עתידית מחזירה `unsupported`. אין איפוס. [המיגרציה הפיזית הראשונה](../../../../packages/platform-storage/src/identity/migration.ts) יוצרת טבלה ואינדקסים בהפעלה חוזרת בטוחה. [המתאם](../../../../packages/platform-storage/src/identity/sql.ts) בודק התאמה בין המסמך למפתחות החיפוש. `revision` מיועד לבקרת כתיבה מתחרה.
+[ארכיון הסכמות](../../../../packages/learning-platform/src/identity/schemas/v1.ts) כולל שבעה מסמכים עצמאיים. [הקורא readIdentity](../../../../packages/learning-platform/src/identity/migrations/index.ts) מאמת קלט לפי הסוג ו־`schemaVersion`. [גרסה 2 של הצימוד](../../../../packages/learning-platform/src/identity/schemas/pairing-v2.ts) מאפשרת `approval.expiresAt: null` במפורש. שדרוג מגרסה 1 משמר את מועד הפקיעה, המימוש והביטול. המסמך המשודרג נכתב בשינוי המותנה הבא. שאר המסמכים בגרסה 1. גרסה חסרה או פגומה נדחית, וגרסה עתידית מחזירה `unsupported`. אין איפוס. [המיגרציה הפיזית הראשונה](../../../../packages/platform-storage/src/identity/migration.ts) יוצרת טבלה ואינדקסים בהפעלה חוזרת בטוחה. [המתאם](../../../../packages/platform-storage/src/identity/sql.ts) בודק התאמה בין המסמך למפתחות החיפוש. `revision` מיועד לבקרת כתיבה מתחרה.
 
 | מסמך | נתונים מקוננים שגרסתם מנוהלת עם המסמך |
 | --- | --- |
@@ -78,6 +79,7 @@ app.route('/', createApi({ ...dependencies, authenticate }));
 | `invitation` | תחום, מקבל, תוקף, יצירה, קבלה וביטול עם מזהה מבצע וזמן |
 | `pairing` | מועדי בקשה, אישור, מימוש וביטול, שיוך, בעלים וגיבובים |
 | `attempts` | מספר ניסיונות וסוף החלון |
+| `visibility` | מזהי האוספים שמוסתרים מתלמיד אחד, עד 1,000. חסר כשלא הוסתר דבר |
 | `audit` | החלטת הרשאה לקריאת אירועים או הקלדות וסירוב לניהול תלמיד, עם מזהים, זמן ותוצאה |
 
 החלטות הקריאה נרשמות לפני מסירת הנתונים. יומן הבקרה אינו מכיל תוכן לימודי, הקלדות, כתובות דוא"ל או סודות. שינויי ניהול מוצלחים מתועדים בשדות הרשומה עצמה באותה כתיבה. אין בשלב זה מדיניות שמירה סופית או הגנה ברמת שורות ב־PostgreSQL. באתחול נדרשת הרשאה ליצירת טבלאות ואינדקסים. לפני ייצור נדרש חיבור תפעולי נפרד למיגרציות.

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./defaults": "./src/defaults/index.ts",
     "./identity": "./src/identity/index.ts",
     "./privacy": "./src/privacy/index.ts"
   },

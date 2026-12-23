@@ -450,6 +450,7 @@
         "learning-core": "workspace:*",
         "learning-evaluators": "workspace:*",
         "learning-kit": "workspace:*",
+        "learning-platform": "workspace:*",
         "platform-client": "workspace:*",
       },
       "devDependencies": {

@@ -34,6 +34,7 @@ export const edition = publication
   .merge({ revision: pin.get('revision') })
   .narrow((data) => validItems(data.items));
 export const heads = pin.array().atMostLength(100);
+export const hiddenIds = id.array();
 const session = { schemaVersion: '1', gameId: id, skillId: id, 'content?': pin } as const;
 export const summary = type({
   ...session,

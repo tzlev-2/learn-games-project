@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { id, time, type Scope } from 'learning-platform/identity';
 import { authenticator, device } from './access';
 import { pairingService } from './pairing';
+import { visibilityService } from './visibility';
 import { workspaceService } from './workspaces';
 import { teacher, Rejection, statuses, type IdentityOptions, type User } from './support';
 
@@ -32,6 +33,7 @@ const learners = workspaces + '/:workspace/learners';
 const student = learners + '/:learner';
 const invitations = student + '/invitations';
 const devices = student + '/devices';
+const visibility = student + '/visibility';
 
 /** רושמים ביישום המארח לפני נתיבי המדיה והתוכן. בדיקת מקור הבקשה באחריות המארח. */
 export function createIdentityApi(options: IdentityOptions) {
@@ -46,6 +48,7 @@ export function createIdentityApi(options: IdentityOptions) {
   const app = new Hono();
   const workspace = workspaceService(options);
   const pairing = pairingService(options);
+  const display = visibilityService(options);
 
   app.onError((error, c) => reject(c, error instanceof Rejection ? error.reason : 'storage'));
   function route(handle: (c: Context) => Promise<unknown>): Handler {
@@ -126,6 +129,16 @@ export function createIdentityApi(options: IdentityOptions) {
   app.delete(
     devices + '/:id',
     manage((c, user, scope) => pairing.revoke(scope, user.subject, c.req.param('id')!))
+  );
+
+  app.get(
+    visibility,
+    manage((_c, _user, scope) => display.hidden(scope))
+  );
+  app.put(
+    visibility,
+    limit,
+    manage(async (c, _user, scope) => display.change(scope, await body(c)))
   );
 
   function anonymous(handle: (input: unknown) => Promise<unknown>) {

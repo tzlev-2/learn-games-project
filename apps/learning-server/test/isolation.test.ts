@@ -93,6 +93,7 @@ async function classroom(name: string) {
       })
     )
   ).id;
+  await value(await send('PUT', student + '/visibility', auth, { ids: ['old'], hidden: true }));
   const challenge = await value(await send('POST', '/v1/pairings', {}, {}));
   await value(await send('POST', student + '/devices', auth, { code: challenge.code }));
   const grant = await value(
@@ -130,6 +131,7 @@ test('no registered route lets another teacher, tablet or visitor reach a classr
     { schemaVersion: 1, expectedRevision: 0, source: { id: 'lesson', revision: 1 } },
     { nickname: 'intruder' },
     { code: '00000000' },
+    { ids: ['lesson'], hidden: true },
     { workspaceId: mine.workspace, learnerId: mine.learner, confirm: 'erase' },
     { workspaceId: mine.workspace, learnerId: mine.learner, retentionDays: 1 },
     { email: 'second@example.test', role: 'typing', expiresAt: start + 86_400_000 }

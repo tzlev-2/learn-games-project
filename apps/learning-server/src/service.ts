@@ -22,6 +22,7 @@ import {
   restore,
   type ActivityProvider,
   type Batch,
+  type ContentStore,
   type Key,
   type MediaPolicy,
   type Principal,
@@ -34,6 +35,8 @@ export type Dependencies = Stores & {
   activities?: ActivityProvider;
   includeReport?: boolean;
   media?: MediaPolicy;
+  /** הרשימה שמכשיר מקבל, כשהיא שונה מרשימת ההקצאות שהמורה רואה. */
+  deviceContent?: ContentStore['list'];
   now?: () => number;
 };
 const maxBytes = 128 * 1024;
@@ -45,6 +48,7 @@ export function services({
   activities = defaultActivities,
   includeReport = false,
   media,
+  deviceContent = content.list,
   now = Date.now
 }: Dependencies) {
   async function load(key: Key, revision?: number) {
@@ -214,7 +218,9 @@ export function services({
             ? 'content.read'
             : 'library.read';
       if (!allowed(actor, key, permit)) return fail('forbidden');
-      return (domain === 'content' ? content : tracking).list(key, after);
+      if (domain === 'sessions') return tracking.list(key, after);
+      const device = key.learnerId && !allowed(actor, key, 'content.publish');
+      return (device ? deviceContent : content.list)(key, after);
     }
   };
 }

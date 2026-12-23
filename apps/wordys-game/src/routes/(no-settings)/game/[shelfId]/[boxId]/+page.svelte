@@ -87,7 +87,13 @@
 	$effect(prepareSessionImages);
 	function exit() {
 		void navigation
-			.go(!assigned && box && shelf ? selectionLink(shelf.id, box.id) : '/select')
+			.go(
+				assigned
+					? (device.practice?.back ?? '/select')
+					: box && shelf
+						? selectionLink(shelf.id, box.id)
+						: '/select'
+			)
 			.then((result) => {
 				navigationError = result.isErr() && result.error.kind === 'failed';
 			});

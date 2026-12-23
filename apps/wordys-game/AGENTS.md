@@ -29,7 +29,7 @@ After completing the code, ask the user if they want a playground link. Only cal
 **מה זה:** תרגול מילים — היררכיה Shelf → Boxes → Cards.
 
 **סטטוס:**
-- ✅ מועמד לפלטפורמיזציה — התוכן (`defaultShelves`) hardcoded, מתאים ל-ContentProvider עם מילים בקטגוריות
+- ✅ אוספי ברירת המחדל (`defaultShelves`) משותפים לשרת ולאזור המורה, ב־`packages/learning-platform/src/defaults/words.ts`. מכשירים ודיווחים נצמדים לגרסה, ולכן **שינוי מילה מחייב גרסה חדשה** (`docs/device.md`)
 - ✅ **קומפוננטות הקיט + theme `wordys`** — מסך פתיחה, כפתורים, סאונד והקראה מהקיט (`docs/walkthrough.md`, 2026-11-19)
 - ⚠️ מחרוזות עברית hardcoded — חלקית: הקוד שעבר מיגרציה משתמש ב-`src/lib/services/language.ts`; מסכי ה-admin, כרטיסי המדפים ושאר המשחק עוד לא
 

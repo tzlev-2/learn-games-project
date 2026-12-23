@@ -97,6 +97,14 @@ const audit = type({
   target: id.or('null')
 });
 
+// בחירת תצוגה של המורה לתלמיד אחד. אינה מוחקת הקצאה ואינה משנה הרשאה.
+const visibility = type({
+  ...base,
+  entity: "'visibility'",
+  ...scope,
+  hidden: id.array().atMostLength(1000)
+}).narrow((x) => x.id === x.learnerId && new Set(x.hidden).size === x.hidden.length);
+
 // שם השדה nickname נשאר מגרסה 1. בממשק הוא שם התלמיד.
 export const learnerV2 = learner.merge({
   '+': 'reject',
@@ -104,4 +112,12 @@ export const learnerV2 = learner.merge({
   group: label.or('null')
 });
 
-export const v1 = { workspace, learner, invitation, pairing, attempts, audit } as const;
+export const v1 = {
+  workspace,
+  learner,
+  invitation,
+  pairing,
+  attempts,
+  audit,
+  visibility
+} as const;

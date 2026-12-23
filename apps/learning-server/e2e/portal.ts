@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { type } from 'arktype';
+import { defaultShelves } from 'learning-platform/defaults';
 import { environments } from '../src/cloudflare/environments';
 import { lang, letters, noticeText } from '../../teacher-dashboard/src/lib/language';
 import { teacherText as t } from '../../find-letter-game/src/lib/services/language';
 import { language as portalText } from '../../main/src/lib/services/language';
 import { deviceText } from '../../wordys-game/src/lib/services/language';
-import { checkLayout } from './fixtures';
+import { checkLayout, examples, publicMedia } from './fixtures';
+import { deviceSettings, practice, wordSettings } from './practice';
 import { approve } from './teacher';
 import { closePanel, lessonSettings, playLetters, startCode, waitForShell } from './letter-game';
 
@@ -139,9 +141,51 @@ try {
   console.log('Offline game, sync and teacher report OK');
 
   // אותו צימוד זמין ב־Wordys, כי שני המשחקים באותה כתובת. המעקב נשאר כבוי עד לבחירה.
+  await publicMedia(tablet.context(), await examples());
+  await wordSettings(tablet);
   await tablet.goto(gameOrigin + '/games/wordys/select');
+  await tablet.getByRole('heading', { name: deviceText.title + ' Sample' }).waitFor();
+  await deviceSettings(tablet);
   await tablet.getByText(deviceText.untilRevoked, { exact: true }).waitFor();
   await tablet.getByText(deviceText.trackingOff, { exact: true }).waitFor();
+
+  // לתלמיד חדש כל האוספים המוכנים כבר מופיעים, בלי הקצאה. המורה מסתיר אחד מהם.
+  const [food] = defaultShelves;
+  const [sweets, fruits] = food.boxes;
+  const control = (name: string) => teacher.getByRole('button', { name, exact: true });
+  await tablet.goBack();
+  await tablet.getByRole('link', { name: food.name }).click();
+  await tablet.locator('[data-default="' + sweets.id + '"]').waitFor();
+  assert.equal(await tablet.locator('[data-default]').count(), food.boxes.length);
+  await checkLayout(tablet, 'tablet-ready');
+  await control(lang.practice).click();
+  await control(lang.conceal + ': ' + sweets.name).click();
+  await control(lang.reveal + ': ' + sweets.name).waitFor();
+  await checkLayout(teacher, 'teacher-ready');
+  await deviceSettings(tablet);
+  await tablet.getByRole('checkbox', { name: deviceText.tracking }).check();
+  await tablet.getByText(deviceText.refresh, { exact: true }).click();
+  await tablet.locator('[data-offline-ready=true]').waitFor();
+  await tablet.goBack();
+  await tablet.locator('[data-default="' + sweets.id + '"]').waitFor({ state: 'detached' });
+  await tablet.locator('[data-default="' + fruits.id + '"]').click();
+  await practice(
+    tablet,
+    fruits.cards.map((card) => card.word)
+  );
+  const reported = Date.now() + 20000;
+  while (sessions.length < 2 && Date.now() < reported) {
+    await Bun.sleep(300);
+    sessions = rows.assert(await ask(learner + '/sessions'));
+  }
+  assert.equal(sessions.length, 2);
+  await control(lang.report).click();
+  await control(letters.words).click();
+  await teacher.locator('article').filter({ hasText: fruits.name }).waitFor();
+  await control(lang.practice).click();
+  await control(lang.reveal + ': ' + sweets.name).click();
+  await control(lang.conceal + ': ' + sweets.name).waitFor();
+  console.log('Ready collections, hiding and report without assignment OK');
   await tablet.goto(gameOrigin + '/');
   assert.ok((await tablet.getByRole('link').count()) >= 6);
 
@@ -168,7 +212,7 @@ try {
   await teacher.getByText(lang.linkUsed, { exact: true }).waitFor();
   assert.equal(await field.count(), 0);
   await second.getByRole('link', { name: portalText.pair.wordys }).click();
-  await second.getByText(deviceText.untilRevoked, { exact: true }).waitFor();
+  await second.getByRole('heading', { name: deviceText.title + ' Sample' }).waitFor();
   // מכשיר מחובר אינו מוחלף בשקט. קודם ניתוק מפורש, ואז אותו אישור.
   await teacher.getByRole('button', { name: lang.makeLink, exact: true }).click();
   await second.goto(await field.inputValue());

@@ -1,4 +1,4 @@
-import { chromium, type Page } from 'playwright';
+import { chromium, type BrowserContext, type Page } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -35,6 +35,25 @@ export async function examples() {
       };
     })
   );
+}
+
+/** מחליף את מקור התמונות וההקלטות הציבורי, כדי שהבדיקה לא תוריד בכל ריצה את כולן. */
+export async function publicMedia(
+  context: BrowserContext,
+  files: Awaited<ReturnType<typeof examples>>
+) {
+  const [{ image, audio }] = files;
+  await context.route('https://static.tzlev.ovh/**', (route) => {
+    const { pathname } = new URL(route.request().url());
+    const file = pathname.includes('/cards/') ? image : pathname.endsWith('.wav') ? audio : null;
+    return file
+      ? route.fulfill({
+          body: file.buffer,
+          contentType: file.mimeType,
+          headers: { 'access-control-allow-origin': '*' }
+        })
+      : route.abort();
+  });
 }
 
 export async function profile(root: string, role: 'teacher' | 'tablet', offline = false) {
@@ -109,6 +128,14 @@ export function lostReceipt() {
     },
     release: () => {
       blocked = false;
+    },
+    /** החיווי "אין חיבור" מוצג גם לפני השליחה, ולכן ממתינים לאובדן האישור עצמו. */
+    async lost() {
+      const deadline = Date.now() + 15000;
+      while (!dropped) {
+        assert.ok(Date.now() < deadline, 'nothing was delivered');
+        await Bun.sleep(50);
+      }
     },
     stats: () => ({ accepted, duplicates, dropped })
   };

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { X, ArrowLeft, ArrowRight } from '$lib/icons';
+  import { defaultMedia } from 'learning-platform/defaults';
   import { lang as t } from '$lib/language';
   import type { Workspace } from '$lib/contracts';
   import type { Draft } from '$lib/words';
@@ -10,8 +11,15 @@
     workspace,
     expire,
     draft,
+    ready = false,
     close
-  }: { workspace: Workspace; expire: () => void; draft: Draft; close: () => void } = $props();
+  }: {
+    workspace: Workspace;
+    expire: () => void;
+    draft: Draft;
+    ready?: boolean;
+    close: () => void;
+  } = $props();
   let dialog: HTMLDialogElement;
   let index = $state(0);
   let item = $derived(draft.items[index]);
@@ -33,7 +41,7 @@
     <div class="demo">
       <small>{draft.title} · <bdi>{index + 1} / {draft.items.length}</bdi></small>
       {#key index}
-        <WordMedia {workspace} {expire} {item} />
+        <WordMedia {workspace} {expire} {item} files={ready ? defaultMedia(item.id) : undefined} />
         <strong>{item.vocalizedText || item.text}</strong>
       {/key}
       <label>{t.try}<input autocomplete="off" spellcheck="false" bind:value={attempt} /></label>

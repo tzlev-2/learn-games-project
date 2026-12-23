@@ -29,6 +29,13 @@
 				{text.valid}
 				{new Date(device.expiresAt).toLocaleString('he-IL')}
 			</p>{/if}
+		<p role="status" data-download={device.download}>{text.download[device.download]}</p>
+		{#if device.collections?.length}<p data-offline-ready={device.offlineReady}>
+				{device.offlineReady ? text.offline : device.shellReady ? text.media : text.shell}
+			</p>{/if}
+		<button class="action" disabled={device.download === 'loading'} onclick={device.refresh}
+			>{text.refresh}</button
+		>
 		<label class="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
 			<input
 				type="checkbox"

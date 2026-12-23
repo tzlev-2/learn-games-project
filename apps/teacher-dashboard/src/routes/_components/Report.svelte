@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
+  import { isDefault } from 'learning-platform/defaults';
   import { RefreshCw, ChartNoAxesColumn, ChevronDown, ChevronUp, Clock3 } from '$lib/icons';
   import { lang as t, letters, messages, dateText } from '$lib/language';
   import { createClient, learnerPath } from '$lib/api';
@@ -97,9 +98,10 @@
           <small>{t.lastUpdate} {dateText(row.info.updatedAt)}</small>
         </div>
         {#if row.info.content}
+          {@const { id, revision } = row.info.content}
           <strong
-            ><bdi>{row.title ?? row.info.content.id}</bdi> · {t.assignedVersion}
-            {row.info.content.revision}</strong
+            ><bdi>{row.title ?? id}</bdi> ·
+            {isDefault(id) ? t.readyCollection : t.assignedVersion + ' ' + revision}</strong
           >
         {:else}
           <small>{t.unlinked}</small>
