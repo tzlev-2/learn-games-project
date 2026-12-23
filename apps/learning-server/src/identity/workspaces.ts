@@ -12,6 +12,7 @@ import {
   type Scope
 } from 'learning-platform/identity';
 import { audit } from './access';
+import { daily, limits } from './limits';
 import {
   committed,
   hash,
@@ -53,6 +54,9 @@ export function workspaceService({ store, now }: IdentityOptions) {
 
   async function create(subject: string, input: unknown) {
     if (!workspaceRequest.allows(input)) throw new Rejection('invalid');
+    await daily(store, 'workspaces', subject, instant(now));
+    if (unwrap(await store.owned(subject)).length >= limits.workspaces)
+      throw new Rejection('rate_limited');
     const id = crypto.randomUUID();
     committed(
       await store.write(
@@ -119,6 +123,9 @@ export function workspaceService({ store, now }: IdentityOptions) {
 
   async function add(subject: string, workspaceId: string, input: unknown) {
     if (!learnerRequest.allows(input)) throw new Rejection('invalid');
+    await daily(store, 'learners', subject, instant(now));
+    if (unwrap(await store.learners(workspaceId)).length >= limits.learners)
+      throw new Rejection('rate_limited');
     const id = crypto.randomUUID();
     committed(
       await store.write(
@@ -139,6 +146,7 @@ export function workspaceService({ store, now }: IdentityOptions) {
   async function invite(subject: string, scope: Scope, input: unknown) {
     const at = instant(now);
     if (!invitationRequest.allows(input) || input.expiresAt <= at) throw new Rejection('invalid');
+    await daily(store, 'invitations', subject, at);
     const token = secret();
     const id = crypto.randomUUID();
     committed(

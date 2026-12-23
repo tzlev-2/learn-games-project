@@ -4,7 +4,10 @@ export function gameCaches(base: string, version: string) {
   return { prefix, shell: prefix + "shell:" + version, audio: prefix + "audio:" + version };
 }
 
-export const PILOT_PATH = "/find-letter";
+const serverBases = ["/find-letter", "/games/find-letter"];
+
+/** שרת התרגול ופתיחה בלי רשת זמינים בסביבת הניסוי ובאתר המשחקים. בשאר הבניות אין עובד רשום. */
+export const offlineBase = (base: string) => serverBases.includes(base);
 
 /** רק מסכי המשחק. אין לשמור ניווט או תוצאת API לפי כתובת שהתקבלה מהמשתמש. */
 export function isGameRoute(base: string, path: string) {

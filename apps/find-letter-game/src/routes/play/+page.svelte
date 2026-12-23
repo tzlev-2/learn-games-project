@@ -18,7 +18,7 @@
     SettingsIcon,
   } from "learn-booster-kit";
   import DeliveryStatus from "../_components/DeliveryStatus.svelte";
-  import { inPilot } from "$lib/services/teacher.svelte";
+  import { hasTeacher } from "$lib/services/teacher.svelte";
   import Board from "../_components/Board.svelte";
   import { gameState } from "$lib/stores/game-state.svelte";
   import { settings } from "$lib/stores/settings.svelte";
@@ -159,7 +159,7 @@
     {/if}
   </div>
 </GameShell>
-{#if inPilot}<DeliveryStatus />{/if}
+{#if hasTeacher}<DeliveryStatus />{/if}
 
 <style>
   .game-main {

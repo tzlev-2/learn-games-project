@@ -51,6 +51,8 @@ export function createApi(
   deps: Dependencies & {
     authenticate: Authenticate;
     acceptsBatch?: (session: string, input: Batch) => boolean;
+    /** מונה יומי לפרסום והקצאה. ללא הגדרה אין הגבלה. */
+    admitPublication?: (subject: string) => Promise<boolean>;
   }
 ) {
   const app = new Hono<Api>();
@@ -94,11 +96,21 @@ export function createApi(
         ? { ok: false, reason: 'invalid' }
         : service.list(actor, k, domain, after);
     });
+  // נספרים רק ניסיונות של מי שמורשה לפרסם ביעד. סירוב הרשאה נשאר באחריות השירות.
+  const publication = (handler: Parameters<typeof route>[0]) => async (c: Context<Api>) => {
+    const actor = c.get('actor');
+    const permitted = actor.permissions.some(
+      (p) => p === (c.req.param('learner') ? 'content.publish' : 'library.publish')
+    );
+    if (permitted && deps.admitPublication && !(await deps.admitPublication(actor.subject)))
+      return c.json({ ok: false, reason: 'rate_limited' }, 429);
+    return route(handler)(c);
+  };
   for (const path of [workspace + '/content', student + '/content']) {
     app.get(path, list('content'));
     app.put(
       path + '/:id',
-      route(async (c, a, k) => service.write(a, k, await body(c)))
+      publication(async (c, a, k) => service.write(a, k, await body(c)))
     );
     app.get(
       path + '/:id',
@@ -112,7 +124,7 @@ export function createApi(
   }
   app.post(
     student + '/content/:id/assign',
-    route(async (c, a, k) => service.copy(a, k, await body(c)))
+    publication(async (c, a, k) => service.copy(a, k, await body(c)))
   );
   app.get(student + '/sessions', list('sessions'));
   app.post(

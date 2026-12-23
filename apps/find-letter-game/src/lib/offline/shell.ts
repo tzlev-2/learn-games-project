@@ -1,13 +1,13 @@
 import { version } from "$app/environment";
 import { base } from "$app/paths";
-import { PILOT_PATH } from "./cache";
+import { offlineBase } from "./cache";
 
 type ShellStatus = "ready" | "version" | "missing" | "error" | "unsupported";
 
 /** מוודאים שהעובד של המשחק עצמו שולט בחלון ושכל נכסי הגרסה זמינים. */
 export async function inspectShell(prepare: boolean): Promise<ShellStatus> {
   try {
-    if (base !== PILOT_PATH || !navigator.serviceWorker || !("caches" in globalThis)) {
+    if (!offlineBase(base) || !navigator.serviceWorker || !("caches" in globalThis)) {
       return "unsupported";
     }
     const workers = navigator.serviceWorker;

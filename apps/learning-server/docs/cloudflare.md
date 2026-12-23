@@ -32,7 +32,7 @@
 
 ## עדכון הסביבה הקיימת
 
-בוחרים את חשבון האזור ב־`CLOUDFLARE_ACCOUNT_ID`. מזהי שלושת מסדי הניסוי ב־`LG_IDENTITY_ID`, `LG_CONTENT_ID` ו־`LG_TRACKING_ID` מגיעים מ־`cf d1 list`. לוקחים את `LG_ACCESS_AUD` מהיישום המגן על `test.learn-games.tzlev.ovh/v1`, את `LG_ACCESS_ISSUER` מהדומיין של צוות Access כולל `https://` בלי לוכסן מסיים, ואת `LG_WORKERS_SUBDOMAIN` מקידומת החשבון ב־`workers.dev`. מגדירים `LG_DEVICE_LIFETIME_MS=until-revoked`. אין להעתיק הגדרות פרטיות לקוד הדפדפן או למאגר.
+מגדירים `LG_ENV=test`. בוחרים את חשבון האזור ב־`CLOUDFLARE_ACCOUNT_ID`. מזהי שלושת מסדי הניסוי ב־`LG_IDENTITY_ID`, `LG_CONTENT_ID` ו־`LG_TRACKING_ID` מגיעים מ־`cf d1 list`. לוקחים את `LG_ACCESS_AUD` מהיישום המגן על `test.learn-games.tzlev.ovh/v1`, את `LG_ACCESS_ISSUER` מהדומיין של צוות Access כולל `https://` בלי לוכסן מסיים, ואת `LG_WORKERS_SUBDOMAIN` מקידומת החשבון ב־`workers.dev`. מגדירים `LG_DEVICE_LIFETIME_MS=until-revoked`. אין להעתיק הגדרות פרטיות לקוד הדפדפן או למאגר.
 
 מריצים משורש הפרויקט בסביבת בנייה נקייה, ללא `LG_BUILD` או הגדרות ההדגמה המקומית.
 

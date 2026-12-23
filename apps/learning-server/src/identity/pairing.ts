@@ -1,6 +1,7 @@
 import { type } from 'arktype';
 import type { Scope } from 'learning-platform';
-import { paired, time, type IdentityStore } from 'learning-platform/identity';
+import { paired, time } from 'learning-platform/identity';
+import { attempt, limits } from './limits';
 import {
   committed,
   hash,
@@ -25,42 +26,11 @@ function code() {
   return String(n % 100_000_000).padStart(8, '0');
 }
 
-// מונה מתמיד משותף לכל מופעי השרת. גם בתחרות, בלי כתיבה מוצלחת אין בדיקת קוד.
-async function attempt(
-  store: IdentityStore,
-  id: string,
-  at: number,
-  max: number,
-  duration: number
-) {
-  for (let retry = 0; retry < 8; retry++) {
-    const row = unwrap(await store.get('attempts', id));
-    const previous = row && row.value.until > at ? row.value : null;
-    if (previous && previous.count >= max) break;
-    if (
-      unwrap(
-        await store.write(
-          {
-            schemaVersion: 1,
-            entity: 'attempts',
-            id,
-            count: (previous?.count ?? 0) + 1,
-            until: previous?.until ?? at + duration
-          },
-          row?.revision ?? 0
-        )
-      )
-    )
-      return;
-  }
-  throw new Rejection('rate_limited');
-}
-
 export function pairingService({ store, now, deviceLifetimeMs }: IdentityOptions) {
   async function start(input: unknown) {
     if (!empty.allows(input) || Array.isArray(input)) throw new Rejection('invalid');
     const createdAt = instant(now);
-    await attempt(store, 'start', createdAt, 60, 60_000);
+    await attempt(store, 'start', createdAt, limits.pairingsPerMinute, 60_000);
     unwrap(await store.expirePending(createdAt));
     const expiresAt = createdAt + lifetime;
     for (let retry = 0; retry < 3; retry++) {

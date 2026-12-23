@@ -1,9 +1,13 @@
 /** הנתיבים בשני מקורות הדפדפן זהים בהרצה מקומית ובניסוי. */
 export const letterBase = '/find-letter';
 
-export function gameLink(path: string) {
-  if (path === '/wordys') return '/select';
-  if (path === letterBase || path === letterBase + '/') return letterBase + '/';
+export type GameSite = 'worker' | 'portal';
+
+/** בפורטל כל משחק יושב תחת הנתיב הקבוע שלו באתר המשחקים. */
+export function gameLink(path: string, site: GameSite = 'worker') {
+  if (path === '/wordys') return site === 'portal' ? '/games/wordys/select' : '/select';
+  if (path === letterBase || path === letterBase + '/')
+    return site === 'portal' ? '/games/find-letter/' : letterBase + '/';
 }
 
 /** אין ברירת מחדל של HTML לקובץ חסר, לבקשת API או למשחק אחר. */

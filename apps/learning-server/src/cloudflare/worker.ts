@@ -20,6 +20,8 @@ interface Env {
   TEACHER_ORIGIN: string;
   GAME_ORIGIN: string;
   DEVICE_LIFETIME_MS: string;
+  GAME_SITE?: string;
+  PAIRING_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 
 const noStore = {
@@ -75,6 +77,7 @@ function redirect(location: string) {
 function endpoints(env: Env) {
   const teacher = env.TEACHER_ORIGIN;
   const game = env.GAME_ORIGIN;
+  const site = env.GAME_SITE === 'portal' ? 'portal' : 'worker';
   if (!lifetimeSetting.allows(env.DEVICE_LIFETIME_MS) || teacher === game)
     throw Error('Invalid deployment');
   const identify = accessIdentity(env.ACCESS_ISSUER, env.ACCESS_AUD);
@@ -107,18 +110,29 @@ function endpoints(env: Env) {
   });
   const device = browserEndpoint('game', game, {
     ...handlers,
-    frontend: (req) => asset(req, env, 'game')
+    // הפורטל מעביר לכאן רק בקשות נתונים. דפי המשחקים מוגשים ממנו.
+    frontend: (req) => (site === 'portal' ? missing() : asset(req, env, 'game'))
   });
   return async (request: Request) => {
     const { origin, pathname } = new URL(request.url);
-    if (origin === game) return device(request);
+    if (origin === game) {
+      if (request.method === 'POST' && pathname === '/v1/pairings' && env.PAIRING_LIMIT) {
+        const key = request.headers.get('cf-connecting-ip') ?? 'unknown';
+        if (!(await env.PAIRING_LIMIT.limit({ key })).success)
+          return Response.json(
+            { ok: false, reason: 'rate_limited' },
+            { status: 429, headers: noStore }
+          );
+      }
+      return device(request);
+    }
     if (origin !== teacher) return missing();
     // חזרה בניווט מלא אחרי Google. הבקשות לנתונים מאומתות בנפרד בכל קריאה.
     if (request.method === 'GET' && pathname === '/v1/login')
       return redirect(
         teacher + ((await identify(request)) ? '/' : '/?error=authentication_failed')
       );
-    const target = gameLink(pathname);
+    const target = gameLink(pathname, site);
     if (request.method === 'GET' && target) return redirect(game + target);
     return staff(request);
   };

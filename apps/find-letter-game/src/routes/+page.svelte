@@ -10,7 +10,7 @@
   } from "learn-booster-kit";
   import { language } from "$lib/services/language";
   import TeacherPanel from "./_components/TeacherPanel.svelte";
-  import { inPilot } from "$lib/services/teacher.svelte";
+  import { hasTeacher } from "$lib/services/teacher.svelte";
   import { gameState } from "$lib/stores/game-state.svelte";
 
   /**
@@ -43,7 +43,7 @@
     </AdminGate>
   </div>
 
-  {#if inPilot}
+  {#if hasTeacher}
     <aside><TeacherPanel /></aside>
   {/if}
 

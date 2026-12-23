@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { base, build, files, version } from "$service-worker";
-import { gameCaches, isGameRoute, PILOT_PATH } from "./lib/offline/cache";
+import { gameCaches, isGameRoute, offlineBase } from "./lib/offline/cache";
 
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const names = gameCaches(base, version);
@@ -43,7 +43,7 @@ async function ensureShell(repair: boolean) {
 worker.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      if (base !== PILOT_PATH || !(await ensureShell(true))) throw new Error("Incomplete game shell");
+      if (!offlineBase(base) || !(await ensureShell(true))) throw new Error("Incomplete game shell");
     })(),
   );
 });
@@ -96,7 +96,7 @@ worker.addEventListener("fetch", (event) => {
   } else if (request.mode === "navigate" && isGameRoute(base, url.pathname)) {
     event.respondWith(
       (async () => {
-        // בניסוי כל המסכים מוגשים מאותו index.html. רק עותק הפתיחה הציבורי שמור.
+        // רק עותק הפתיחה הציבורי שמור. הוא מפעיל כל אחד ממסכי המשחק.
         const page = await fetch(request, { signal: AbortSignal.timeout(8000) }).catch(() => null);
         if (page?.ok) return page;
         return (await caches.match(home, { cacheName: names.shell })) ?? page ?? Response.error();

@@ -54,7 +54,7 @@ export async function waitForShell(page: Page) {
     const sw = navigator.serviceWorker.controller;
     return (
       sw?.state === 'activated' &&
-      new URL(sw.scriptURL).pathname === '/find-letter/service-worker.js'
+      /^(?:\/games)?\/find-letter\/service-worker\.js$/.test(new URL(sw.scriptURL).pathname)
     );
   });
   await privateCacheCheck(page);

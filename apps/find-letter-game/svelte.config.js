@@ -12,9 +12,9 @@ const config = {
     adapter: pilot
       ? staticAdapter({ fallback: "index.html" })
       : adapter({ config: lg ? "wrangler.lg.jsonc" : "wrangler.jsonc" }),
-    // רק סביבת הניסוי מגישה יישום סטטי עם הפעלה ללא רשת.
+    // הפעלה ללא רשת זמינה בניסוי ובאתר המשחקים.
     serviceWorker: {
-      register: pilot,
+      register: pilot || lg,
       files: (file) => ["icon-192.png", "icon-512.png", "manifest.webmanifest"].includes(file),
     },
     paths: {

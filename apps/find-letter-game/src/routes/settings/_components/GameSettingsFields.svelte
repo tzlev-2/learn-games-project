@@ -4,7 +4,7 @@
   import BaselineReport from './BaselineReport.svelte';
   import { assessmentText as t } from '$lib/services/language';
   import { teacherText } from "$lib/services/language";
-  import { inPilot } from "$lib/services/teacher.svelte";
+  import { hasTeacher } from "$lib/services/teacher.svelte";
   import OfflinePanel from "$lib/components/OfflinePanel.svelte";
   import TeacherPanel from "../../_components/TeacherPanel.svelte";
   import { LearningPanel } from 'learning-kit';
@@ -158,7 +158,7 @@
 {/snippet}
 
 <div class="fields">
-  {#if inPilot}
+  {#if hasTeacher}
     <Card>
       <h2 class="card-title">{teacherText.reporting}</h2>
       <p class="mb-3">{teacherText.separate}</p>

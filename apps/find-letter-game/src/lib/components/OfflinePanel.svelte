@@ -10,7 +10,7 @@
   } from "../stores/settings.svelte";
   import { language } from "../services/language";
   import { loadFeedback } from "../utils/sound";
-  import { PILOT_PATH } from "../offline/cache";
+  import { offlineBase } from "../offline/cache";
   import { inspectShell } from "../offline/shell";
   import { inspectAudio } from "../offline/media";
   import { audioPlan, audioSummary, type AudioPlan } from "../offline/plan";
@@ -63,7 +63,7 @@
 
   // גם אם ההכנה הקודמת הסתיימה באיחור, החיווי מתייחס רק לבחירה הנוכחית.
   $effect(() => {
-    if (base !== PILOT_PATH) return;
+    if (!offlineBase(base)) return;
     const selected = plan;
     void run(selected, false);
     return () => {
@@ -72,7 +72,7 @@
   });
 </script>
 
-{#if base === PILOT_PATH}
+{#if offlineBase(base)}
   <section class="grid gap-3 text-start text-base" aria-label={t.title} dir="rtl">
     <h3 class="text-lg font-bold">{t.title}</h3>
     <p>{t.details}</p>

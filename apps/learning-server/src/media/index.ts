@@ -37,6 +37,8 @@ interface MediaOptions {
   now: () => number;
   readContent(actor: Principal, key: Key, revision: number): Promise<Result<Edition>>;
   available?(workspaceId: string, resource: Resource): Promise<boolean>;
+  /** מונה יומי למורה. ללא הגדרה אין הגבלה. */
+  admit?(subject: string): Promise<boolean>;
 }
 
 const statuses = {
@@ -50,8 +52,9 @@ const statuses = {
   corrupt: 500,
   future: 409,
   storage: 503,
-  unauthorized: 401
-} as const satisfies Record<Failure | 'unauthorized', number>;
+  unauthorized: 401,
+  rate_limited: 429
+} as const satisfies Record<Failure | 'unauthorized' | 'rate_limited', number>;
 
 function error(c: Context, reason: keyof typeof statuses) {
   return c.json({ ok: false, reason }, statuses[reason]);
@@ -103,7 +106,14 @@ function contentPin(request: Request) {
 }
 
 /** נתיבים פרטיים בלבד. בודקים מחדש הרשאות והקצאה בכל קריאה, כולל גרסאות עבר. */
-export function createMediaApi({ store, authenticate, now, readContent, available }: MediaOptions) {
+export function createMediaApi({
+  store,
+  authenticate,
+  now,
+  readContent,
+  available,
+  admit
+}: MediaOptions) {
   const app = new Hono();
   const workspace = '/v1/workspaces/:workspace';
   const file = '/media/:key/:version';
@@ -147,6 +157,7 @@ export function createMediaApi({ store, authenticate, now, readContent, availabl
     authorized('library.publish', async (c, actor, scope) => {
       const mime = c.req.header('content-type');
       if (!supportedMime(mime)) return error(c, 'invalid');
+      if (admit && !(await admit(actor.subject))) return error(c, 'rate_limited');
       const data = await readBody(c.req.raw);
       if (!data.ok) return error(c, data.reason);
       const prepared = prepareUpload(

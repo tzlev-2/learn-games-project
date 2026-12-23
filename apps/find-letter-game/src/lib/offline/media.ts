@@ -1,13 +1,13 @@
 import { version } from "$app/environment";
 import { base } from "$app/paths";
-import { gameCaches, PILOT_PATH } from "./cache";
+import { gameCaches, offlineBase } from "./cache";
 import type { AudioPlan } from "./plan";
 
 const cacheName = gameCaches(base, version).audio;
 
 /** הקריאה לניגון משתמשת באותו מטמון שנבדק בלוח הצוות. */
 export async function preparedAudio(url: string) {
-  if (base !== PILOT_PATH || !("caches" in globalThis)) return;
+  if (!offlineBase(base) || !("caches" in globalThis)) return;
   try {
     const file = await caches.match(url, { cacheName });
     if (file?.ok) return await file.blob();

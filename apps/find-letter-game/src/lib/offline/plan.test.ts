@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hebrewLettersProvider as provider } from "learn-booster-kit/content/hebrew-letters";
 import { toBoardCard } from "../content/board-card";
-import { gameCaches, isGameRoute, PILOT_PATH } from "./cache";
+import { gameCaches, isGameRoute, offlineBase } from "./cache";
 import { audioPlan, audioSummary, feedbackUrls, speechUrl } from "./plan";
 
 function deck(letters: string[], vowels: string[]) {
@@ -45,6 +45,7 @@ describe("הכנה למשחק בלי רשת", () => {
   });
 
   it("מפרידה משחקים וגרסאות ומאפשרת רק ניווט למסכים מוכרים", () => {
+    const PILOT_PATH = "/find-letter";
     const names = gameCaches(PILOT_PATH, "1");
     expect(names.shell).not.toBe(names.audio);
     expect(names.shell).not.toBe(gameCaches(PILOT_PATH, "2").shell);
@@ -62,5 +63,16 @@ describe("הכנה למשחק בלי רשת", () => {
       "/find-letter-other/",
     ])
       expect(isGameRoute(PILOT_PATH, url)).toBe(false);
+  });
+
+  it("פעילה בניסוי ובאתר המשחקים בלבד, עם מטמון נפרד לכל נתיב", () => {
+    expect(["/find-letter", "/games/find-letter"].every(offlineBase)).toBe(true);
+    expect(["", "/games", "/games/wordys", "/find-letter/"].some(offlineBase)).toBe(false);
+    expect(gameCaches("/games/find-letter", "1").prefix).not.toBe(
+      gameCaches("/find-letter", "1").prefix,
+    );
+    expect(isGameRoute("/games/find-letter", "/games/find-letter/play")).toBe(true);
+    expect(isGameRoute("/games/find-letter", "/games/wordys/select")).toBe(false);
+    expect(isGameRoute("/games/find-letter", "/v1/device")).toBe(false);
   });
 });

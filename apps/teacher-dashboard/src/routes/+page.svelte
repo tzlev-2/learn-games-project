@@ -7,6 +7,7 @@
   import Illustration from './_components/Illustration.svelte';
   import Setup from './_components/Setup.svelte';
   import Classroom from './_components/Classroom.svelte';
+  import PrivacyNotice from './_components/PrivacyNotice.svelte';
   import './layout.css';
 
   const pilot = import.meta.env.VITE_LEARNING_PILOT === '1';
@@ -135,10 +136,9 @@
         >
         {#if error}<button onclick={() => identify()}>{t.retry}</button>{/if}
         <small>{t.private}</small>
-        {#if pilot}
-          {@render games()}
-          <small>{t.pilot}</small>
-        {/if}
+        {@render games()}
+        <PrivacyNotice />
+        {#if pilot}<small>{t.pilot}</small>{/if}
       </section>
     </div>
   </main>
@@ -147,11 +147,10 @@
   <header>
     <div class="topbar wrap">
       {@render brand()}
-      {#if pilot}
-        <small>{t.pilot}</small>
-        {@render games()}
-      {/if}
+      {#if pilot}<small>{t.pilot}</small>{/if}
+      {@render games()}
       <div class="account">
+        <PrivacyNotice />
         <bdi>{user.email}</bdi><button disabled={busy} class="plain" onclick={logout}
           ><LogOut />{t.logout}</button
         >
