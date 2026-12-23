@@ -3,17 +3,17 @@
 	import DevicePanel from './_components/DevicePanel.svelte';
 	import { appPath } from '$lib/navigation/app-path';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
+	import { studentShelves } from '$lib/services/student-shelves';
 	import { contentLanguage as text } from '$lib/services/language';
 	import { getShelfCoverCard } from '$lib/utils/image-helpers';
 	import CardImage from '$lib/components/CardImage.svelte';
 
-	// במכשיר מחובר מוצגים המדפים המוכנים שהמורה לא הסתיר, ולא העריכה המקומית.
-	const shelves = $derived(device.connected ? device.shelves : shelvesStore.shelves);
+	const shelves = $derived(studentShelves() ?? []);
 </script>
 
 <div class="mx-auto w-full min-w-0 max-w-6xl space-y-6 p-4 sm:p-6" dir="rtl">
 	<DevicePanel />
-	{#if !device.connected}
+	{#if device.loaded && !device.connected}
 		<h1 class="text-3xl font-bold text-slate-800">{text.chooseShelf}</h1>
 		{#if shelvesStore.error}<p role="alert" class="rounded-lg bg-red-50 p-3 text-red-700">
 				{text.contentRecovery}

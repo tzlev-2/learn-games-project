@@ -5,13 +5,14 @@
 	import { device } from '$lib/services/device.svelte';
 	import { createPracticeStart } from '$lib/services/practice-start.svelte';
 	import { shelvesStore } from '$lib/stores/shelves.svelte';
+	import { studentShelves } from '$lib/services/student-shelves';
 	import { contentLanguage as text, deviceText, language } from '$lib/services/language';
 	import { getBoxCoverCard } from '$lib/utils/image-helpers';
 	import CardImage from '$lib/components/CardImage.svelte';
 	import type { Box } from '$lib/types';
 	const shelfId = $derived(page.params.shelfId ?? '');
-	const shelves = $derived(device.connected ? device.shelves : shelvesStore.shelves);
-	const shelf = $derived(shelves.find((shelf) => shelf.id === shelfId));
+	const shelves = $derived(studentShelves());
+	const shelf = $derived(shelves?.find((shelf) => shelf.id === shelfId));
 	const practice = createPracticeStart(() => `/select/${encodeURIComponent(shelfId)}`);
 	const tile =
 		'flex min-w-0 flex-col overflow-hidden rounded-3xl border-b-8 bg-white text-start shadow-sm transition-shadow hover:shadow-lg';
@@ -33,7 +34,7 @@
 			>{text.back}</a
 		>
 		<h1 class="min-w-0 wrap-anywhere text-3xl font-bold text-slate-800">
-			{shelf ? `${text.shelf}: ${shelf.name}` : text.shelfMissing}
+			{#if shelf}{text.shelf}: {shelf.name}{:else if shelves}{text.shelfMissing}{/if}
 		</h1>
 	</div>
 	{#if !device.connected && shelvesStore.error}<p

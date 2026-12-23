@@ -6,6 +6,7 @@
 	import { decodeSelection } from '$lib/content/selection';
 	import { loadSelection, saveSelection } from '$lib/content/selection-storage';
 	import { isCardImageReady } from '$lib/services/assets';
+	import { device } from '$lib/services/device.svelte';
 	import { contentLanguage as text, language } from '$lib/services/language';
 	import CardImage from '$lib/components/CardImage.svelte';
 	const shelfId = $derived(page.params.shelfId ?? '');
@@ -41,6 +42,10 @@
 		selectedIds = [...decoded.value.ids, ...decoded.value.missingIds];
 		missing = decoded.value.missingIds.length > 0;
 		error = '';
+	});
+	// במכשיר מחובר בוחרים אוסף שלם. מי שחיבר מההגדרות וחזר לכאן עובר למסך של התלמיד.
+	$effect(() => {
+		if (device.connected) void goto(appPath('/select'), { replaceState: true });
 	});
 	function choose(ids: string[]) {
 		if (!box || loadedKey !== key) return;

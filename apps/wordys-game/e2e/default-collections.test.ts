@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { defaultCollections, defaultId, defaultShelves } from 'learning-platform/defaults';
-import { deviceText as text, language } from '../src/lib/services/language';
+import { contentLanguage, deviceText as text, language } from '../src/lib/services/language';
 import { openDeviceSettings, picture, recording, savedUrls } from './_helpers/learning';
 
 const base = process.env.WORDYS_TEST_ORIGIN ?? 'http://localhost:4173';
@@ -113,9 +113,28 @@ test('אוספים מוכנים מופיעים בלי הקצאה, נפתחים �
 	await page.goBack();
 	await expect(page.locator('[data-default]')).toHaveCount(food.boxes.length - 1);
 	await expect(page.locator(`[data-default="${sweets.id}"]`)).toHaveCount(0);
+	// גם בזמן הטעינה, לפני שהצימוד נקרא מהמכשיר, אוסף מוסתר אינו מופיע לרגע.
+	await page.addInitScript(() => {
+		const seen = new Set<string>();
+		Object.assign(window, { seenTitles: seen });
+		new MutationObserver(() =>
+			document.querySelectorAll('h1, h2').forEach((title) => seen.add(title.textContent!.trim()))
+		).observe(document, { childList: true, subtree: true, characterData: true });
+	});
+	const seen = () =>
+		page.evaluate(() => [...(window as unknown as { seenTitles: Set<string> }).seenTitles]);
 	await page.goto(base + '/select');
 	await expect(page.getByRole('link', { name: others[1].name })).toBeVisible();
 	await expect(page.getByRole('link', { name: others[0].name })).toHaveCount(0);
+	expect(await seen()).not.toContain(others[0].name);
+	await page.goto(base + '/select/' + food.id);
+	await expect(page.locator('[data-default]')).toHaveCount(food.boxes.length - 1);
+	expect(await seen()).toContain(fruits.name);
+	for (const title of [sweets.name, contentLanguage.shelfMissing])
+		expect(await seen()).not.toContain(title);
+	// המסך המקומי לבחירת כרטיסים אינו מוצג במכשיר מחובר, גם בכתובת ישירה.
+	await page.goto(base + `/select/${food.id}/${sweets.id}`);
+	await expect(page).toHaveURL(base + '/select');
 
 	// הפעלה קרה ללא רשת: המדפים, התמונות והתרגול זמינים, והדיווח ממתין.
 	connected = false;
@@ -150,4 +169,12 @@ test('אוספים מוכנים מופיעים בלי הקצאה, נפתחים �
 	await expect(cold.getByText(text.empty, { exact: true })).toBeVisible();
 	await expect(cold.locator('a[href*="/select/"]')).toHaveCount(0);
 	expect(errors).toEqual([]);
+});
+
+test('אחסון דפדפן שאינו עונה אינו מסתיר את המדפים במשחק הרגיל', async ({ page }) => {
+	await page.addInitScript(() => {
+		IDBFactory.prototype.open = () => ({}) as IDBOpenDBRequest;
+	});
+	await page.goto(base + '/select');
+	await expect(page.getByRole('link', { name: food.name })).toBeVisible({ timeout: 15000 });
 });

@@ -331,6 +331,8 @@ export function createGameDevice({
       });
     }
     void restore();
+    // אחסון דפדפן שאינו עונה לא ישאיר את המשחק מול מסך ריק.
+    const giveUp = setTimeout(() => (loaded = true), 5000);
     function resume() {
       if (!document.hidden) void restore();
     }
@@ -349,6 +351,7 @@ export function createGameDevice({
       channel?.close();
       channel = undefined;
       clearInterval(poll);
+      clearTimeout(giveUp);
       window.removeEventListener('online', resume);
       window.removeEventListener('offline', offline);
       window.removeEventListener('pageshow', resume);
