@@ -28,6 +28,6 @@ GET https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBun
 Range: bytes=0-100
 ###
 GET https://workspacevideo-pa.clients6.google.com/v1/drive/media/18hGRfG2AIWFdcfXF6CAdpHJUYwg6CeV6/playback
-?key=REMOVED
+?key={{$dotenv GOOGLE_WORKSPACE_VIDEO_KEY}}
 &%24unique=gc078
 referer: https://drive.google.com/
